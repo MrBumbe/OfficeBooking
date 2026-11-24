@@ -157,5 +157,5 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - UI language: English only, or localization (e.g. Swedish/German) later?
 - Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
 - Should users have a "home site" defaulted from AD office attribute?
-- Should a user be allowed to hold two overlapping bookings (different desks)? The domain has no policy flag yet;
-  T04 decides whether the `user_id` exclusion constraint is always on (recommended default: yes).
+- ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
+  The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.

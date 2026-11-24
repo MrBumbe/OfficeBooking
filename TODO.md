@@ -39,7 +39,7 @@
 - [ ] **T04 – EF Core persistence & initial migration** *(deps: T02, T03)*
   - `AppDbContext`, configurations (snake_case, lengths, unique indexes e.g. desk code per site,
     FK delete behaviors = Restrict), `xmin` concurrency, `btree_gist` extension + exclusion constraints
-    on bookings (desk overlap, user overlap) via migration SQL.
+    on bookings (desk overlap, user overlap – **user overlap is always enforced**, product owner 2026-11-24) via migration SQL.
   - Initial migration; dev auto-migrate at startup; dev seed data (2 fictional sites, hierarchy, ~40 desks, test users).
   - Integration test project with Testcontainers: migration applies; overlapping booking insert fails with 23P01.
   - **Done when:** migration applies on empty DB, integration tests green, `docs/DATABASE.md` created (ERD + constraints).
