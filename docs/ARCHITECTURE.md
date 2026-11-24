@@ -60,11 +60,22 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
 ## 3. Layers
 
 ### Domain
-- Entities with private setters and behavior methods (e.g. `Booking.Cancel(by, at)`).
-- Base types: `Entity` (Guid `Id`), `AuditableEntity` (`CreatedAt/By`, `ModifiedAt/By`),
-  `ISoftDeletable` (`IsActive`, `DeactivatedAt`).
-- Domain errors as typed exceptions / result objects (`BookingConflict`, `PolicyViolation`).
-- `IClock` abstraction; no `DateTime.Now` in domain/application code.
+- Entities with private setters, static factory methods and behavior methods (e.g. `Booking.Cancel(by, now)`);
+  domain methods receive `now` explicitly, application services get it from `IClock`.
+- Namespaces: `Common` (base types, `IClock`, `Guard`, exceptions), `Locations` (Site, Building, Floor, Area,
+  Desk, ResourceType), `Users` (User, UserRoleAssignment, AppRole), `Bookings` (Booking, BookingStatus),
+  `Policies` (BookingPolicy, BookingPolicySettings, BookingRequest, PolicyViolation/PolicyEvaluation),
+  `Auditing` (AuditEntry), `Logging` (SystemLog), `Settings` (AppSetting), `Integration` (IntegrationOutboxMessage).
+- Base types: `Entity` (Guid v7 `Id`), `AuditableEntity` (`CreatedAt/By`, `ModifiedAt/By` – set by the
+  persistence layer), `SoftDeletableEntity` implementing `ISoftDeletable` (`IsActive`, `DeactivatedAt`,
+  idempotent `Deactivate/Reactivate`). `IAudited` marks entities whose changes go to `audit_entries`
+  (all location entities, Booking, BookingPolicy, UserRoleAssignment, AppSetting – **not** User).
+- Errors: `DomainValidationException` (bad input) and `BusinessRuleException` (invalid state transition), both
+  `DomainException` with a stable `Code`. Policy rules don't throw – `BookingPolicy.Evaluate` returns all
+  `PolicyViolation`s plus the resolved UTC interval.
+- Max lengths are `const` fields on the entities (`Site.NameMaxLength`, …) for reuse in EF configurations.
+- Timestamps are `DateTimeOffset` normalized to offset 0 (maps to `timestamptz` in Npgsql).
+- `IClock` lives in `Domain.Common`; `SystemClock` (Infrastructure) is registered as singleton.
 
 ### Application
 - One service per feature area (`BookingService`, `LocationAdminService`, `DashboardQueries`,

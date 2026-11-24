@@ -1,0 +1,39 @@
+using OfficeBooking.Domain.Common;
+using OfficeBooking.Domain.Integration;
+using OfficeBooking.Domain.Settings;
+
+namespace OfficeBooking.Domain.Tests;
+
+public class SupportEntityTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 6, 10, 6, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Outbox_TracksAttemptsAndTruncatesErrors()
+    {
+        var message = IntegrationOutboxMessage.Create("BookingCreated", "{}", Now);
+
+        message.RecordFailure(new string('e', IntegrationOutboxMessage.LastErrorMaxLength + 10));
+        Assert.Equal(1, message.Attempts);
+        Assert.Equal(IntegrationOutboxMessage.LastErrorMaxLength, message.LastError!.Length);
+        Assert.Null(message.ProcessedAt);
+
+        message.MarkProcessed(Now.AddMinutes(1));
+        Assert.Equal(2, message.Attempts);
+        Assert.Equal(Now.AddMinutes(1), message.ProcessedAt);
+        Assert.Null(message.LastError);
+    }
+
+    [Fact]
+    public void AppSetting_SetValue_StampsModification()
+    {
+        var setting = AppSetting.Create("Logging:RetentionDays", "90", "System log retention", Now);
+
+        setting.SetValue("30", Now.AddDays(1), @"DOMAIN\jdoe");
+
+        Assert.Equal("30", setting.Value);
+        Assert.Equal(Now.AddDays(1), setting.ModifiedAt);
+        Assert.Equal(@"DOMAIN\jdoe", setting.ModifiedBy);
+        Assert.Throws<DomainValidationException>(() => AppSetting.Create(" ", "1", null, Now));
+    }
+}

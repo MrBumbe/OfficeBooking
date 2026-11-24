@@ -128,6 +128,25 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   status as JSON but never exception text or connection details. Integration tests run in the `Testing`
   environment (no user-secrets) against a Testcontainers `postgres:17-alpine`.
 
+## ADR-018 – Domain model conventions (T03)
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:**
+  - Ids: `Guid.CreateVersion7()` for entities; append-only high-volume tables (`audit_entries`, `system_logs`)
+    use DB-generated `bigint` ids. `AppSetting` is keyed by its string key.
+  - Time: `DateTimeOffset` with offset 0 for instants; `DateOnly`/`TimeOnly` for site-local dates/times in
+    policies and booking requests; `TimeSpan` for durations/cutoffs.
+  - Booking policy: one global default row (`site_id NULL`) plus optional **full** per-site override rows (no
+    per-field inheritance); effective policy = site override ?? global. Half days split at a configurable
+    `HalfDaySplit` time. Custom times must lie within workday hours. Max days ahead / weekends are evaluated on the
+    **site-local** date. Durations are elapsed time (DST aware). Local times in a DST gap are rejected;
+    ambiguous (fall-back) times are interpreted as standard time. `MaxDuration` applies to all modes.
+  - Booking invariants: start < end, cannot create/reschedule a booking that has already ended (booking the rest of
+    a started day is allowed), only active, not-ended bookings can be cancelled/rescheduled; reschedule may change desk.
+  - `Desk.SiteId` is denormalized (set at creation) so desk codes can be unique per site via an index.
+  - `User` is not `IAudited` (directory refreshes/last-seen would flood the audit log); role assignments are.
+- **Consequences:** EF configurations (T04) map private setters/backing fields, store enums as text where used
+  in SQL (`bookings.status`), and use the entity length constants.
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -138,3 +157,5 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - UI language: English only, or localization (e.g. Swedish/German) later?
 - Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
 - Should users have a "home site" defaulted from AD office attribute?
+- Should a user be allowed to hold two overlapping bookings (different desks)? The domain has no policy flag yet;
+  T04 decides whether the `user_id` exclusion constraint is always on (recommended default: yes).

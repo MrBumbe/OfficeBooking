@@ -28,7 +28,7 @@
   - `/health` includes a DB check (`AspNetCore.HealthChecks.NpgSql` or EF DbContext check).
   - **Done when:** `scripts/dev-db.ps1 up` starts DB, `/health` reports Healthy incl. DB.
 
-- [ ] **T03 – Domain model** *(deps: T01)*
+- [x] **T03 – Domain model** *(deps: T01)*
   - Base types (`Entity`, `AuditableEntity`, `ISoftDeletable`, `IAudited`), `IClock`.
   - Entities: Site, Building, Floor, Area, Desk (+ `ResourceType`), User, UserRoleAssignment, Booking,
     BookingPolicy, AuditEntry, SystemLog, AppSetting, IntegrationOutboxMessage.

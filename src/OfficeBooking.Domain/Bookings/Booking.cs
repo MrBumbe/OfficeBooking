@@ -1,0 +1,115 @@
+using OfficeBooking.Domain.Common;
+
+namespace OfficeBooking.Domain.Bookings;
+
+/// <summary>
+/// A reservation of a desk by a user for the half-open UTC interval [<see cref="StartUtc"/>, <see cref="EndUtc"/>).
+/// Never deleted – cancellation keeps the row as history.
+/// </summary>
+/// <remarks>
+/// Invariants enforced here: start &lt; end, UTC timestamps, state transitions. Policy rules (allowed modes,
+/// days ahead, weekends, ...) are evaluated by <see cref="Policies.BookingPolicy"/>; overlap is checked by the
+/// application layer and guaranteed by DB exclusion constraints.
+/// </remarks>
+public sealed class Booking : AuditableEntity, IAudited
+{
+    public const int ExternalCalendarEventIdMaxLength = 256;
+
+    private Booking()
+    {
+    }
+
+    public Guid DeskId { get; private set; }
+
+    public Guid UserId { get; private set; }
+
+    public DateTimeOffset StartUtc { get; private set; }
+
+    public DateTimeOffset EndUtc { get; private set; }
+
+    public BookingStatus Status { get; private set; }
+
+    /// <summary>Future QR check-in.</summary>
+    public DateTimeOffset? CheckedInAt { get; private set; }
+
+    public DateTimeOffset? CancelledAt { get; private set; }
+
+    public Guid? CancelledByUserId { get; private set; }
+
+    /// <summary>Outlook/Graph event id once calendar sync exists.</summary>
+    public string? ExternalCalendarEventId { get; private set; }
+
+    public bool IsActive => Status == BookingStatus.Active;
+
+    public TimeSpan Duration => EndUtc - StartUtc;
+
+    /// <summary>Creates an active booking. The interval must be valid and must not already have ended.</summary>
+    public static Booking Create(Guid deskId, Guid userId, DateTimeOffset startUtc, DateTimeOffset endUtc, DateTimeOffset now)
+    {
+        var booking = new Booking
+        {
+            DeskId = Guard.NotEmpty(deskId, nameof(DeskId)),
+            UserId = Guard.NotEmpty(userId, nameof(UserId)),
+            Status = BookingStatus.Active,
+        };
+        booking.SetInterval(startUtc, endUtc, now);
+        return booking;
+    }
+
+    /// <summary>Cancels the booking. Only active bookings that have not yet ended can be cancelled.</summary>
+    public void Cancel(Guid cancelledByUserId, DateTimeOffset now)
+    {
+        Guard.NotEmpty(cancelledByUserId, nameof(CancelledByUserId));
+        EnsureActiveAndNotEnded(now, "cancelled");
+
+        Status = BookingStatus.Cancelled;
+        CancelledAt = now.ToUniversalTime();
+        CancelledByUserId = cancelledByUserId;
+    }
+
+    /// <summary>Moves the booking to a new interval and/or desk. Only active bookings that have not yet ended.</summary>
+    public void Reschedule(Guid deskId, DateTimeOffset startUtc, DateTimeOffset endUtc, DateTimeOffset now)
+    {
+        EnsureActiveAndNotEnded(now, "rescheduled");
+        DeskId = Guard.NotEmpty(deskId, nameof(DeskId));
+        SetInterval(startUtc, endUtc, now);
+    }
+
+    public void SetExternalCalendarEventId(string? eventId) =>
+        ExternalCalendarEventId = Guard.Optional(eventId, nameof(ExternalCalendarEventId), ExternalCalendarEventIdMaxLength);
+
+    /// <summary>True when the booking interval overlaps [<paramref name="startUtc"/>, <paramref name="endUtc"/>).</summary>
+    public bool Overlaps(DateTimeOffset startUtc, DateTimeOffset endUtc) => StartUtc < endUtc && startUtc < EndUtc;
+
+    private void SetInterval(DateTimeOffset startUtc, DateTimeOffset endUtc, DateTimeOffset now)
+    {
+        var start = startUtc.ToUniversalTime();
+        var end = endUtc.ToUniversalTime();
+
+        if (start >= end)
+        {
+            throw new DomainValidationException("Booking.InvalidInterval", "The booking must end after it starts.");
+        }
+
+        if (end <= now)
+        {
+            throw new DomainValidationException("Booking.InPast", "The booking has already ended.");
+        }
+
+        StartUtc = start;
+        EndUtc = end;
+    }
+
+    private void EnsureActiveAndNotEnded(DateTimeOffset now, string verb)
+    {
+        if (Status != BookingStatus.Active)
+        {
+            throw new BusinessRuleException("Booking.NotActive", $"Only active bookings can be {verb} (status: {Status}).");
+        }
+
+        if (EndUtc <= now)
+        {
+            throw new BusinessRuleException("Booking.Ended", $"A booking that has ended cannot be {verb}.");
+        }
+    }
+}

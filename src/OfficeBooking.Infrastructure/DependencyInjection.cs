@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using OfficeBooking.Domain.Common;
 
 namespace OfficeBooking.Infrastructure;
 
@@ -18,6 +19,8 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(configuration);
 
         var connectionString = GetRequiredConnectionString(configuration);
+
+        services.AddSingleton<IClock, SystemClock>();
 
         services.AddHealthChecks()
             .AddNpgSql(
