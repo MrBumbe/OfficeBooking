@@ -1,0 +1,96 @@
+# Security
+
+> Living document. Every task that touches auth, input handling, data access, logging or deployment
+> must re-check the relevant checklist items below.
+
+## 1. Threat model (summary)
+
+| Asset | Threats | Mitigations |
+|-------|---------|-------------|
+| Booking data | Unauthorized changes, double booking via race conditions | AuthZ on every action, ownership checks, DB exclusion constraints |
+| Admin functions | Privilege escalation (user → site admin → global admin), cross-site admin | Policies + resource-based site handler, `IAccessScope` filtering on all admin queries, tests per role |
+| User directory data (names, email, office) | Data exposure | Show only what's needed; occupancy privacy setting; no PII in URLs |
+| Logs & audit | Tampering, PII leakage, log injection | Append-only usage from app, admin-only viewing, structured logging (no string concat), retention |
+| Database | SQL injection, over-privileged account | EF Core parameterization only, no raw SQL with interpolation of user input, DML-only app account |
+| Server config | Secrets leakage | No secrets in repo, user-secrets/env vars, `.local/` git-ignored |
+
+## 2. Authentication
+
+- Integrated Windows Authentication only (IIS `windowsAuthentication=true`, `anonymousAuthentication=false`).
+- Kestrel in development uses `Microsoft.AspNetCore.Authentication.Negotiate`.
+- A fallback authorization policy requires an authenticated user on **every** endpoint
+  (`FallbackPolicy = RequireAuthenticatedUser`). Only `/health` (and static assets) may be anonymous.
+- **Dev impersonation** (ADR-012):
+  - Registered only if `IHostEnvironment` is `Development` or `Testing` AND `DevImpersonation:Enabled=true`.
+  - Application **fails to start** if `DevImpersonation:Enabled=true` in any other environment.
+  - UI shows a red banner "Impersonation active" whenever it is in use.
+  - Covered by an integration test that asserts Production refuses to start with it enabled.
+
+## 3. Authorization
+
+- Roles: `User`, `SiteAdmin` (scoped to site ids), `GlobalAdmin`.
+- Check on the server for every handler (page model / API) – never rely on hidden UI elements.
+- Site-scoped admin operations: resolve the entity's `SiteId` from the database (not from the form)
+  and authorize against it (prevents IDOR by tampering with ids).
+- Users may cancel/modify **only their own** bookings; admins may act on bookings within their scope.
+- Every role/permission rule has an automated test (allowed + forbidden case).
+
+## 4. Input & output handling
+
+- Antiforgery tokens on all POST forms (Razor Pages default – do not disable).
+- Server-side validation for all input; client-side validation is a convenience only.
+- Razor encoding by default; never use `Html.Raw` with user-controlled data.
+- No raw SQL with string interpolation of user input; use `FromSql` with parameters if raw SQL is needed.
+- Free-text log search uses parameterized `ILIKE` with escaped wildcards.
+
+## 5. HTTP hardening (task T22)
+
+- HTTPS only + HSTS in production.
+- Security headers: `Content-Security-Policy` (self only, no inline scripts – use nonces if needed),
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `X-Frame-Options: DENY` / `frame-ancestors 'none'`, `Permissions-Policy`.
+- Remove `Server` / `X-Powered-By` headers (IIS + Kestrel).
+- All front-end libraries served locally (no CDN, no third-party scripts).
+
+## 6. Secrets & configuration
+
+- **Never commit:** connection strings with passwords, AD service account credentials, real usernames,
+  real e-mail addresses, server names, domain names, certificates.
+- Dev: `dotnet user-secrets` (Web project) and `.local/dev.env` (Docker Compose).
+- Prod: environment variables / IIS app pool environment / protected `appsettings.Production.json`
+  on the server (not in repo). Prefer Windows-integrated auth (gMSA) to PostgreSQL where possible
+  (SSPI/GSS), otherwise a dedicated DB login.
+- Example/placeholder values only in committed files (`DOMAIN\jdoe`, `company.example`).
+- The git-ignored `.local/` folder holds session notes and dev credentials needed between
+  development sessions (see `.local/README.md`, which is itself not committed).
+
+## 7. Logging & privacy
+
+- Log usernames (needed for troubleshooting) but **not** e-mail addresses or other PII in messages.
+- Never log secrets, connection strings, tokens or full request bodies.
+- Exception details/stack traces are shown only in the admin System Logs portal, never to end users
+  (users get a correlation id).
+- Logs and audit have configurable retention (GDPR: storage limitation).
+- Log messages use structured templates (`{DeskCode}`) – prevents log injection via concatenation.
+
+## 8. Database
+
+- App runtime account: DML only (SELECT/INSERT/UPDATE/DELETE) on app schema; no DDL.
+- Migration account: DDL, used only by deployment.
+- Reporting account (Power BI, future): SELECT on `reporting` views only.
+- Optimistic concurrency (`xmin` row version) on bookings and admin-edited entities.
+
+## 9. Dependencies
+
+- Central package management; run `dotnet list package --vulnerable --include-transitive` in each
+  task that changes packages and before releases.
+- Keep vendored front-end libraries' versions documented in `wwwroot/lib/README.md`.
+
+## 10. Security checklist per task (Definition of Done)
+
+- [ ] New endpoints require authentication (fallback policy) and the right role/scope.
+- [ ] Forbidden-path test exists for new admin/site-scoped functionality.
+- [ ] No secrets or personal data added to tracked files (`git diff --cached` reviewed).
+- [ ] User input validated server-side; no `Html.Raw` on user data; no interpolated raw SQL.
+- [ ] Errors logged with context; users see friendly message + correlation id.
+- [ ] Audited entities changed only via tracked EF changes (no `ExecuteUpdate/ExecuteDelete`).

@@ -1,0 +1,109 @@
+# Architecture Decision Log
+
+Lightweight ADRs. Append new decisions at the bottom; never rewrite history – supersede instead
+(`Status: Superseded by ADR-0xx`). Format: context → decision → consequences.
+
+---
+
+## ADR-001 – Target .NET 10 (LTS)
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Context:** Requirement says ".NET 8 or later". .NET 8 support ends Nov 2026; .NET 10 is LTS (until Nov 2028).
+- **Decision:** Target `net10.0` for all projects.
+- **Consequences:** IIS server needs the .NET 10 Hosting Bundle.
+
+## ADR-002 – Clean Architecture with four projects
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** `Domain`, `Application`, `Infrastructure`, `Web` + test projects (see ARCHITECTURE §2).
+  No generic repository over EF Core; the application layer uses an `IAppDbContext` abstraction
+  and query projections.
+- **Consequences:** Clear dependency rule, testable services; slightly more ceremony than a single project.
+
+## ADR-003 – Server-rendered Razor Pages + Bootstrap 5, assets served locally
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Context:** Internal app, Windows Auth, small team, no SPA requirement.
+- **Decision:** Razor Pages with Bootstrap 5 and Bootstrap Icons; light vanilla JS for interactivity;
+  Chart.js for dashboard charts. All libraries vendored in `wwwroot/lib` (no CDN).
+- **Consequences:** Simple deployment, works without internet. A JSON API `/api/v1` is added for
+  future integrations, not as the UI backbone.
+
+## ADR-004 – Bookings are time intervals governed by policies
+- **Date:** 2026-11-24 · **Status:** Accepted (confirmed by product owner)
+- **Decision:** Store `start_utc`/`end_utc` (`timestamptz`). A booking policy (global default with
+  per-site override) decides which modes the UI offers: full day, half day (AM/PM), custom times.
+  Overlap prevention is enforced by PostgreSQL exclusion constraints (`btree_gist`) plus an
+  application-level pre-check for friendly errors.
+- **Consequences:** Future-proof for check-in, meeting rooms and calendar sync. Requires the
+  `btree_gist` extension (created by migration).
+
+## ADR-005 – Site time zones; store UTC
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** Each `Site` has an IANA `TimeZoneId`. All timestamps stored UTC; UI renders in site time.
+  Use `TimeZoneInfo.FindSystemTimeZoneById` (supports IANA on .NET 6+ with ICU on Windows).
+- **Consequences:** "Full day" is computed in the site's local time and converted to UTC.
+
+## ADR-006 – Local development database via Docker Compose
+- **Date:** 2026-11-24 · **Status:** Accepted (confirmed by product owner)
+- **Decision:** `deploy/docker-compose.dev.yml` runs PostgreSQL (version 17). Credentials live in the
+  git-ignored `.local/dev.env`; the app reads its connection string from .NET user-secrets or
+  environment variables. Integration tests use Testcontainers (fresh DB per test run).
+
+## ADR-007 – Roles: AD groups for Global Admin + DB assignments
+- **Date:** 2026-11-24 · **Status:** Accepted (confirmed by product owner)
+- **Decision:** Global Admin is granted by configured AD group(s) **or** a DB assignment;
+  Site Admin is assigned per site in the admin UI (`user_role_assignments`). A bootstrap list of
+  usernames in configuration grants Global Admin so the first admin can log in on a fresh system.
+- **Consequences:** No AD group sprawl per site; role changes for site admins don't need AD changes.
+
+## ADR-008 – Users keyed by AD SID
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** `users.object_sid` is the unique stable identity; `domain_username` is stored and
+  updated (it can change on rename). User rows are upserted on first request and refreshed from AD
+  at most every N minutes (cached).
+
+## ADR-009 – Logging with Serilog + own PostgreSQL sink
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Context:** Requirement: structured logging, stored in PostgreSQL, optional rolling files, no external platform.
+- **Decision:** Serilog as the logging library (it is a library, not a platform) with `Serilog.Sinks.File`
+  for rolling files and a small in-house batched sink writing to `system_logs` (avoids depending on
+  poorly maintained third-party Postgres sinks and gives full control over columns).
+- **Consequences:** We own ~150 lines of sink code; columns map 1:1 to the System Logs portal filters.
+
+## ADR-010 – Audit via EF Core SaveChanges interceptor
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** Entities implementing `IAudited` are captured in `SaveChangesInterceptor`; old/new
+  values serialized as `jsonb` and written in the same transaction as the change.
+- **Consequences:** Audit can't be forgotten in individual services; bulk `ExecuteUpdate` calls bypass
+  it and must therefore not be used for audited entities (documented in CLAUDE.md).
+
+## ADR-011 – Soft delete for location hierarchy and desks
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** Sites/buildings/floors/areas/desks are deactivated (`is_active = false`) rather than
+  deleted once referenced. Hard delete allowed only when no bookings exist. Bookings are never deleted.
+
+## ADR-012 – Development impersonation (Development/Testing only)
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Context:** The dev machine is not necessarily domain-joined; we need to test User/SiteAdmin/GlobalAdmin
+  flows and run E2E tests in a headless browser.
+- **Decision:** A `DevImpersonation` authentication handler, registered **only** when the environment
+  is Development or Testing **and** `DevImpersonation:Enabled=true`. Startup throws if it is enabled
+  in any other environment. See SECURITY.md.
+
+## ADR-013 – snake_case database naming
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** Use `EFCore.NamingConventions` (`UseSnakeCaseNaming`) – idiomatic PostgreSQL, friendlier
+  for Power BI / SQL users.
+
+## ADR-014 – Migrations applied by bundle in production
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** Development auto-migrates at startup; Production uses an EF migration bundle executed
+  by the deployment process with a DDL-capable account, while the app runs with a DML-only account.
+
+---
+
+## Open questions (to clarify with product owner)
+
+- Floor plan maps (clickable desk map) vs. list/grid view – start with grid, maps later?
+- Privacy: may regular users see *who* booked a desk, or only that it is occupied?
+- UI language: English only, or localization (e.g. Swedish/German) later?
+- Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
+- Should users have a "home site" defaulted from AD office attribute?

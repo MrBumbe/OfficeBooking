@@ -1,0 +1,176 @@
+# TODO – Task Plan
+
+> One task ≈ one focused session. Work top-down; a task may start only when its dependencies are done.
+> Finish every task per the **Definition of Done** in [CLAUDE.md](CLAUDE.md) (tests, GUI check,
+> docs, commit) and tick it here in the same commit. Add discovered work as new tasks rather than
+> growing the current one.
+>
+> Status: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (say why)
+
+## Phase 0 – Foundation
+
+- [x] **T00 – Project docs & repository setup**
+  - git repo, `.gitignore`, `CLAUDE.md`, `TODO.md`, `docs/*` (architecture, decisions, security,
+    requirements, testing), git-ignored `.local/` for sensitive session notes.
+
+- [ ] **T01 – Solution scaffold** *(deps: T00)*
+  - `OfficeBooking.sln`, projects per ARCHITECTURE §2 (src + Domain/Application/Integration test projects),
+    project references obeying the dependency rule.
+  - `Directory.Build.props` (net10.0, nullable, implicit usings, `TreatWarningsAsErrors`, analyzers),
+    `Directory.Packages.props` (central versions), `.editorconfig`, `global.json` pinning SDK 10.
+  - Web project: Razor Pages template stripped to a minimal page; `/health` endpoint.
+  - **Done when:** `dotnet build` and `dotnet test` pass with zero warnings; app starts and `/health` returns 200.
+
+- [ ] **T02 – Dev infrastructure: PostgreSQL** *(deps: T01)*
+  - `deploy/docker-compose.dev.yml` (PostgreSQL 17, volume, healthcheck), `.local/dev.env` (generated
+    password), `deploy/dev.env.example` (placeholders), `scripts/dev-db.ps1` (up/down/reset/psql).
+  - Connection string via user-secrets (`ConnectionStrings:OfficeBooking`); document in README.
+  - `/health` includes a DB check (`AspNetCore.HealthChecks.NpgSql` or EF DbContext check).
+  - **Done when:** `scripts/dev-db.ps1 up` starts DB, `/health` reports Healthy incl. DB.
+
+- [ ] **T03 – Domain model** *(deps: T01)*
+  - Base types (`Entity`, `AuditableEntity`, `ISoftDeletable`, `IAudited`), `IClock`.
+  - Entities: Site, Building, Floor, Area, Desk (+ `ResourceType`), User, UserRoleAssignment, Booking,
+    BookingPolicy, AuditEntry, SystemLog, AppSetting, IntegrationOutboxMessage.
+  - Behavior: `Booking.Create/Cancel/Reschedule` invariants (start < end, cancel only active, etc.),
+    `BookingPolicy` evaluation (allowed modes, max days ahead, duration, weekends) returning violations.
+  - **Done when:** unit tests cover invariants and policy evaluation (incl. time-zone/DST edge case).
+
+- [ ] **T04 – EF Core persistence & initial migration** *(deps: T02, T03)*
+  - `AppDbContext`, configurations (snake_case, lengths, unique indexes e.g. desk code per site,
+    FK delete behaviors = Restrict), `xmin` concurrency, `btree_gist` extension + exclusion constraints
+    on bookings (desk overlap, user overlap) via migration SQL.
+  - Initial migration; dev auto-migrate at startup; dev seed data (2 fictional sites, hierarchy, ~40 desks, test users).
+  - Integration test project with Testcontainers: migration applies; overlapping booking insert fails with 23P01.
+  - **Done when:** migration applies on empty DB, integration tests green, `docs/DATABASE.md` created (ERD + constraints).
+
+- [ ] **T05 – Web shell & design system** *(deps: T01)*
+  - Vendored Bootstrap 5.3, Bootstrap Icons, (Chart.js later) in `wwwroot/lib` + README with versions.
+  - `_Layout`: top navbar (app name, booking, my bookings, occupancy, Admin dropdown placeholder, user
+    display), footer, toasts/alerts partial, friendly error page with correlation id, 404/403 pages.
+  - Clean theme (CSS variables), responsive check at 1440px and 390px.
+  - **Done when:** screenshots desktop + mobile reviewed (Playwright script in `scripts/`), no console errors.
+
+## Phase 1 – Identity, security, cross-cutting
+
+- [ ] **T06 – Windows Authentication & user provisioning** *(deps: T04, T05)*
+  - Negotiate auth (Kestrel) / IIS integration; fallback policy = authenticated.
+  - `IDirectoryService` port: `ActiveDirectoryDirectoryService` (SID, display name, mail, office, groups)
+    with graceful fallback when machine isn't domain-joined; `FakeDirectoryService` for dev/test.
+  - Middleware/claims transformation: upsert `User` (by SID), cache, add internal user id claim.
+  - `DevImpersonation` handler + user switcher (Development/Testing only) + red banner; startup guard.
+  - Navbar shows display name; profile page shows username/display name/email/site.
+  - **Done when:** works with real Windows login locally AND with impersonation; integration tests
+    incl. "Production refuses impersonation".
+
+- [ ] **T07 – Role-based authorization** *(deps: T06)*
+  - Roles via claims transformation: AD group(s) → GlobalAdmin, DB assignments, bootstrap admins from config.
+  - Policies `RequireGlobalAdmin`, `RequireAnyAdmin`; resource handler `SiteAdminRequirement`;
+    `IAccessScope` service (administrable site ids).
+  - Admin area skeleton `/Admin` protected; menu items visible per role.
+  - **Done when:** tests for User/SiteAdmin/GlobalAdmin allowed + forbidden paths pass.
+
+- [ ] **T08 – Structured logging & error handling** *(deps: T04)*
+  - Serilog config from appsettings; console + rolling file (configurable path/retention) + own batched
+    PostgreSQL sink to `system_logs` (columns per ARCHITECTURE §4).
+  - Enrichers: CorrelationId, Username, SiteId, Module, Action; request logging.
+  - `IExceptionHandler` → log Error with stack trace; friendly page / ProblemDetails for API.
+  - **Done when:** forced test exception appears in DB + file with all fields; integration test verifies sink.
+
+- [ ] **T09 – Audit trail** *(deps: T04, T06)*
+  - `AuditSaveChangesInterceptor` for `IAudited` entities: Created/Modified/Deleted (+ domain-specific
+    action names e.g. `BookingCancelled`), old/new JSON (changed properties only for updates), user, site, correlation id.
+  - **Done when:** integration tests cover desk create/modify/delete and booking create/modify/cancel.
+
+## Phase 2 – Administration
+
+- [ ] **T10 – Admin: Sites & Buildings** *(deps: T07, T09)*
+  - List/create/edit/deactivate; site fields incl. time zone picker; site scoping (SiteAdmin sees own sites,
+    only GlobalAdmin creates sites). Validation + unique names/codes.
+  - **Done when:** GUI tested for both admin roles; forbidden tests; audit entries created.
+
+- [ ] **T11 – Admin: Floors, Areas, Desks** *(deps: T10)*
+  - Hierarchical navigation (breadcrumbs), CRUD + deactivate, sort order, desk bookable toggle,
+    bulk-add desks (e.g. "A01–A20").
+  - **Done when:** GUI tested; cannot hard-delete referenced items; audit entries created.
+
+- [ ] **T12 – Admin: Booking policies** *(deps: T10, T03)*
+  - Global default + per-site override editor (modes full/half/custom, workday hours, max days ahead,
+    max duration, max active bookings, weekends, cancellation cutoff). Effective-policy preview.
+  - **Done when:** policy changes affect booking validation (test) and are audited.
+
+- [ ] **T13 – Admin: Users & roles** *(deps: T07)*
+  - User list (search, paging), user detail, assign/revoke SiteAdmin per site, GlobalAdmin assignment
+    (GlobalAdmin only), refresh-from-AD button, deactivate user.
+  - **Done when:** role changes take effect on next request (cache invalidation) and are audited.
+
+## Phase 3 – Booking
+
+- [ ] **T14 – Booking application service** *(deps: T04, T09, T12)*
+  - Create/cancel/reschedule with policy validation, overlap pre-check, 23P01 → `BookingConflictException`,
+    concurrency handling, site time-zone conversion, ownership rules. Logging with Module=Booking.
+  - Outbox message on create/cancel (no dispatcher yet).
+  - **Done when:** unit + integration tests incl. concurrent double-booking race (parallel inserts → one wins).
+
+- [ ] **T15 – Booking UI: find & book a desk** *(deps: T14, T06)*
+  - Choose site → building → floor (remember last choice), date picker, mode per policy (full/AM/PM/custom).
+  - Availability grid per area (free / booked / mine / unavailable), book with confirmation, friendly errors.
+  - **Done when:** GUI flow tested desktop + mobile; double-booking attempt shows "Desk already booked".
+
+- [ ] **T16 – My bookings** *(deps: T15)*
+  - Upcoming + history tabs, cancel (with cutoff rule), reschedule, empty states.
+  - **Done when:** GUI tested; history retained after cancel.
+
+- [ ] **T17 – Occupancy by date** *(deps: T15)*
+  - Per site/floor/date overview: occupancy %, per-area grid, who sits where (respecting privacy setting).
+  - **Done when:** GUI tested; performance OK with seeded large data (see T25).
+
+## Phase 4 – Operations
+
+- [ ] **T18 – System Logs portal** *(deps: T08, T07)*
+  - Admin page: filters (user, date range, severity, site, module, text), server-side paging, detail view
+    with exception + stack trace, correlation-id link to related entries. SiteAdmin sees only own site.
+  - **Done when:** GUI tested with generated log data; filters covered by integration tests.
+
+- [ ] **T19 – Audit log viewer** *(deps: T09, T07)*
+  - Filter by entity type, user, date, site; diff view old/new values; link from desk/booking detail.
+
+- [ ] **T20 – Retention & system settings** *(deps: T08, T09)*
+  - `app_settings` editor (GlobalAdmin): log retention days, audit retention days, file log retention.
+  - `RetentionCleanupJob` hosted service (daily, batched deletes), logs its own run.
+  - **Done when:** test proves old rows deleted, recent kept.
+
+- [ ] **T21 – Admin dashboard** *(deps: T14, T07)*
+  - KPIs: bookings (period), most used desks, most active users, occupancy %, site utilization; date-range
+    + site filter (scoped); Chart.js vendored.
+  - **Done when:** numbers verified against seeded data by integration test; GUI reviewed.
+
+## Phase 5 – Hardening & deployment
+
+- [ ] **T22 – Security hardening** *(deps: T15)*
+  - Security headers/CSP, HSTS, remove server headers, review antiforgery, vulnerable packages scan,
+    walk SECURITY.md checklist; fix findings.
+
+- [ ] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*
+  - Tests for: book/cancel as user, forbidden admin as user, site admin scope, global admin CRUD, logs portal.
+  - Runs against Testing environment with impersonation + Testcontainers DB.
+
+- [ ] **T24 – IIS deployment package & guide** *(deps: T22)*
+  - Publish profile, `web.config` (Windows Auth on, anonymous off, hosting model), migration bundle script,
+    `docs/DEPLOYMENT.md` (Hosting Bundle, app pool, gMSA, DB roles, AD group config, HTTPS, first-run admin).
+
+- [ ] **T25 – Scale & performance check** *(deps: T17, T21)*
+  - Seed generator (5 sites, 2,000 desks, 5,000 users, 1 year bookings); check slow queries, add indexes,
+    paging everywhere; document results.
+
+## Backlog (future – not scheduled)
+
+- Floor plan images with clickable desk positions.
+- Desk features/equipment tags + filter.
+- REST API `/api/v1` (read endpoints + booking) with API docs.
+- Outbox dispatcher → Microsoft Graph (Outlook calendar events), Teams notifications.
+- QR-code check-in + auto-release of no-shows.
+- Meeting room booking (ResourceType = MeetingRoom, capacity).
+- `reporting` schema views + read-only role for Power BI.
+- Localization (UI language per user).
+- Favourite desks / recurring bookings / book for a colleague.

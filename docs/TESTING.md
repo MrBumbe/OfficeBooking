@@ -1,0 +1,28 @@
+# Testing Strategy
+
+| Level | Project | Tooling | What |
+|-------|---------|---------|------|
+| Unit | `OfficeBooking.Domain.Tests`, `OfficeBooking.Application.Tests` | xUnit, FluentAssertions-style asserts (or Shouldly), fakes | Invariants, policy evaluation, services with in-memory fakes |
+| Integration | `OfficeBooking.Integration.Tests` | `WebApplicationFactory`, Testcontainers PostgreSQL | Migrations, constraints (23P01), authZ per role, audit, logging sink, page handlers |
+| E2E / GUI | `OfficeBooking.E2E.Tests` (T23) | Playwright for .NET | Real browser flows against the app in `Testing` env |
+| Manual GUI check | `scripts/screenshot.ps1` (T05) | Playwright | Screenshots desktop (1440×900) + mobile (390×844) for visual review each UI task |
+
+## Rules
+
+- **Never** use the EF InMemory provider for integration tests – PostgreSQL-specific behavior
+  (exclusion constraints, jsonb, timestamptz) must be tested against real PostgreSQL (Testcontainers).
+- Every authorization rule: one allowed test + one forbidden test.
+- Tests use fictional data only (`Site Alpha`, `DOMAIN\test.user1`) – never real names.
+- Time-dependent code uses `IClock`; tests use a fixed/fake clock.
+- GUI tasks: run the app, drive the flow (Playwright or browser automation), capture screenshots to the
+  git-ignored `screenshots/` folder, check for console errors, and review at desktop + mobile widths.
+
+## Running
+
+```powershell
+dotnet test                                   # all unit + integration tests (Docker must run)
+dotnet test --filter "Category!=Integration"  # fast unit tests only
+```
+
+Authentication in tests: integration and E2E tests run in the `Testing` environment with
+`DevImpersonation` enabled (see SECURITY.md §2) so roles can be switched without a domain.

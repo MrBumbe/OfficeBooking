@@ -1,0 +1,48 @@
+# ---- Local / sensitive (NEVER commit) ----
+.local/
+.env
+*.env
+!*.env.example
+appsettings.*.local.json
+*.pfx
+*.p12
+*.key
+
+# ---- .NET ----
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.DotSettings.user
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+publish/
+artifacts/
+*.nupkg
+*.snupkg
+
+# ---- Logs ----
+logs/
+*.log
+
+# ---- Playwright / E2E ----
+playwright-report/
+test-results/
+.playwright/
+screenshots/
+
+# ---- Node (if ever used for tooling) ----
+node_modules/
+
+# ---- OS ----
+Thumbs.db
+.DS_Store

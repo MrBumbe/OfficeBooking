@@ -1,0 +1,180 @@
+# Architecture
+
+> Status: **initial design – under development.** Sections marked *(planned)* are not built yet.
+> Update this file whenever a task changes the structure. Rationale lives in [DECISIONS.md](DECISIONS.md).
+
+## 1. Overview
+
+OfficeBooking is a server-rendered ASP.NET Core (.NET 10) web application hosted in IIS with
+Windows Authentication, backed by PostgreSQL via EF Core. It follows Clean Architecture: the
+domain and application layers have no dependency on web, database or Active Directory concerns.
+
+```text
+                 ┌──────────────────────────────────────────────┐
+ Browser ──IWA──▶│ IIS (ANCM, in-process)                      │
+ (Bootstrap 5)   │  OfficeBooking.Web  (Razor Pages, /api/v1)   │
+                 │     │ uses                                   │
+                 │  OfficeBooking.Application (use cases)       │
+                 │     │ uses                                   │
+                 │  OfficeBooking.Domain (entities, rules)      │
+                 │  OfficeBooking.Infrastructure ───────────────┼──▶ PostgreSQL
+                 │     (EF Core, AD lookup, log sink, jobs)     │──▶ Active Directory (LDAP)
+                 └──────────────────────────────────────────────┘
+```
+
+## 2. Solution layout
+
+```text
+OfficeBooking.sln
+Directory.Build.props          # shared: net10.0, nullable, warnings-as-errors, analyzers
+Directory.Packages.props       # central package version management
+src/
+  OfficeBooking.Domain/        # entities, enums, value objects, domain exceptions. No package deps.
+  OfficeBooking.Application/   # use-case services, DTOs, validators, interfaces (ports),
+                               # authorization abstractions (ICurrentUser, IAccessScope)
+  OfficeBooking.Infrastructure/# EF Core DbContext + configurations + migrations, repositories,
+                               # AD directory service, Postgres log sink, audit interceptor,
+                               # background jobs (retention, outbox), clock
+  OfficeBooking.Web/           # Razor Pages UI, auth setup, middleware, view components,
+                               # wwwroot (Bootstrap/Chart.js served locally), minimal API /api/v1
+tests/
+  OfficeBooking.Domain.Tests/        # xUnit, pure unit tests
+  OfficeBooking.Application.Tests/   # xUnit, services with fakes
+  OfficeBooking.Integration.Tests/   # WebApplicationFactory + Testcontainers PostgreSQL
+  OfficeBooking.E2E.Tests/           # Playwright for .NET, GUI flows (planned)
+deploy/
+  docker-compose.dev.yml       # local PostgreSQL for development
+  iis/                         # web.config notes, publish profile (planned)
+scripts/                       # dev helper scripts (PowerShell)
+docs/                          # this documentation
+```
+
+Dependency rule: `Web → Application → Domain`, `Infrastructure → Application → Domain`,
+`Web → Infrastructure` **only** in the composition root (`Program.cs` / `DependencyInjection.cs`).
+
+## 3. Layers
+
+### Domain
+- Entities with private setters and behavior methods (e.g. `Booking.Cancel(by, at)`).
+- Base types: `Entity` (Guid `Id`), `AuditableEntity` (`CreatedAt/By`, `ModifiedAt/By`),
+  `ISoftDeletable` (`IsActive`, `DeactivatedAt`).
+- Domain errors as typed exceptions / result objects (`BookingConflict`, `PolicyViolation`).
+- `IClock` abstraction; no `DateTime.Now` in domain/application code.
+
+### Application
+- One service per feature area (`BookingService`, `LocationAdminService`, `DashboardQueries`,
+  `LogQueryService`, …) behind interfaces; thin page models call these.
+- Input validation (FluentValidation or hand-written validators – see DECISIONS).
+- Authorization checks expressed via `IAccessScope` (which sites can the current user administer).
+- Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
+  over EF; `IAppDbContext` interface exposes `DbSet`s to the application layer.
+
+### Infrastructure
+- `AppDbContext` (Npgsql, snake_case naming), entity configurations, migrations.
+- `AuditSaveChangesInterceptor` – writes `audit_entries` with old/new JSON in same transaction.
+- `ActiveDirectoryDirectoryService` (System.DirectoryServices.AccountManagement) and
+  `FakeDirectoryService` for dev/test.
+- `PostgresLogSink` – batched Serilog sink writing to `system_logs`.
+- Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
+
+### Web
+- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Admin/*`.
+- Authentication: Negotiate (Kestrel in dev) / IIS Windows Auth (prod); `IClaimsTransformation`
+  enriches the principal with app roles and the internal user id.
+- Middleware order: exception handler → security headers → static files → routing → authN →
+  user provisioning → authZ → request logging enrichment → endpoints.
+- All assets (Bootstrap 5, Bootstrap Icons, Chart.js) served from `wwwroot/lib` – **no CDN**
+  (internal network may lack internet access).
+
+## 4. Data model (summary)
+
+Full column-level detail goes in the EF configurations; this is the conceptual model.
+
+```text
+sites ─< buildings ─< floors ─< areas ─< desks ─< bookings >─ users
+  │                                        │
+  ├─< booking_policies (site_id NULL = global default)
+  └─< user_role_assignments (site_id NULL for GlobalAdmin) >─ users
+
+audit_entries     system_logs     app_settings     integration_outbox
+desk_features (tags) >─< desks   (planned)
+```
+
+Key entities:
+
+| Entity | Notes |
+|--------|-------|
+| `Site` | Name, Code, **TimeZoneId (IANA)**, Address, IsActive, ExternalId |
+| `Building`, `Floor`, `Area` | Name, SortOrder, IsActive; Floor has optional `FloorPlanImage` *(planned)* |
+| `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, map position X/Y *(planned)* |
+| `User` | **ObjectSid** (stable AD key), DomainUsername (`DOMAIN\name`), DisplayName, Email, AdOffice, HomeSiteId, LastSeenAt, IsActive |
+| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`GlobalAdmin`), SiteId (nullable) |
+| `Booking` | DeskId, UserId, **StartUtc, EndUtc**, Status (Active/Cancelled/Completed/NoShow), CheckedInAt, CancelledAt/By, ExternalCalendarEventId, row version |
+| `BookingPolicy` | SiteId (null = global), AllowedModes (FullDay/HalfDay/Custom flags), workday start/end, MaxDaysAhead, MaxDuration, MaxActiveBookingsPerUser, AllowWeekends, CancellationCutoff, CheckInRequired (future), AutoReleaseMinutes (future) |
+| `AuditEntry` | Timestamp, UserId/Username, EntityType, EntityId, Action, OldValues (jsonb), NewValues (jsonb), SiteId, CorrelationId |
+| `SystemLog` | Timestamp, Level, Message, MessageTemplate, Module, Action, Username, SiteId, Exception, StackTrace, CorrelationId, RequestPath, Properties (jsonb) |
+| `AppSetting` | Key/Value for runtime-configurable settings (e.g. retention days) |
+| `IntegrationOutboxMessage` | Type, Payload (jsonb), OccurredAt, ProcessedAt, Attempts – for Graph/Teams later |
+
+### Booking integrity (core rule)
+1. Application layer validates policy + checks overlap (friendly error).
+2. **Database guarantees it**: `btree_gist` exclusion constraints
+   - `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')`
+   - same on `user_id` when policy forbids a user holding two overlapping bookings.
+3. A violated constraint (SQLSTATE `23P01`) is translated to `BookingConflictException` → user message
+   "Desk already booked" and logged as a Warning/Error with action `Create Booking`.
+
+Times are stored as UTC `timestamptz`; the UI converts using the **site's** time zone
+(a user in Site B booking Site A sees Site A local time).
+
+Bookings are never hard-deleted (history); cancellation sets status + timestamps.
+Location entities are deactivated, not deleted, once referenced by bookings.
+
+## 5. Authentication & authorization
+
+- Identity: Windows principal → `User` row upserted on first request (cached ~10 min) with data
+  from AD (display name, mail, `physicalDeliveryOfficeName`).
+- Roles:
+  - **User** – every authenticated domain user.
+  - **SiteAdmin** – `user_role_assignments` row with `site_id`.
+  - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups`, **or** DB
+    assignment, **or** bootstrap list `Authorization:BootstrapGlobalAdmins` (first-run only).
+- Policies: `RequireGlobalAdmin`, `RequireAnyAdmin`; site-scoped operations use a resource-based
+  handler `SiteAdminRequirement(siteId)`. Every admin query is filtered through `IAccessScope`.
+- Development/Testing only: `DevImpersonation` lets a developer act as seeded test users
+  (see [SECURITY.md](SECURITY.md) – guarded so it cannot be enabled in Production).
+
+## 6. Logging, errors, audit
+
+- **Serilog** (library only, no external platform) with sinks: console (dev), rolling file
+  (`logs/officebooking-.log`, configurable retention), PostgreSQL `system_logs` (batched, own sink).
+- Enrichment: `CorrelationId` (= `HttpContext.TraceIdentifier`), `Username`, `SiteId`, `Module`,
+  `Action`. Services use `ILogger<T>` with `BeginScope` for `Module/Action`.
+- Global exception handling: `UseExceptionHandler` + `IExceptionHandler` → logs Error with stack
+  trace, shows friendly error page with correlation id (no stack trace to users).
+- Known business failures (conflicts, policy violations) are logged at Warning with no stack trace.
+- Retention: `RetentionCleanupJob` deletes `system_logs` older than `Logging:RetentionDays`
+  (AppSetting, default 90) and audit older than `Audit:RetentionDays` (default 730).
+- Admin "System Logs" page: filter by user, date range, level, site, module, free text; detail view
+  shows exception + stack trace.
+
+## 7. Future integrations – preparation
+
+| Future feature | Prepared by |
+|----------------|-------------|
+| Outlook/Exchange, Graph | `Booking.ExternalCalendarEventId`, outbox events `BookingCreated/Cancelled` |
+| Teams notifications | Outbox + `INotificationService` port (no-op implementation) |
+| QR check-in | `Desk.QrToken`, `Booking.CheckedInAt`, policy `CheckInRequired/AutoReleaseMinutes` |
+| Meeting rooms | `Desk.ResourceType` + `Capacity` (bookable resource abstraction) |
+| Occupancy / Power BI | `reporting` schema with read-only SQL views + dedicated read-only DB role |
+| External systems | `ExternalId` columns on sites/desks/users; versioned `/api/v1` |
+
+## 8. Deployment (target)
+
+- IIS on Windows Server, ASP.NET Core Hosting Bundle (.NET 10), in-process hosting.
+- `web.config`: `windowsAuthentication enabled=true`, `anonymousAuthentication enabled=false`.
+- App pool identity = gMSA/service account with DB access (Npgsql) and AD read access.
+- Migrations applied via EF **migration bundle** (`efbundle.exe`) during deployment, not at
+  app start in Production.
+- Configuration via `appsettings.Production.json` + environment variables; secrets never in repo.
+- Detailed guide: `docs/DEPLOYMENT.md` *(planned – task T24)*.
