@@ -82,6 +82,16 @@
     action names e.g. `BookingCancelled`), old/new JSON (changed properties only for updates), user, site, correlation id.
   - **Done when:** integration tests cover desk create/modify/delete and booking create/modify/cancel.
 
+- [ ] **T08b – First lab deployment (IIS + real Active Directory)** *(deps: T07, T08)*
+  - Execute the isolation plan in `.local/LAB.md` on the shared lab host (own IIS site with SNI host binding,
+    own app pool/folders, own DB + role, own AD test users/groups). **Never touch the other project's resources.**
+  - Reusable scripts: `deploy/Install-OfficeBooking.ps1` (generic, parameterized, committed) and lab-specific
+    wrappers in `.local/scripts/` (git-ignored). Migration bundle for schema.
+  - Verify Windows login (Kerberos/NTLM) with real AD users per role from the lab client browser;
+    screenshots; DB rows created.
+  - **Done when:** app answers on its own host name, roles work with real AD accounts, the other lab app
+    still answers 200 afterwards.
+
 ## Phase 2 – Administration
 
 - [ ] **T10 – Admin: Sites & Buildings** *(deps: T07, T09)*
@@ -155,7 +165,7 @@
   - Tests for: book/cancel as user, forbidden admin as user, site admin scope, global admin CRUD, logs portal.
   - Runs against Testing environment with impersonation + Testcontainers DB.
 
-- [ ] **T24 – IIS deployment package & guide** *(deps: T22)*
+- [ ] **T24 – IIS deployment package & guide** *(deps: T22, T08b – reuse its scripts)*
   - Publish profile, `web.config` (Windows Auth on, anonymous off, hosting model), migration bundle script,
     `docs/DEPLOYMENT.md` (Hosting Bundle, app pool, gMSA, DB roles, AD group config, HTTPS, first-run admin).
 

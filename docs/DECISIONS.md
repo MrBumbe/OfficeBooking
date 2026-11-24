@@ -98,6 +98,18 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Decision:** Development auto-migrates at startup; Production uses an EF migration bundle executed
   by the deployment process with a DDL-capable account, while the app runs with a DML-only account.
 
+## ADR-015 – Test deployments on a shared lab IIS + PostgreSQL host
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Context:** A domain-joined Windows Server lab with IIS, .NET 10 Hosting Bundle and PostgreSQL 17 exists,
+  but it already hosts another application with its own IIS site and database.
+- **Decision:** Deploy OfficeBooking there from T08b for real Windows Authentication/AD testing, fully
+  isolated: own IIS site bound by host name with SNI (does not replace the existing IP-based certificate
+  binding), own app pool and folders, own database and login role on the shared PostgreSQL cluster
+  (additive `pg_hba` entry only), own prefixed AD test accounts/groups. Lab names, addresses and
+  credentials are kept in git-ignored `.local/LAB.md`.
+- **Consequences:** Realistic IIS/Kerberos testing early; deployment scripts must be parameterized and
+  must never modify resources they did not create.
+
 ---
 
 ## Open questions (to clarify with product owner)

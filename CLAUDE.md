@@ -77,3 +77,8 @@ dotnet run --project src/OfficeBooking.Web          # dev server
 
 - Dev machine: Windows 11, .NET SDK 10 + 8 installed, Docker Desktop available, no local PostgreSQL.
 - The dev machine may not be domain-joined → use `DevImpersonation` (Development/Testing only) to test roles.
+- **Lab environment** (from T08b): a shared, domain-joined IIS + PostgreSQL lab used for real Windows Auth
+  testing. Access recipe, inventory and isolation rules are in `.local/LAB.md` (git-ignored). The lab also
+  hosts **another project** – only touch resources prefixed/named for OfficeBooking; read-only checks of
+  anything else. Ask the owner before snapshots, reboots or changes to shared config.
+- Git identity for this repo is set locally to an anonymous noreply address – don't change it.
