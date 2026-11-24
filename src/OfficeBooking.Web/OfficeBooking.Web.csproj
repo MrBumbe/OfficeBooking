@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!-- Development only: dotnet user-secrets (ConnectionStrings:OfficeBooking is set by scripts/dev-db.ps1). -->
+    <UserSecretsId>a077f972-9653-4680-a031-85e2fd8950ea</UserSecretsId>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\OfficeBooking.Application\OfficeBooking.Application.csproj" />
     <!-- Composition root only (DependencyInjection) – see ARCHITECTURE.md §2. -->

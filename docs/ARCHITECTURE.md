@@ -83,7 +83,10 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
 - Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
 
 ### Web
-- Endpoints so far: `/health` (ASP.NET Core health checks; DB check added in T02), `/` (placeholder).
+- Endpoints so far: `/health` (ASP.NET Core health checks; JSON `{status, checks[{name,status,durationMs}]}`,
+  503 when unhealthy, no exception details), `/` (placeholder).
+- Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
+  requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
 - Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Admin/*`.
 - Authentication: Negotiate (Kestrel in dev) / IIS Windows Auth (prod); `IClaimsTransformation`
   enriches the principal with app roles and the internal user id.

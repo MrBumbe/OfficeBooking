@@ -1,0 +1,30 @@
+# Local development PostgreSQL for OfficeBooking.
+# Do not run directly – use scripts/dev-db.ps1, which passes --env-file .local/dev.env
+# (credentials are generated there and never committed; see deploy/dev.env.example).
+name: officebooking-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: officebooking-dev-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${OB_DB_NAME:?set in .local/dev.env}
+      POSTGRES_USER: ${OB_DB_USER:?set in .local/dev.env}
+      POSTGRES_PASSWORD: ${OB_DB_PASSWORD:?set in .local/dev.env}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # Loopback only; port configurable to avoid clashes with other local databases.
+      - "127.0.0.1:${OB_DB_PORT:-5442}:5432"
+    volumes:
+      - officebooking-dev-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  officebooking-dev-pgdata:

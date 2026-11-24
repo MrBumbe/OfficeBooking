@@ -25,15 +25,26 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 
 ## Getting started
 
+First time (and after a reboot) start the local database – requires Docker Desktop:
+
+```powershell
+./scripts/dev-db.ps1 up      # creates .local/dev.env (generated password), starts PostgreSQL 17,
+                             # waits until healthy, stores ConnectionStrings:OfficeBooking in user-secrets
+./scripts/dev-db.ps1 status  # | down (keeps data) | reset (deletes data) | psql | secrets
+```
+
+The dev database listens on `127.0.0.1:5442` (port configurable in `.local/dev.env`; template in
+`deploy/dev.env.example`). Outside Development, set the connection string via the environment variable
+`ConnectionStrings__OfficeBooking` – the app refuses to start without it.
+
 ```powershell
 dotnet build                                   # zero warnings required (warnings are errors)
-dotnet test                                    # unit + integration tests
+dotnet test                                    # unit + integration tests (Docker must run – Testcontainers)
 dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 (https profile: https://localhost:7296)
 ```
 
-Health check: `GET /health` returns `200 Healthy`.
-
-Database setup is added in T02.
+Health check: `GET /health` returns JSON with overall status and one entry per check (`database`);
+HTTP 200 when healthy, 503 when unhealthy. Error details are only written to the log.
 
 ## Repository conventions
 

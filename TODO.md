@@ -21,7 +21,7 @@
   - Web project: Razor Pages template stripped to a minimal page; `/health` endpoint.
   - **Done when:** `dotnet build` and `dotnet test` pass with zero warnings; app starts and `/health` returns 200.
 
-- [ ] **T02 – Dev infrastructure: PostgreSQL** *(deps: T01)*
+- [x] **T02 – Dev infrastructure: PostgreSQL** *(deps: T01)*
   - `deploy/docker-compose.dev.yml` (PostgreSQL 17, volume, healthcheck), `.local/dev.env` (generated
     password), `deploy/dev.env.example` (placeholders), `scripts/dev-db.ps1` (up/down/reset/psql).
   - Connection string via user-secrets (`ConnectionStrings:OfficeBooking`); document in README.
@@ -54,7 +54,7 @@
 ## Phase 1 – Identity, security, cross-cutting
 
 - [ ] **T06 – Windows Authentication & user provisioning** *(deps: T04, T05)*
-  - Negotiate auth (Kestrel) / IIS integration; fallback policy = authenticated.
+  - Negotiate auth (Kestrel) / IIS integration; fallback policy = authenticated (`/health` stays anonymous – it exposes no details).
   - `IDirectoryService` port: `ActiveDirectoryDirectoryService` (SID, display name, mail, office, groups)
     with graceful fallback when machine isn't domain-joined; `FakeDirectoryService` for dev/test.
   - Middleware/claims transformation: upsert `User` (by SID), cache, add internal user id claim.
@@ -135,6 +135,15 @@
   - Per site/floor/date overview: occupancy %, per-area grid, who sits where (respecting privacy setting).
   - **Done when:** GUI tested; performance OK with seeded large data (see T25).
 
+- [ ] **T17b – Floor plan mapping & click-to-book** *(deps: T11, T15, T17 — required before v1.0)*
+  - Admin tool per floor: upload a floor plan image (stored in DB/file store, validated type/size), place and
+    move desks on the plan (drag & drop, position X/Y relative to image), mark areas; audited.
+  - Booking UI: floor plan view next to the grid – desks coloured by status (free/booked/mine/unavailable),
+    click a desk to book it; occupancy view reuses the same map. Keyboard/mobile fallback = existing grid.
+  - **Details to be discussed with the product owner before starting** (image format/SVG, area shapes,
+    zoom/pan, multiple plans per floor).
+  - **Done when:** admin can map desks on a floor and a user can book by clicking a desk; GUI tested desktop + mobile.
+
 ## Phase 4 – Operations
 
 - [ ] **T18 – System Logs portal** *(deps: T08, T07)*
@@ -175,7 +184,6 @@
 
 ## Backlog (future – not scheduled)
 
-- Floor plan images with clickable desk positions.
 - Desk features/equipment tags + filter.
 - REST API `/api/v1` (read endpoints + booking) with API docs.
 - Outbox dispatcher → Microsoft Graph (Outlook calendar events), Teams notifications.

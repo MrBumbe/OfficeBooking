@@ -119,11 +119,21 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   is xUnit v2 (2.9.x) – the template default and supported by Testcontainers; v3 migration can be a later task.
 - **Consequences:** Any warning fails the build; package versions change in one place only.
 
+## ADR-017 – Dev database port, connection string handling and health output
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** The dev PostgreSQL container binds to `127.0.0.1:5442` (5432 is often taken by other local
+  projects; configurable in `.local/dev.env`). `scripts/dev-db.ps1 up` generates the password and writes the
+  connection string to user-secrets (host `127.0.0.1`, not `localhost`, to avoid a 2 s IPv6 fallback delay).
+  The app fails fast at startup if `ConnectionStrings:OfficeBooking` is missing. `/health` returns per-check
+  status as JSON but never exception text or connection details. Integration tests run in the `Testing`
+  environment (no user-secrets) against a Testcontainers `postgres:17-alpine`.
+
 ---
 
 ## Open questions (to clarify with product owner)
 
-- Floor plan maps (clickable desk map) vs. list/grid view – start with grid, maps later?
+- ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
+  mapping tool required before v1.0 (T17b); details to be agreed when the task starts.
 - Privacy: may regular users see *who* booked a desk, or only that it is occupied?
 - UI language: English only, or localization (e.g. Swedish/German) later?
 - Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
