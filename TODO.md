@@ -13,7 +13,7 @@
   - git repo, `.gitignore`, `CLAUDE.md`, `TODO.md`, `docs/*` (architecture, decisions, security,
     requirements, testing), git-ignored `.local/` for sensitive session notes.
 
-- [ ] **T01 – Solution scaffold** *(deps: T00)*
+- [x] **T01 – Solution scaffold** *(deps: T00)*
   - `OfficeBooking.sln`, projects per ARCHITECTURE §2 (src + Domain/Application/Integration test projects),
     project references obeying the dependency rule.
   - `Directory.Build.props` (net10.0, nullable, implicit usings, `TreatWarningsAsErrors`, analyzers),

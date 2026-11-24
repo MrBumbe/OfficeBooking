@@ -110,6 +110,15 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Consequences:** Realistic IIS/Kerberos testing early; deployment scripts must be parameterized and
   must never modify resources they did not create.
 
+## ADR-016 – Build conventions: classic .sln, central packages, analyzers as errors, xUnit v2
+- **Date:** 2026-11-24 · **Status:** Accepted
+- **Decision:** Classic `OfficeBooking.sln` (not `.slnx`) for broad tooling compatibility; SDK pinned via
+  `global.json` (10.0.x, `latestFeature`); `Directory.Build.props` enables nullable, .NET analyzers
+  (`AnalysisLevel=latest`, `AnalysisMode=Default`), `EnforceCodeStyleInBuild` and `TreatWarningsAsErrors`;
+  `GenerateDocumentationFile` is on (required for IDE0005 at build) with CS1591 suppressed. Test framework
+  is xUnit v2 (2.9.x) – the template default and supported by Testcontainers; v3 migration can be a later task.
+- **Consequences:** Any warning fails the build; package versions change in one place only.
+
 ---
 
 ## Open questions (to clarify with product owner)

@@ -25,4 +25,20 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 
 ## Getting started
 
-*Filled in as tasks T01/T02 are completed.*
+```powershell
+dotnet build                                   # zero warnings required (warnings are errors)
+dotnet test                                    # unit + integration tests
+dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 (https profile: https://localhost:7296)
+```
+
+Health check: `GET /health` returns `200 Healthy`.
+
+Database setup is added in T02.
+
+## Repository conventions
+
+- SDK pinned in `global.json` (.NET 10, roll forward to latest feature band).
+- Shared build settings in `Directory.Build.props` (net10.0, nullable, analyzers, warnings as errors).
+- NuGet versions only in `Directory.Packages.props` (central package management) – `PackageReference`
+  items in project files carry no `Version`.
+- Code style in `.editorconfig` (enforced at build time).

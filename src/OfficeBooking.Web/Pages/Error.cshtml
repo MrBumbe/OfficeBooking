@@ -1,0 +1,15 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = "Error";
+}
+
+<h1 class="h3 text-danger">Something went wrong</h1>
+<p>An unexpected error occurred while processing your request. Please try again later.</p>
+
+@if (Model.ShowRequestId)
+{
+    <p class="text-muted">
+        If you contact support, quote this reference: <code>@Model.RequestId</code>
+    </p>
+}

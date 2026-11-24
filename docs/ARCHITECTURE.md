@@ -26,6 +26,8 @@ domain and application layers have no dependency on web, database or Active Dire
 
 ```text
 OfficeBooking.sln
+global.json                    # SDK pin (10.0.x, latestFeature)
+.editorconfig                  # code style, enforced in build (EnforceCodeStyleInBuild)
 Directory.Build.props          # shared: net10.0, nullable, warnings-as-errors, analyzers
 Directory.Packages.props       # central package version management
 src/
@@ -48,6 +50,9 @@ deploy/
 scripts/                       # dev helper scripts (PowerShell)
 docs/                          # this documentation
 ```
+
+Each `src` project has an `AssemblyMarker` type used for DI scanning and architecture tests
+(`ArchitectureTests` in the test projects assert the dependency rule below).
 
 Dependency rule: `Web → Application → Domain`, `Infrastructure → Application → Domain`,
 `Web → Infrastructure` **only** in the composition root (`Program.cs` / `DependencyInjection.cs`).
@@ -78,6 +83,7 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
 - Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
 
 ### Web
+- Endpoints so far: `/health` (ASP.NET Core health checks; DB check added in T02), `/` (placeholder).
 - Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Admin/*`.
 - Authentication: Negotiate (Kestrel in dev) / IIS Windows Auth (prod); `IClaimsTransformation`
   enriches the principal with app roles and the internal user id.
