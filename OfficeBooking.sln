@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfficeBooking.Domain.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfficeBooking.Integration.Tests", "tests\OfficeBooking.Integration.Tests\OfficeBooking.Integration.Tests.csproj", "{FC3FE7C3-D387-42E4-B18F-35D76D6366CE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OfficeBooking.Migrations.PostgreSql", "src\OfficeBooking.Migrations.PostgreSql\OfficeBooking.Migrations.PostgreSql.csproj", "{660A01CC-8B63-434C-B610-B2ED19E35D17}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +117,18 @@ Global
 		{FC3FE7C3-D387-42E4-B18F-35D76D6366CE}.Release|x64.Build.0 = Release|Any CPU
 		{FC3FE7C3-D387-42E4-B18F-35D76D6366CE}.Release|x86.ActiveCfg = Release|Any CPU
 		{FC3FE7C3-D387-42E4-B18F-35D76D6366CE}.Release|x86.Build.0 = Release|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Debug|x64.Build.0 = Debug|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Debug|x86.Build.0 = Debug|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Release|x64.ActiveCfg = Release|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Release|x64.Build.0 = Release|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Release|x86.ActiveCfg = Release|Any CPU
+		{660A01CC-8B63-434C-B610-B2ED19E35D17}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,5 +141,6 @@ Global
 		{4C5B894A-DF0E-44DA-BDA9-962AD177DC42} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{FCA34AEF-C735-4786-8181-4EAF9820AD11} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{FC3FE7C3-D387-42E4-B18F-35D76D6366CE} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{660A01CC-8B63-434C-B610-B2ED19E35D17} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

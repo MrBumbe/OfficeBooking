@@ -3,8 +3,8 @@ namespace OfficeBooking.Domain.Common;
 /// <summary>Base type for expected business failures. Logged as Warning without stack trace.</summary>
 public abstract class DomainException : Exception
 {
-    protected DomainException(string code, string message)
-        : base(message)
+    protected DomainException(string code, string message, Exception? innerException = null)
+        : base(message, innerException)
     {
         Code = code;
     }

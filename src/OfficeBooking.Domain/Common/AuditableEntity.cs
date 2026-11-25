@@ -10,6 +10,9 @@ namespace OfficeBooking.Domain.Common;
 /// </remarks>
 public abstract class AuditableEntity : Entity
 {
+    /// <summary>Max length of <see cref="CreatedBy"/>/<see cref="ModifiedBy"/> (a domain username).</summary>
+    public const int ActorMaxLength = 256;
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     /// <summary>Domain username (<c>DOMAIN\name</c>) or a system identifier (e.g. <c>system</c>).</summary>

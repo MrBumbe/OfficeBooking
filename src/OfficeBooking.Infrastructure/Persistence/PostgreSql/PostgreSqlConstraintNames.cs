@@ -1,0 +1,20 @@
+namespace OfficeBooking.Infrastructure.Persistence.PostgreSql;
+
+/// <summary>
+/// Names of PostgreSQL constraints created by raw SQL in migrations (they are not part of the EF model).
+/// Must match <c>OfficeBooking.Migrations.PostgreSql</c>; integration tests verify they exist.
+/// </summary>
+public static class PostgreSqlConstraintNames
+{
+    /// <summary>No two active bookings of the same desk may overlap.</summary>
+    public const string BookingDeskOverlap = "ex_bookings_desk_overlap";
+
+    /// <summary>No user may hold two overlapping active bookings (always on – product owner 2026-11-24).</summary>
+    public const string BookingUserOverlap = "ex_bookings_user_overlap";
+
+    public const string BookingInterval = "ck_bookings_interval";
+
+    public const string UserRoleAssignmentScope = "ck_user_role_assignments_scope";
+
+    public const string DeskCapacity = "ck_desks_capacity";
+}

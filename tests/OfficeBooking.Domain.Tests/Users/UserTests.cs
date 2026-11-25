@@ -23,6 +23,18 @@ public class UserTests
     }
 
     [Fact]
+    public void Create_SetsNormalizedUsername_AndRenameUpdatesIt()
+    {
+        var user = User.Create(Sid, @"DOMAIN\jdoe", "Jane Doe", null, null, Now);
+        Assert.Equal(@"DOMAIN\JDOE", user.NormalizedDomainUsername);
+
+        user.UpdateFromDirectory(@"Domain\Jane.Smith", "Jane Smith", null, null, Now);
+
+        Assert.Equal(@"DOMAIN\JANE.SMITH", user.NormalizedDomainUsername);
+        Assert.Equal(User.NormalizeUsername(@" domain\jane.smith "), user.NormalizedDomainUsername);
+    }
+
+    [Fact]
     public void Create_MissingDisplayName_FallsBackToUsername()
     {
         var user = User.Create(Sid, @"DOMAIN\jdoe", null, null, null, Now);

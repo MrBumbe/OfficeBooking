@@ -25,6 +25,16 @@ public class SupportEntityTests
     }
 
     [Fact]
+    public void AppSetting_Create_TrimsKeyAndSetsNormalizedKey()
+    {
+        var setting = AppSetting.Create(" Logging:RetentionDays ", "90", null, Now);
+
+        Assert.Equal("Logging:RetentionDays", setting.Key);
+        Assert.Equal("LOGGING:RETENTIONDAYS", setting.NormalizedKey);
+        Assert.Equal(AppSetting.NormalizeKey("logging:retentiondays"), setting.NormalizedKey);
+    }
+
+    [Fact]
     public void AppSetting_SetValue_StampsModification()
     {
         var setting = AppSetting.Create("Logging:RetentionDays", "90", "System log retention", Now);

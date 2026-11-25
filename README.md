@@ -13,6 +13,7 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Solution structure, layers, data model, auth, logging |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records + open questions |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, rules, per-task security checklist |
+| [docs/DATABASE.md](docs/DATABASE.md) | Schema, ERD, constraints, migrations, seed data |
 | [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run tests |
 | [TODO.md](TODO.md) | Task plan |
 | [CLAUDE.md](CLAUDE.md) | Working agreement for AI-assisted development sessions |
@@ -41,6 +42,17 @@ The dev database listens on `127.0.0.1:5442` (port configurable in `.local/dev.e
 dotnet build                                   # zero warnings required (warnings are errors)
 dotnet test                                    # unit + integration tests (Docker must run – Testcontainers)
 dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 (https profile: https://localhost:7296)
+```
+
+In Development the app applies pending EF Core migrations at startup and seeds fictional data into an empty
+database (2 sites, 40 desks, test users `DOMAIN	est.*`) – see [docs/DATABASE.md](docs/DATABASE.md).
+`./scripts/dev-db.ps1 reset` gives you a fresh database that is re-seeded on the next start.
+
+Schema changes:
+
+```powershell
+dotnet tool restore     # once: installs dotnet-ef from dotnet-tools.json
+dotnet ef migrations add <Name> -p src/OfficeBooking.Migrations.PostgreSql -s src/OfficeBooking.Web -o Migrations
 ```
 
 Health check: `GET /health` returns JSON with overall status and one entry per check (`database`);

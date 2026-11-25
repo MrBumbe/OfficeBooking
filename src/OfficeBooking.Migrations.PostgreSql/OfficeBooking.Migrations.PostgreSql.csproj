@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    EF Core migrations for the PostgreSQL provider (ADR-019). Kept in their own assembly so a
+    SQL Server migrations assembly can be added next to it later without moving history.
+    Create migrations with: dotnet ef migrations add <Name> -p src/OfficeBooking.Migrations.PostgreSql -s src/OfficeBooking.Web
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\OfficeBooking.Infrastructure\OfficeBooking.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

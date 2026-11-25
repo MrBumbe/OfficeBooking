@@ -36,7 +36,7 @@
     `BookingPolicy` evaluation (allowed modes, max days ahead, duration, weekends) returning violations.
   - **Done when:** unit tests cover invariants and policy evaluation (incl. time-zone/DST edge case).
 
-- [ ] **T04 – EF Core persistence & initial migration** *(deps: T02, T03)*
+- [x] **T04 – EF Core persistence & initial migration** *(deps: T02, T03)*
   - `AppDbContext`, configurations (snake_case, lengths, unique indexes e.g. desk code per site,
     FK delete behaviors = Restrict), `xmin` concurrency, `btree_gist` extension + exclusion constraints
     on bookings (desk overlap, user overlap – **user overlap is always enforced**, product owner 2026-11-24) via migration SQL.
@@ -46,6 +46,9 @@
   - Initial migration; dev auto-migrate at startup; dev seed data (2 fictional sites, hierarchy, ~40 desks, test users).
   - Integration test project with Testcontainers: migration applies; overlapping booking insert fails with 23P01.
   - **Done when:** migration applies on empty DB, integration tests green, `docs/DATABASE.md` created (ERD + constraints).
+  - Follow-ups found: production first-run reference data (global default policy, default app settings) – see T24;
+    EF logs two harmless "Failed executing DbCommand" errors when migrating an empty DB (history table probe) –
+    filter/downgrade in T08 so they don't land in `system_logs` as errors.
 
 - [ ] **T05 – Web shell & design system** *(deps: T01)*
   - Vendored Bootstrap 5.3, Bootstrap Icons, (Chart.js later) in `wwwroot/lib` + README with versions.
@@ -181,6 +184,8 @@
 - [ ] **T24 – IIS deployment package & guide** *(deps: T22, T08b – reuse its scripts)*
   - Publish profile, `web.config` (Windows Auth on, anonymous off, hosting model), migration bundle script,
     `docs/DEPLOYMENT.md` (Hosting Bundle, app pool, gMSA, DB roles, AD group config, HTTPS, first-run admin).
+  - First-run reference data in non-dev environments: global default booking policy + default `app_settings`
+    (idempotent; dev seed currently covers Development/Testing only – found in T04).
 
 - [ ] **T25 – Scale & performance check** *(deps: T17, T21)*
   - Seed generator (5 sites, 2,000 desks, 5,000 users, 1 year bookings); check slow queries, add indexes,

@@ -1,14 +1,18 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using OfficeBooking.Infrastructure;
+using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorPages();
 builder.Services.AddHealthChecks();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+// Development/Testing: migrate + seed as configured (Database section). Production: migration bundle (ADR-014).
+await app.Services.InitializeDatabaseAsync(app.Lifetime.ApplicationStopping);
 
 if (!app.Environment.IsDevelopment())
 {

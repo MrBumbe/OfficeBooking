@@ -1,7 +1,15 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using OfficeBooking.Application.Common.Persistence;
+using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Domain.Common;
+using OfficeBooking.Infrastructure.Persistence;
+using OfficeBooking.Infrastructure.Persistence.Interceptors;
+using OfficeBooking.Infrastructure.Persistence.PostgreSql;
+using OfficeBooking.Infrastructure.Security;
 
 namespace OfficeBooking.Infrastructure;
 
@@ -14,13 +22,26 @@ public static class DependencyInjection
     /// <summary>Health check tag for checks that need the database.</summary>
     public const string DatabaseHealthTag = "db";
 
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>Environment name used by integration and E2E tests.</summary>
+    public const string TestingEnvironment = "Testing";
+
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         var connectionString = GetRequiredConnectionString(configuration);
+        var databaseOptions = configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
+        ValidateDatabaseOptions(databaseOptions, environment);
 
+        services.AddOptions<DatabaseOptions>().Bind(configuration.GetSection(DatabaseOptions.SectionName));
         services.AddSingleton<IClock, SystemClock>();
+        services.TryAddScoped<ICurrentActor, SystemActor>();
+        services.AddScoped<AuditableEntityStampInterceptor>();
+
+        // Only PostgreSQL is implemented (ADR-019); ValidateDatabaseOptions rejects anything else.
+        services.AddPostgreSqlPersistence(connectionString);
+        services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         services.AddHealthChecks()
             .AddNpgSql(
@@ -31,6 +52,23 @@ public static class DependencyInjection
                 timeout: TimeSpan.FromSeconds(5));
 
         return services;
+    }
+
+    private static void ValidateDatabaseOptions(DatabaseOptions options, IHostEnvironment environment)
+    {
+        if (!string.Equals(options.Provider, DatabaseProviders.PostgreSql, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Database provider '{options.Provider}' is not supported (setting '{DatabaseOptions.SectionName}:Provider'). " +
+                $"Supported: '{DatabaseProviders.PostgreSql}'. SQL Server support is prepared but not implemented (ADR-019).");
+        }
+
+        if (options.SeedDevData && !environment.IsDevelopment() && !environment.IsEnvironment(TestingEnvironment))
+        {
+            throw new InvalidOperationException(
+                $"'{DatabaseOptions.SectionName}:SeedDevData' inserts fictional users with admin roles and is only allowed in " +
+                $"Development or {TestingEnvironment} (current environment: '{environment.EnvironmentName}').");
+        }
     }
 
     private static string GetRequiredConnectionString(IConfiguration configuration)

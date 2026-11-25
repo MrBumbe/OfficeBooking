@@ -6,9 +6,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Design-time only (dotnet ef uses this project as startup project); not shipped. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OfficeBooking.Application\OfficeBooking.Application.csproj" />
     <!-- Composition root only (DependencyInjection) – see ARCHITECTURE.md §2. -->
     <ProjectReference Include="..\OfficeBooking.Infrastructure\OfficeBooking.Infrastructure.csproj" />
+    <!-- Loaded by name via MigrationsAssembly (ADR-019); referenced so it is deployed with the app. -->
+    <ProjectReference Include="..\OfficeBooking.Migrations.PostgreSql\OfficeBooking.Migrations.PostgreSql.csproj" />
   </ItemGroup>
 
 </Project>

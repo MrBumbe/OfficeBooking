@@ -1,0 +1,51 @@
+using Microsoft.EntityFrameworkCore;
+using OfficeBooking.Domain.Auditing;
+using OfficeBooking.Domain.Bookings;
+using OfficeBooking.Domain.Integration;
+using OfficeBooking.Domain.Locations;
+using OfficeBooking.Domain.Logging;
+using OfficeBooking.Domain.Policies;
+using OfficeBooking.Domain.Settings;
+using OfficeBooking.Domain.Users;
+
+namespace OfficeBooking.Application.Common.Persistence;
+
+/// <summary>
+/// Data access for use-case services (ADR-002: no generic repository). Implemented by the Infrastructure
+/// <c>AppDbContext</c>. Queries must stay provider-neutral (ADR-019): no <c>EF.Functions.*</c>, raw SQL or JSON operators.
+/// </summary>
+/// <remarks>
+/// <see cref="SaveChangesAsync"/> translates database errors: overlapping active bookings →
+/// <see cref="BookingConflictException"/>, unique index violations → <see cref="UniqueConstraintViolationException"/>,
+/// stale row versions → <see cref="DbUpdateConcurrencyException"/>.
+/// </remarks>
+public interface IAppDbContext
+{
+    DbSet<Site> Sites { get; }
+
+    DbSet<Building> Buildings { get; }
+
+    DbSet<Floor> Floors { get; }
+
+    DbSet<Area> Areas { get; }
+
+    DbSet<Desk> Desks { get; }
+
+    DbSet<User> Users { get; }
+
+    DbSet<UserRoleAssignment> UserRoleAssignments { get; }
+
+    DbSet<Booking> Bookings { get; }
+
+    DbSet<BookingPolicy> BookingPolicies { get; }
+
+    DbSet<AuditEntry> AuditEntries { get; }
+
+    DbSet<SystemLog> SystemLogs { get; }
+
+    DbSet<AppSetting> AppSettings { get; }
+
+    DbSet<IntegrationOutboxMessage> OutboxMessages { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}

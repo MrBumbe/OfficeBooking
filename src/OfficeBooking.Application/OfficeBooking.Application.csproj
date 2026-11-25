@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Provider-neutral EF Core only (DbSet/IQueryable for IAppDbContext, ADR-002). No provider packages here. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OfficeBooking.Domain\OfficeBooking.Domain.csproj" />
   </ItemGroup>
 

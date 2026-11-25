@@ -67,3 +67,8 @@ dotnet_diagnostic.CA1848.severity = suggestion
 dotnet_diagnostic.CA1707.severity = none
 # xUnit calls ConfigureAwait-free code paths
 dotnet_diagnostic.CA2007.severity = none
+
+# EF Core migrations are generated code – style analyzers would otherwise fail the build
+# (warnings as errors). Hand-written SQL inside migrations is still reviewed manually.
+[src/OfficeBooking.Migrations.*/Migrations/*.cs]
+generated_code = true

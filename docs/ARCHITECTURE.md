@@ -30,13 +30,14 @@ global.json                    # SDK pin (10.0.x, latestFeature)
 .editorconfig                  # code style, enforced in build (EnforceCodeStyleInBuild)
 Directory.Build.props          # shared: net10.0, nullable, warnings-as-errors, analyzers
 Directory.Packages.props       # central package version management
+dotnet-tools.json              # local tools (dotnet-ef) – run `dotnet tool restore`
 src/
   OfficeBooking.Domain/        # entities, enums, value objects, domain exceptions. No package deps.
   OfficeBooking.Application/   # use-case services, DTOs, validators, interfaces (ports),
                                # authorization abstractions (ICurrentUser, IAccessScope)
-  OfficeBooking.Infrastructure/# EF Core DbContext + configurations + migrations, repositories,
-                               # AD directory service, Postgres log sink, audit interceptor,
-                               # background jobs (retention, outbox), clock
+  OfficeBooking.Infrastructure/# EF Core DbContext + configurations, AD directory service,
+                               # Postgres log sink, audit interceptor, background jobs, clock
+  OfficeBooking.Migrations.PostgreSql/ # EF Core migrations for PostgreSQL only (ADR-019)
   OfficeBooking.Web/           # Razor Pages UI, auth setup, middleware, view components,
                                # wwwroot (Bootstrap/Chart.js served locally), minimal API /api/v1
 tests/
@@ -56,6 +57,8 @@ Each `src` project has an `AssemblyMarker` type used for DI scanning and archite
 
 Dependency rule: `Web → Application → Domain`, `Infrastructure → Application → Domain`,
 `Web → Infrastructure` **only** in the composition root (`Program.cs` / `DependencyInjection.cs`).
+`OfficeBooking.Migrations.PostgreSql → Infrastructure`; Web references the migrations assembly only so it is
+deployed and can be loaded by name (`MigrationsAssembly`).
 
 ## 3. Layers
 
@@ -86,7 +89,17 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
   over EF; `IAppDbContext` interface exposes `DbSet`s to the application layer.
 
 ### Infrastructure
-- `AppDbContext` (Npgsql, snake_case naming), entity configurations, migrations.
+- `Persistence/AppDbContext` implements `IAppDbContext` (Application). `SaveChanges(Async)` translates DB errors via
+  `IDbExceptionTranslator`. Provider-neutral entity configurations in `Persistence/Configurations/`
+  (keys, lengths, indexes, FKs = Restrict, enums as text); stamps by `Persistence/Interceptors/AuditableEntityStampInterceptor`
+  (`IClock` + `ICurrentActor`, default `SystemActor` = `system` until T06).
+- `Persistence/PostgreSql/`: registration (`UseNpgsql`, snake_case, migrations assembly, history table
+  `__ef_migrations_history`), `PostgreSqlModelCustomizer` (btree_gist, jsonb, `xmin` row versions, NULLS NOT DISTINCT,
+  check constraints), `PostgreSqlExceptionTranslator` (`23P01` → `BookingConflictException`, `23505` →
+  `UniqueConstraintViolationException`), `PostgreSqlConstraintNames`.
+- `Persistence/DatabaseInitializer` (startup: migrate if `Database:MigrateAtStartup`, seed if `Database:SeedDevData`) and
+  `Persistence/Seeding/DevDataSeeder` (fictional data, Development/Testing only – startup guard).
+  Schema details: [DATABASE.md](DATABASE.md).
 - **Provider portability (ADR-019):** only PostgreSQL is implemented, but provider-specific code (naming,
   column types, concurrency token, exclusion constraints, raw SQL, DB error translation, log writer) lives
   only in `Persistence/PostgreSql/` and `OfficeBooking.Migrations.PostgreSql`, selected by `Database:Provider`.
@@ -99,6 +112,8 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
 - Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
 
 ### Web
+- Startup: `AddInfrastructure(configuration, environment)` validates `Database:*` (unknown provider or dev seed outside
+  Development/Testing fails fast), then `InitializeDatabaseAsync` runs before the app starts listening.
 - Endpoints so far: `/health` (ASP.NET Core health checks; JSON `{status, checks[{name,status,durationMs}]}`,
   503 when unhealthy, no exception details), `/` (placeholder).
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
@@ -113,7 +128,7 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
 
 ## 4. Data model (summary)
 
-Full column-level detail goes in the EF configurations; this is the conceptual model.
+Column-level detail: EF configurations and [DATABASE.md](DATABASE.md) (ERD, indexes, constraints); this is the conceptual model.
 
 ```text
 sites ─< buildings ─< floors ─< areas ─< desks ─< bookings >─ users
@@ -121,7 +136,7 @@ sites ─< buildings ─< floors ─< areas ─< desks ─< bookings >─ users
   ├─< booking_policies (site_id NULL = global default)
   └─< user_role_assignments (site_id NULL for GlobalAdmin) >─ users
 
-audit_entries     system_logs     app_settings     integration_outbox
+audit_entries     system_logs     app_settings     integration_outbox_messages
 desk_features (tags) >─< desks   (planned)
 ```
 
@@ -145,7 +160,7 @@ Key entities:
 1. Application layer validates policy + checks overlap (friendly error).
 2. **Database guarantees it**: `btree_gist` exclusion constraints
    - `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')`
-   - same on `user_id` when policy forbids a user holding two overlapping bookings.
+   - same on `user_id` – always on: a user can never hold two overlapping active bookings (product owner 2026-11-24).
 3. A violated constraint (SQLSTATE `23P01`) is translated in Infrastructure to `BookingConflictException` → user message
    "Desk already booked" and logged as a Warning/Error with action `Create Booking`.
 

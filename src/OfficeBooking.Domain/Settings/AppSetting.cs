@@ -12,11 +12,15 @@ public sealed class AppSetting : IAudited
     private AppSetting()
     {
         Key = null!;
+        NormalizedKey = null!;
         Value = null!;
     }
 
     /// <summary>Primary key, configuration-style path (<c>Section:Name</c>).</summary>
     public string Key { get; private set; }
+
+    /// <summary>Upper-case invariant <see cref="Key"/>; unique, so keys differing only in case are rejected (ADR-019).</summary>
+    public string NormalizedKey { get; private set; }
 
     public string Value { get; private set; }
 
@@ -28,13 +32,22 @@ public sealed class AppSetting : IAudited
 
     public static AppSetting Create(string key, string value, string? description, DateTimeOffset now, string? modifiedBy = null)
     {
+        var trimmedKey = Guard.Required(key, nameof(Key), KeyMaxLength);
         var setting = new AppSetting
         {
-            Key = Guard.Required(key, nameof(Key), KeyMaxLength),
+            Key = trimmedKey,
+            NormalizedKey = NormalizeKey(trimmedKey),
             Description = Guard.Optional(description, nameof(Description), DescriptionMaxLength),
         };
         setting.SetValue(value, now, modifiedBy);
         return setting;
+    }
+
+    /// <summary>Normalizes a key for comparison with <see cref="NormalizedKey"/>.</summary>
+    public static string NormalizeKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key.Trim().ToUpperInvariant();
     }
 
     public void SetValue(string value, DateTimeOffset now, string? modifiedBy)

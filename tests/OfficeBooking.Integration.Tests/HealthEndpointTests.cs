@@ -32,7 +32,11 @@ public class HealthEndpointTests(PostgresWebApplicationFactory factory)
         const string badConnectionString =
             "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=not-a-secret;Timeout=2";
         using var badFactory = factory.WithWebHostBuilder(b =>
-            b.UseSetting("ConnectionStrings:OfficeBooking", badConnectionString));
+        {
+            b.UseSetting("ConnectionStrings:OfficeBooking", badConnectionString);
+            b.UseSetting("Database:MigrateAtStartup", "false");
+            b.UseSetting("Database:SeedDevData", "false");
+        });
         using var client = badFactory.CreateClient();
 
         using var response = await client.GetAsync(new Uri("/health", UriKind.Relative));

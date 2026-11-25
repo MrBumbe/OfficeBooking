@@ -1,0 +1,77 @@
+using Microsoft.EntityFrameworkCore;
+using OfficeBooking.Application.Common.Persistence;
+using OfficeBooking.Domain.Auditing;
+using OfficeBooking.Domain.Bookings;
+using OfficeBooking.Domain.Integration;
+using OfficeBooking.Domain.Locations;
+using OfficeBooking.Domain.Logging;
+using OfficeBooking.Domain.Policies;
+using OfficeBooking.Domain.Settings;
+using OfficeBooking.Domain.Users;
+
+namespace OfficeBooking.Infrastructure.Persistence;
+
+/// <summary>
+/// EF Core context. Shared, provider-neutral configuration lives in <c>Persistence/Configurations</c>;
+/// provider-specific mapping is applied by the provider's model customizer (ADR-019).
+/// </summary>
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExceptionTranslator exceptionTranslator)
+    : DbContext(options), IAppDbContext
+{
+    public DbSet<Site> Sites => Set<Site>();
+
+    public DbSet<Building> Buildings => Set<Building>();
+
+    public DbSet<Floor> Floors => Set<Floor>();
+
+    public DbSet<Area> Areas => Set<Area>();
+
+    public DbSet<Desk> Desks => Set<Desk>();
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
+
+    public DbSet<Booking> Bookings => Set<Booking>();
+
+    public DbSet<BookingPolicy> BookingPolicies => Set<BookingPolicy>();
+
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    public DbSet<SystemLog> SystemLogs => Set<SystemLog>();
+
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+
+    public DbSet<IntegrationOutboxMessage> OutboxMessages => Set<IntegrationOutboxMessage>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException && exceptionTranslator.Translate(ex) is { } translated)
+        {
+            throw translated;
+        }
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException && exceptionTranslator.Translate(ex) is { } translated)
+        {
+            throw translated;
+        }
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(
+            typeof(AppDbContext).Assembly,
+            type => type.Namespace == typeof(Configurations.SiteConfiguration).Namespace);
+    }
+}

@@ -71,8 +71,9 @@ extended over time.
 dotnet build
 dotnet test
 dotnet run --project src/OfficeBooking.Web          # dev server
-# (T02) scripts/dev-db.ps1 up|down|reset|psql        # local PostgreSQL in Docker
-# (T04) dotnet ef migrations add <Name> -p src/OfficeBooking.Infrastructure -s src/OfficeBooking.Web
+./scripts/dev-db.ps1 up|down|reset|psql|status      # local PostgreSQL in Docker
+dotnet tool restore                                  # dotnet-ef (local tool manifest)
+dotnet ef migrations add <Name> -p src/OfficeBooking.Migrations.PostgreSql -s src/OfficeBooking.Web -o Migrations
 ```
 
 ## Environment notes

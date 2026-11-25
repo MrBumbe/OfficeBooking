@@ -178,6 +178,29 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   edition – free for dev/test). Until then SQL Server support must not be claimed. Real Windows-auth testing
   against SQL Server needs a Developer instance in the lab or the organization's test environment.
 
+## ADR-020 – Persistence conventions (T04)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - EF Core 10.0.x + Npgsql 10.0.x (EF 11 needs .NET 11). `dotnet-ef` pinned in the local tool manifest.
+  - Provider-specific mapping is applied by a replaced `IModelCustomizer` (`PostgreSqlModelCustomizer`) registered with
+    the provider, so `AppDbContext.OnModelCreating` only applies provider-neutral configurations.
+  - DB errors are translated by overriding `SaveChanges(Async)` in `AppDbContext` with a provider-registered
+    `IDbExceptionTranslator`. `BookingConflictException` lives in the Domain (also thrown by the T14 pre-check);
+    `UniqueConstraintViolationException` lives in Application. Concurrency conflicts stay `DbUpdateConcurrencyException`.
+  - Enums are stored as text (except the `[Flags]` booking modes → integer). Booking/role-scope rules that SQL can check
+    cheaply are also check constraints. FKs never cascade; audit/log/outbox tables have no FKs.
+  - Unique "one global row" rules (global default policy, GlobalAdmin assignment) use NULLS NOT DISTINCT indexes.
+  - Startup DB work is opt-in per setting: `Database:MigrateAtStartup` and `Database:SeedDevData` (both off by default,
+    on in `appsettings.Development.json`, set by the integration-test fixture). Dev seeding outside Development/Testing
+    aborts startup because it creates fictional admins.
+  - `CreatedBy`/`ModifiedBy` come from `ICurrentActor` (Application); the Infrastructure default is `system` until T06
+    registers the signed-in user.
+  - Migration files are generated code for the analyzers (`.editorconfig` `generated_code = true`); raw SQL inside them is
+    reviewed by hand. A test fails if the model has changes without a migration.
+- **Consequences:** The same patterns (customizer, translator, migrations assembly) are the extension points for a SQL
+  Server provider. Production needs its reference data (global default policy, default settings) created on first run –
+  tracked as a follow-up in TODO.
+
 ---
 
 ## Open questions (to clarify with product owner)

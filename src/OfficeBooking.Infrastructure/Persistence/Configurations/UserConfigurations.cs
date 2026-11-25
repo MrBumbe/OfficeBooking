@@ -1,0 +1,50 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using OfficeBooking.Domain.Locations;
+using OfficeBooking.Domain.Users;
+
+namespace OfficeBooking.Infrastructure.Persistence.Configurations;
+
+internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
+{
+    public void Configure(EntityTypeBuilder<User> builder)
+    {
+        builder.HasSoftDeletableEntityBase();
+
+        builder.Property(e => e.ObjectSid).HasMaxLength(User.ObjectSidMaxLength).IsRequired();
+        builder.Property(e => e.DomainUsername).HasMaxLength(User.DomainUsernameMaxLength).IsRequired();
+        builder.Property(e => e.NormalizedDomainUsername).HasMaxLength(User.DomainUsernameMaxLength).IsRequired();
+        builder.Property(e => e.DisplayName).HasMaxLength(User.DisplayNameMaxLength).IsRequired();
+        builder.Property(e => e.Email).HasMaxLength(User.EmailMaxLength);
+        builder.Property(e => e.AdOffice).HasMaxLength(User.AdOfficeMaxLength);
+        builder.Property(e => e.ExternalId).HasMaxLength(User.ExternalIdMaxLength);
+
+        // SID is the stable identity (ADR-008). Usernames can be renamed/reused, so that index is not unique.
+        builder.HasIndex(e => e.ObjectSid).IsUnique();
+        builder.HasIndex(e => e.NormalizedDomainUsername);
+
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.HomeSiteId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class UserRoleAssignmentConfiguration : IEntityTypeConfiguration<UserRoleAssignment>
+{
+    public void Configure(EntityTypeBuilder<UserRoleAssignment> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasAuditableStamps();
+
+        builder.Property(e => e.Role)
+            .HasConversion<string>()
+            .HasMaxLength(ConfigurationExtensions.EnumMaxLength)
+            .IsRequired();
+
+        // One assignment per user/role/site. SiteId is NULL for GlobalAdmin – the provider must treat NULLs as equal
+        // here (PostgreSQL: NULLS NOT DISTINCT, applied in Persistence/PostgreSql).
+        builder.HasIndex(e => new { e.UserId, e.Role, e.SiteId }).IsUnique();
+        builder.HasIndex(e => e.SiteId);
+
+        builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

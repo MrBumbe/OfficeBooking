@@ -23,6 +23,7 @@ public sealed class User : SoftDeletableEntity
     {
         ObjectSid = null!;
         DomainUsername = null!;
+        NormalizedDomainUsername = null!;
         DisplayName = null!;
     }
 
@@ -31,6 +32,12 @@ public sealed class User : SoftDeletableEntity
 
     /// <summary><c>DOMAIN\name</c>.</summary>
     public string DomainUsername { get; private set; }
+
+    /// <summary>
+    /// Upper-case invariant form of <see cref="DomainUsername"/>, used for case-insensitive lookups so behaviour
+    /// does not depend on the database collation (ADR-019).
+    /// </summary>
+    public string NormalizedDomainUsername { get; private set; }
 
     public string DisplayName { get; private set; }
 
@@ -72,10 +79,18 @@ public sealed class User : SoftDeletableEntity
     public void UpdateFromDirectory(string domainUsername, string? displayName, string? email, string? adOffice, DateTimeOffset now)
     {
         DomainUsername = Guard.Required(domainUsername, nameof(DomainUsername), DomainUsernameMaxLength);
+        NormalizedDomainUsername = NormalizeUsername(DomainUsername);
         DisplayName = Guard.Optional(displayName, nameof(DisplayName), DisplayNameMaxLength) ?? DomainUsername;
         Email = Guard.Optional(email, nameof(Email), EmailMaxLength);
         AdOffice = Guard.Optional(adOffice, nameof(AdOffice), AdOfficeMaxLength);
         DirectorySyncedAt = now.ToUniversalTime();
+    }
+
+    /// <summary>Normalizes a <c>DOMAIN\name</c> for comparison with <see cref="NormalizedDomainUsername"/>.</summary>
+    public static string NormalizeUsername(string domainUsername)
+    {
+        ArgumentNullException.ThrowIfNull(domainUsername);
+        return domainUsername.Trim().ToUpperInvariant();
     }
 
     public void RecordSeen(DateTimeOffset now) => LastSeenAt = now.ToUniversalTime();

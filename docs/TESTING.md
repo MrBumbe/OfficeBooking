@@ -17,6 +17,17 @@
 - GUI tasks: run the app, drive the flow (Playwright or browser automation), capture screenshots to the
   git-ignored `screenshots/` folder, check for console errors, and review at desktop + mobile widths.
 
+## Integration test database
+
+- `PostgresWebApplicationFactory` (collection `Database`) starts one `postgres:17-alpine` container per test run and
+  boots the app in `Testing` with `Database:MigrateAtStartup` + `Database:SeedDevData` – the same startup path as
+  Development, so the seeded fictional data (Site Alpha/Beta, `DOMAIN	est.*` users) is available.
+- Tests share that database: create your own data with `Fixtures/TestData` (unique codes/SIDs, bookings in 2031) and
+  never assume empty tables or delete seeded rows.
+- `factory.CreateDbContext()` returns a scope + `AppDbContext`; use separate scopes to simulate concurrent users.
+- Tests that need a broken or different configuration build their own `WebApplicationFactory` and switch off
+  migrate/seed.
+
 ## Running
 
 ```powershell
