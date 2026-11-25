@@ -46,7 +46,7 @@ dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 (https pr
 ```
 
 In Development the app applies pending EF Core migrations at startup and seeds fictional data into an empty
-database (2 sites, 40 desks, test users `DOMAIN	est.*`) – see [docs/DATABASE.md](docs/DATABASE.md).
+database (2 sites, 40 desks, test users `DOMAIN\test.*`) – see [docs/DATABASE.md](docs/DATABASE.md).
 `./scripts/dev-db.ps1 reset` gives you a fresh database that is re-seeded on the next start.
 
 Schema changes:
@@ -55,6 +55,14 @@ Schema changes:
 dotnet tool restore     # once: installs dotnet-ef from dotnet-tools.json
 dotnet ef migrations add <Name> -p src/OfficeBooking.Migrations.PostgreSql -s src/OfficeBooking.Web -o Migrations
 ```
+
+Sign-in (T06): the browser signs in with your Windows account (Negotiate; Edge/Chrome do this silently for
+`localhost`). A machine that is not domain-joined works too – the account is provisioned without directory data.
+To test other roles use **development impersonation** (Development/Testing only, `DevImpersonation:Enabled`):
+user menu → *Switch user* (`/Dev/Impersonate`) lists every user in the database; a red banner shows while it is
+active. `DevImpersonation:DefaultUser` (e.g. `DOMAIN\test.user1`) signs every request in as that user. The app refuses
+to start with impersonation enabled in any other environment. Screenshots as a seeded user:
+`./scripts/screenshot.ps1 -Impersonate 'DOMAIN\test.globaladmin'`.
 
 UI design system: `http://localhost:5094/Dev/StyleGuide` (Development/Testing only). Front-end libraries are
 vendored in `src/OfficeBooking.Web/wwwroot/lib` (versions in its README) – no CDN.

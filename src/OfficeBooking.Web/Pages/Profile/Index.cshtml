@@ -1,0 +1,84 @@
+@page
+@model OfficeBooking.Web.Pages.Profile.IndexModel
+@{
+    ViewData["Title"] = "Profile";
+    var p = Model.Profile;
+}
+
+<div class="ob-page-header">
+    <div>
+        <h1>Profile</h1>
+        <p class="ob-lead">Your account as the booking system knows it. Details come from the company directory.</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-body d-flex align-items-center gap-3 border-bottom">
+                <span class="ob-avatar ob-avatar-lg" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
+                <div class="min-w-0">
+                    <div class="h5 mb-0 text-truncate" data-testid="profile-display-name">@p.DisplayName</div>
+                    <div class="text-body-secondary text-truncate">@p.DomainUsername</div>
+                </div>
+            </div>
+            <dl class="ob-details mb-0">
+                <dt>Username</dt>
+                <dd data-testid="profile-username"><code>@p.DomainUsername</code></dd>
+
+                <dt>Display name</dt>
+                <dd>@p.DisplayName</dd>
+
+                <dt>E-mail</dt>
+                <dd data-testid="profile-email">
+                    @if (string.IsNullOrEmpty(p.Email))
+                    {
+                        <span class="text-body-secondary">Not available</span>
+                    }
+                    else
+                    {
+                        @p.Email
+                    }
+                </dd>
+
+                <dt>Home site</dt>
+                <dd data-testid="profile-site">
+                    @if (!string.IsNullOrEmpty(p.HomeSiteName))
+                    {
+                        @p.HomeSiteName
+                    }
+                    else
+                    {
+                        <span class="text-body-secondary">Not set</span>
+                    }
+                </dd>
+
+                <dt>Office (directory)</dt>
+                <dd>
+                    @if (string.IsNullOrEmpty(p.DirectoryOffice))
+                    {
+                        <span class="text-body-secondary">Not available</span>
+                    }
+                    else
+                    {
+                        @p.DirectoryOffice
+                    }
+                </dd>
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-info-circle" aria-hidden="true"></i> About this data</div>
+            <div class="card-body small text-body-secondary">
+                <p>You are signed in automatically with your Windows account – there is no separate password.</p>
+                <p class="mb-0">
+                    Name, e-mail and office are read from the directory and refreshed regularly
+                    (last refresh <span class="text-nowrap">@p.DirectorySyncedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) UTC</span>).
+                    Contact IT if something is wrong.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>

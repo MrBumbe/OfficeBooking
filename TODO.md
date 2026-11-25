@@ -61,7 +61,7 @@
 
 ## Phase 1 – Identity, security, cross-cutting
 
-- [ ] **T06 – Windows Authentication & user provisioning** *(deps: T04, T05)*
+- [x] **T06 – Windows Authentication & user provisioning** *(deps: T04, T05)*
   - Negotiate auth (Kestrel) / IIS integration; fallback policy = authenticated (`/health` stays anonymous – it exposes no details).
   - `IDirectoryService` port: `ActiveDirectoryDirectoryService` (SID, display name, mail, office, groups)
     with graceful fallback when machine isn't domain-joined; `FakeDirectoryService` for dev/test.
@@ -71,6 +71,10 @@
     username/display name/email/site (enable the disabled "Profile" menu entry).
   - **Done when:** works with real Windows login locally AND with impersonation; integration tests
     incl. "Production refuses impersonation".
+  - Follow-ups found: role claims + group check (T07: `IDirectoryService.GetGroupNamesAsync` or Windows token groups);
+    invalidate the user cache (`UserProvisioningClaimsTransformation.CacheKey`) on role change / deactivation (T13);
+    verify Kerberos/NTLM + AD lookup with the app pool identity in IIS (T08b); `web.config` with anonymous auth off (T24);
+    home site is not derived from the AD office yet (open question in DECISIONS).
 
 - [ ] **T07 – Role-based authorization** *(deps: T06)*
   - Roles via claims transformation: AD group(s) → GlobalAdmin, DB assignments, bootstrap admins from config.

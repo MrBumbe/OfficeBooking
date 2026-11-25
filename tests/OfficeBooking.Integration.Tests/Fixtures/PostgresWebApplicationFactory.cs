@@ -46,7 +46,17 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("ConnectionStrings:OfficeBooking", ConnectionString);
         builder.UseSetting("Database:MigrateAtStartup", "true");
         builder.UseSetting("Database:SeedDevData", "true");
+
+        // Every request is signed in as the seeded DefaultUser unless a test picks another user (header
+        // X-Dev-Impersonate) or replaces authentication (TestAuthentication). Directory = fictional accounts.
+        builder.UseSetting("DevImpersonation:Enabled", "true");
+        builder.UseSetting("DevImpersonation:DefaultUser", DefaultUser);
+        builder.UseSetting("Directory:Provider", "Fake");
+        builder.ConfigureServices(s => s.AddSingleton<IStartupFilter, ConnectionItemsStartupFilter>());
     }
+
+    /// <summary>Seeded user every client acts as by default.</summary>
+    public const string DefaultUser = "DOMAIN\\test.user1";
 }
 
 [CollectionDefinition(Name)]

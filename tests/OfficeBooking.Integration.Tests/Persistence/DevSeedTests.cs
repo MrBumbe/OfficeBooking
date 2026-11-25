@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Domain.Users;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Infrastructure.Persistence.Seeding;
+using OfficeBooking.Infrastructure.Security.Directory;
 using OfficeBooking.Integration.Tests.Fixtures;
 
 namespace OfficeBooking.Integration.Tests.Persistence;
@@ -21,13 +22,15 @@ public class DevSeedTests(PostgresWebApplicationFactory factory)
         var alpha = await db.Sites.SingleAsync(s => s.Code == "ALPHA");
         var beta = await db.Sites.SingleAsync(s => s.Code == "BETA");
         var seededDesks = await db.Desks.CountAsync(d => d.SiteId == alpha.Id || d.SiteId == beta.Id);
-        var seededUsers = await db.Users.Where(u => u.DomainUsername.StartsWith(DevDataSeeder.Domain + "\\test.")).ToListAsync();
+        var seededSids = FakeDirectoryAccounts.Seeded.Select(a => a.ObjectSid).ToList();
+        var seededUsers = await db.Users.Where(u => seededSids.Contains(u.ObjectSid)).ToListAsync();
         var globalAdmin = seededUsers.Single(u => u.DomainUsername == "DOMAIN\\test.globaladmin");
 
         Assert.Equal("Europe/Stockholm", alpha.TimeZoneId);
         Assert.Equal("America/New_York", beta.TimeZoneId);
         Assert.Equal(40, seededDesks);
-        Assert.True(seededUsers.Count >= DevDataSeeder.TestUsers.Count);
+        Assert.Equal(seededSids.Count, seededUsers.Count);
+        Assert.All(seededUsers, u => Assert.NotNull(u.HomeSiteId));
         Assert.True(await db.UserRoleAssignments.AnyAsync(a => a.UserId == globalAdmin.Id && a.Role == AppRole.GlobalAdmin));
         Assert.True(await db.BookingPolicies.AnyAsync(p => p.SiteId == null));
         Assert.True(await db.BookingPolicies.AnyAsync(p => p.SiteId == beta.Id));

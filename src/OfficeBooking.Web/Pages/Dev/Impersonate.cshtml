@@ -1,0 +1,52 @@
+@page
+@model OfficeBooking.Web.Pages.Dev.ImpersonateModel
+@{
+    ViewData["Title"] = "Switch user";
+}
+
+<div class="ob-page-header">
+    <div>
+        <h1>Switch user</h1>
+        <p class="ob-lead">Development impersonation – act as any user in the database to test roles. Never available in Production.</p>
+    </div>
+    @if (Model.CurrentUser is not null)
+    {
+        <form method="post" asp-page-handler="Clear">
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="bi bi-x-circle" aria-hidden="true"></i>
+                @(Model.DefaultUser is null ? "Stop impersonating" : "Reset to default user")
+            </button>
+        </form>
+    }
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span>Users</span>
+        <span class="badge text-bg-light">@Model.Users.Count</span>
+    </div>
+    <ul class="list-group list-group-flush" data-testid="impersonation-users">
+        @foreach (var user in Model.Users)
+        {
+            var isCurrent = string.Equals(user.DomainUsername, Model.CurrentUser, StringComparison.OrdinalIgnoreCase);
+            <li class="list-group-item d-flex align-items-center gap-3">
+                <span class="ob-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="fw-medium text-truncate">@user.DisplayName</div>
+                    <div class="small text-body-secondary text-truncate">@user.DomainUsername</div>
+                </div>
+                @if (isCurrent)
+                {
+                    <span class="badge text-bg-danger">Current</span>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="Select" class="flex-shrink-0">
+                        <input type="hidden" name="username" value="@user.DomainUsername" />
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Act as</button>
+                    </form>
+                }
+            </li>
+        }
+    </ul>
+</div>

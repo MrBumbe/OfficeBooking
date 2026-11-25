@@ -119,8 +119,12 @@ public partial class WebShellTests(PostgresWebApplicationFactory factory)
         {
             NoDatabaseInit(b);
             b.UseEnvironment("Production");
+            b.UseSetting("DevImpersonation:Enabled", "false");
+            b.UseSetting("Directory:Provider", "ActiveDirectory");
+            b.UseTestWindowsAuthentication();
         });
         using var client = productionFactory.CreateClient();
+        client.SignInAs("S-1-5-21-1000000000-2000000000-3000000000-1001", PostgresWebApplicationFactory.DefaultUser);
 
         var styleGuide = await GetStringAsync(client, "/Dev/StyleGuide", HttpStatusCode.NotFound);
         var home = await GetStringAsync(client, "/", HttpStatusCode.OK);

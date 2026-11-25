@@ -179,6 +179,33 @@ body {
   color: var(--ob-primary);
 }
 
+.ob-avatar.is-impersonated {
+  background: #fde8e8;
+  color: #b42318;
+}
+
+.ob-avatar-lg {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1.4rem;
+  flex-shrink: 0;
+}
+
+/* Development impersonation (ADR-012): impossible to miss. */
+.ob-impersonation-banner {
+  background: #b42318;
+  color: #fff;
+  font-size: .875rem;
+  padding-block: .4rem;
+}
+
+.ob-impersonation-banner code {
+  color: #fff;
+  background: rgba(255, 255, 255, .15);
+  padding: .05rem .35rem;
+  border-radius: .25rem;
+}
+
 .ob-user-name {
   max-width: 16rem;
   overflow: hidden;
@@ -198,6 +225,47 @@ body {
 }
 
 /* ---- Components ------------------------------------------------------ */
+
+.min-w-0 {
+  min-width: 0;
+}
+
+/* Label/value list inside a card (profile, detail views). */
+.ob-details {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr;
+  margin: 0;
+}
+
+.ob-details dt,
+.ob-details dd {
+  margin: 0;
+  padding: .7rem 1rem;
+  border-bottom: 1px solid var(--ob-border);
+  overflow-wrap: anywhere;
+}
+
+.ob-details dt {
+  color: var(--ob-text-muted);
+  font-weight: 500;
+}
+
+.ob-details dt:last-of-type,
+.ob-details dd:last-of-type {
+  border-bottom: 0;
+}
+
+@media (max-width: 575.98px) {
+  .ob-details {
+    grid-template-columns: 1fr;
+  }
+
+  .ob-details dt {
+    border-bottom: 0;
+    padding-bottom: 0;
+    font-size: .8125rem;
+  }
+}
 
 .btn-primary {
   --bs-btn-bg: var(--ob-primary);

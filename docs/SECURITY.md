@@ -18,13 +18,18 @@
 
 - Integrated Windows Authentication only (IIS `windowsAuthentication=true`, `anonymousAuthentication=false`).
 - Kestrel in development uses `Microsoft.AspNetCore.Authentication.Negotiate`.
-- A fallback authorization policy requires an authenticated user on **every** endpoint
-  (`FallbackPolicy = RequireAuthenticatedUser`). Only `/health` (and static assets) may be anonymous.
+- A fallback authorization policy requires an authenticated **and provisioned, active** user on **every** endpoint
+  (authenticated + `ob:user_id` claim). Anonymous: `/health`, static assets, the friendly `/Error` + `/status/{code}`
+  pages and the dev-only `/Dev/Impersonate` (404 unless impersonation is enabled in Development/Testing).
+- Deactivated users (`users.is_active = false`) are authenticated by Windows but get no user id claim → 403.
 - **Dev impersonation** (ADR-012):
   - Registered only if `IHostEnvironment` is `Development` or `Testing` AND `DevImpersonation:Enabled=true`.
   - Application **fails to start** if `DevImpersonation:Enabled=true` in any other environment.
   - UI shows a red banner "Impersonation active" whenever it is in use.
-  - Covered by an integration test that asserts Production refuses to start with it enabled.
+  - Only users that already exist in the database can be impersonated; the impersonation cookie/header is ignored
+    when the handler is not registered (tested for Production).
+  - `Directory:Provider=Fake` (fictional accounts) is likewise refused outside Development/Testing.
+  - Covered by integration tests: Production/Staging refuse to start with it enabled; Production ignores the header/cookie.
 
 ## 3. Authorization
 

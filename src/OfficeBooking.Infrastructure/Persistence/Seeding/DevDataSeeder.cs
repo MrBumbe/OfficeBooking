@@ -4,30 +4,18 @@ using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Policies;
 using OfficeBooking.Domain.Settings;
 using OfficeBooking.Domain.Users;
+using OfficeBooking.Infrastructure.Security.Directory;
 
 namespace OfficeBooking.Infrastructure.Persistence.Seeding;
 
 /// <summary>
-/// Fictional development/test data: 2 sites, their hierarchy, 40 desks, test users with roles, the global
+/// Fictional development/test data: 2 sites, their hierarchy, 40 desks, test users with roles (the seeded
+/// <see cref="FakeDirectoryAccounts"/>), the global
 /// default policy, one site override, default app settings and a few upcoming bookings.
 /// Runs only on an empty database (no sites) and only in Development/Testing (guarded at startup).
 /// </summary>
 internal static class DevDataSeeder
 {
-    /// <summary>Placeholder domain for seeded test users (never a real domain).</summary>
-    public const string Domain = "DOMAIN";
-
-    /// <summary>Seeded users: username suffix, display name, home site code.</summary>
-    public static readonly IReadOnlyList<(string Name, string DisplayName, string HomeSite)> TestUsers =
-    [
-        ("test.user1", "Test User One", "ALPHA"),
-        ("test.user2", "Test User Two", "ALPHA"),
-        ("test.user3", "Test User Three", "BETA"),
-        ("test.siteadmin.alpha", "Test Site Admin Alpha", "ALPHA"),
-        ("test.siteadmin.beta", "Test Site Admin Beta", "BETA"),
-        ("test.globaladmin", "Test Global Admin", "ALPHA"),
-    ];
-
     /// <returns><c>true</c> if data was inserted; <c>false</c> if the database already had sites.</returns>
     public static async Task<bool> SeedAsync(AppDbContext db, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
@@ -60,18 +48,12 @@ internal static class DevDataSeeder
 
         var sitesByCode = new Dictionary<string, Site>(StringComparer.Ordinal) { [alpha.Code] = alpha, [beta.Code] = beta };
         var users = new Dictionary<string, User>(StringComparer.Ordinal);
-        for (var i = 0; i < TestUsers.Count; i++)
+        foreach (var account in FakeDirectoryAccounts.Seeded)
         {
-            var (name, displayName, homeSite) = TestUsers[i];
-            var user = User.Create(
-                $"S-1-5-21-1000000000-2000000000-3000000000-{1001 + i}",
-                $"{Domain}\\{name}",
-                displayName,
-                $"{name}@company.example",
-                sitesByCode[homeSite].Name,
-                nowUtc);
-            user.SetHomeSite(sitesByCode[homeSite].Id);
-            users[name] = user;
+            var homeSite = sitesByCode[account.HomeSiteCode!];
+            var user = User.Create(account.ObjectSid, account.DomainUsername, account.DisplayName, account.Email, account.Office, nowUtc);
+            user.SetHomeSite(homeSite.Id);
+            users[account.Name] = user;
         }
 
         db.Users.AddRange(users.Values);

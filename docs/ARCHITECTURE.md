@@ -92,7 +92,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - `Persistence/AppDbContext` implements `IAppDbContext` (Application). `SaveChanges(Async)` translates DB errors via
   `IDbExceptionTranslator`. Provider-neutral entity configurations in `Persistence/Configurations/`
   (keys, lengths, indexes, FKs = Restrict, enums as text); stamps by `Persistence/Interceptors/AuditableEntityStampInterceptor`
-  (`IClock` + `ICurrentActor`, default `SystemActor` = `system` until T06).
+  (`IClock` + `ICurrentActor`; the Web layer registers `HttpContextCurrentActor` = signed-in `DOMAIN\name`, `system` outside requests).
 - `Persistence/PostgreSql/`: registration (`UseNpgsql`, snake_case, migrations assembly, history table
   `__ef_migrations_history`), `PostgreSqlModelCustomizer` (btree_gist, jsonb, `xmin` row versions, NULLS NOT DISTINCT,
   check constraints), `PostgreSqlExceptionTranslator` (`23P01` → `BookingConflictException`, `23505` →
@@ -106,8 +106,11 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   Application code and shared entity configurations must stay provider-neutral (no `EF.Functions.*`, no JSON
   operators, no provider error codes) so SQL Server Standard can be added later.
 - `AuditSaveChangesInterceptor` – writes `audit_entries` with old/new JSON in same transaction.
-- `ActiveDirectoryDirectoryService` (System.DirectoryServices.AccountManagement) and
-  `FakeDirectoryService` for dev/test.
+- `Security/Directory/`: `IDirectoryService` (Application port) implemented by `ActiveDirectoryDirectoryService`
+  (System.DirectoryServices.AccountManagement, Windows only; display name, mail, `physicalDeliveryOfficeName`, nested
+  groups; returns nothing and backs off 5 min when the machine is not domain-joined or no DC answers) and
+  `FakeDirectoryService` (fictional `FakeDirectoryAccounts`, shared with the dev seeder). Selected by `Directory:Provider`
+  (`ActiveDirectory` default, `Fake` only in Development/Testing – startup guard); optional `Directory:Domain`.
 - `PostgresLogSink` – batched Serilog sink writing to `system_logs`.
 - Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
 
@@ -128,11 +131,19 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Admin/*`.
-- Authentication: Negotiate (Kestrel in dev) / IIS Windows Auth (prod); `IClaimsTransformation`
-  enriches the principal with app roles and the internal user id.
-- Middleware order: exception handler → security headers → static files → routing → authN →
-  user provisioning → authZ → request logging enrichment → endpoints.
+- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin/*` *(T07+)*, `/Dev/*` (Development/Testing).
+- Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to
+  **Negotiate** (Kestrel; forwards to IIS Windows Auth when hosted in IIS) or – only when registered – to
+  **DevImpersonation**. `UserProvisioningClaimsTransformation` maps the principal's primary SID to a `users` row via
+  `IUserProvisioningService` (create on first sign-in, refresh directory data after `Identity:DirectoryRefreshInterval`,
+  record last seen), caches it per server for `Identity:UserCacheDuration` (per-SID striped lock; retries on unique /
+  row-version races between servers) and adds the claims `ob:user_id` + `ob:display_name`.
+- Authorization: **fallback policy = authenticated + `ob:user_id` claim**, so deactivated or unprovisioned users get 403;
+  anonymous only `/health`, static assets, `/Error`, `/status/{code}`, `/Dev/Impersonate`. On anonymous endpoints a
+  database failure during provisioning is logged and ignored (health/error pages keep working).
+- Middleware order: exception handler → status code pages → `NegotiateHandshakeMiddleware` (no status page for NTLM
+  handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints. Security headers and request
+  logging enrichment arrive with T22/T08.
 - All assets (Bootstrap 5, Bootstrap Icons, Chart.js) served from `wwwroot/lib` – **no CDN**
   (internal network may lack internet access). Versions in `wwwroot/lib/README.md`. jQuery is loaded only by
   `_ValidationScriptsPartial` (form pages); `site.js` is vanilla JS.
@@ -183,8 +194,9 @@ Location entities are deactivated, not deleted, once referenced by bookings.
 
 ## 5. Authentication & authorization
 
-- Identity: Windows principal → `User` row upserted on first request (cached ~10 min) with data
-  from AD (display name, mail, `physicalDeliveryOfficeName`).
+- Identity: Windows principal → `User` row upserted by SID on first request (cached 10 min per server, directory data
+  refreshed at most hourly) with data from AD (display name, mail, `physicalDeliveryOfficeName`); without directory data
+  the sign-in name is used as display name. `/Profile` shows it (read-only).
 - Roles:
   - **User** – every authenticated domain user.
   - **SiteAdmin** – `user_role_assignments` row with `site_id`.
@@ -192,8 +204,10 @@ Location entities are deactivated, not deleted, once referenced by bookings.
     assignment, **or** bootstrap list `Authorization:BootstrapGlobalAdmins` (first-run only).
 - Policies: `RequireGlobalAdmin`, `RequireAnyAdmin`; site-scoped operations use a resource-based
   handler `SiteAdminRequirement(siteId)`. Every admin query is filtered through `IAccessScope`.
-- Development/Testing only: `DevImpersonation` lets a developer act as seeded test users
-  (see [SECURITY.md](SECURITY.md) – guarded so it cannot be enabled in Production).
+- Development/Testing only: `DevImpersonation` lets a developer act as any existing user (switcher `/Dev/Impersonate` →
+  cookie `ob.dev-impersonate`; tests use header `X-Dev-Impersonate`; optional `DevImpersonation:DefaultUser`). It issues
+  a Windows-like principal (name + SID), so provisioning and roles behave exactly as for real users. Red banner while
+  active; startup fails if enabled outside Development/Testing (see [SECURITY.md](SECURITY.md)).
 
 ## 6. Logging, errors, audit
 

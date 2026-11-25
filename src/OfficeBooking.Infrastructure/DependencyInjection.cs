@@ -10,10 +10,11 @@ using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Infrastructure.Persistence.Interceptors;
 using OfficeBooking.Infrastructure.Persistence.PostgreSql;
 using OfficeBooking.Infrastructure.Security;
+using OfficeBooking.Infrastructure.Security.Directory;
 
 namespace OfficeBooking.Infrastructure;
 
-/// <summary>Registers infrastructure services (database, health checks, ...). Called from the composition root only.</summary>
+/// <summary>Registers infrastructure services (database, directory, health checks, ...). Called from the composition root only.</summary>
 public static class DependencyInjection
 {
     /// <summary>Name of the connection string (<c>ConnectionStrings:OfficeBooking</c>).</summary>
@@ -38,6 +39,7 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
         services.TryAddScoped<ICurrentActor, SystemActor>();
         services.AddScoped<AuditableEntityStampInterceptor>();
+        AddDirectory(services, configuration, environment);
 
         // Only PostgreSQL is implemented (ADR-019); ValidateDatabaseOptions rejects anything else.
         services.AddPostgreSqlPersistence(connectionString);
@@ -52,6 +54,41 @@ public static class DependencyInjection
                 timeout: TimeSpan.FromSeconds(5));
 
         return services;
+    }
+
+    private static void AddDirectory(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        var options = configuration.GetSection(DirectoryOptions.SectionName).Get<DirectoryOptions>() ?? new DirectoryOptions();
+        services.AddOptions<DirectoryOptions>().Bind(configuration.GetSection(DirectoryOptions.SectionName));
+
+        if (string.Equals(options.Provider, DirectoryProviders.Fake, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!environment.IsDevelopment() && !environment.IsEnvironment(TestingEnvironment))
+            {
+                throw new InvalidOperationException(
+                    $"'{DirectoryOptions.SectionName}:Provider' = '{DirectoryProviders.Fake}' returns fictional accounts and is only allowed in " +
+                    $"Development or {TestingEnvironment} (current environment: '{environment.EnvironmentName}').");
+            }
+
+            services.AddSingleton<IDirectoryService>(_ => new FakeDirectoryService());
+        }
+        else if (string.Equals(options.Provider, DirectoryProviders.ActiveDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                services.AddSingleton<IDirectoryService, ActiveDirectoryDirectoryService>();
+            }
+            else
+            {
+                services.AddSingleton<IDirectoryService, UnavailableDirectoryService>();
+            }
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"Directory provider '{options.Provider}' is not supported (setting '{DirectoryOptions.SectionName}:Provider'). " +
+                $"Supported: '{DirectoryProviders.ActiveDirectory}', '{DirectoryProviders.Fake}' (Development/{TestingEnvironment} only).");
+        }
     }
 
     private static void ValidateDatabaseOptions(DatabaseOptions options, IHostEnvironment environment)

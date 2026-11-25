@@ -220,6 +220,31 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Consequences:** Node.js is a dev-only prerequisite for screenshots. The style guide uses inline `style` attributes
   (swatches) – acceptable because it never runs in Production; revisit when the CSP is introduced (T22).
 
+## ADR-022 – Windows authentication, user provisioning and dev impersonation (T06)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Default authentication scheme is a policy scheme that forwards to **Negotiate** (`Microsoft.AspNetCore.Authentication.Negotiate`;
+    on Kestrel it does Kerberos/NTLM itself, in IIS it forwards to the server's Windows Authentication) or, when registered
+    and a user is requested (header `X-Dev-Impersonate` > cookie `ob.dev-impersonate` > `DevImpersonation:DefaultUser`),
+    to **DevImpersonation**. Impersonation only accepts users that exist in the database and issues a Windows-like
+    principal (name + primary SID), so the same provisioning/role code runs for real and impersonated users.
+  - Provisioning lives in `IClaimsTransformation` → Application `UserProvisioningService` (in its own DI scope): match by
+    SID; create on first sign-in from directory data, else from the principal name; refresh directory data at most every
+    `Identity:DirectoryRefreshInterval` (1 h); the sign-in name always follows the principal (renames). Result cached per
+    server for `Identity:UserCacheDuration` (10 min) under a striped per-SID lock; races between servers are retried
+    (unique SID / row version). Cache key helper `UserProvisioningClaimsTransformation.CacheKey(sid)` for later invalidation.
+  - Fallback authorization policy = authenticated **and** has `ob:user_id` – deactivated users are denied (403) without
+    a separate check. Anonymous endpoints skip failures from the database so `/health` and error pages work during outages.
+  - `IDirectoryService` port (Application) with `ActiveDirectoryDirectoryService` (AccountManagement, Windows only, graceful
+    fallback + 5-minute back-off when not domain-joined / no DC) and `FakeDirectoryService` (`Directory:Provider=Fake`,
+    Development/Testing only). Group names are available (`GetGroupNamesAsync`) but not used until T07.
+  - Development: impersonation enabled with no default user (real Windows sign-in until a user is picked in
+    `/Dev/Impersonate`). Testing (integration tests): default user `DOMAIN\test.user1`, fake directory.
+  - Status code pages are skipped for NTLM/Kerberos handshake responses (`401` + `WWW-Authenticate: Negotiate <token>`),
+    because re-executing the pipeline mid-handshake fails.
+- **Consequences:** No login page and no cookies for real users. The AD lookup uses the app pool identity (gMSA needs read
+  access to user objects). Role checks (T07) can read groups from the Windows token or `IDirectoryService`.
+
 ---
 
 ## Open questions (to clarify with product owner)

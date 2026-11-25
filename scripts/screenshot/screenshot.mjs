@@ -1,7 +1,9 @@
 // Takes desktop (1440x900) + mobile (390x844) screenshots of the given pages and reports browser
 // console errors, page errors and failed sub-resource requests. Exit code 1 when any were found.
 // Usage: node screenshot.mjs --base-url http://localhost:5094 --out ../../screenshots --pages "home=/,style=/Dev/StyleGuide"
-//        [--channel msedge|chrome|chromium] [--headed]
+//        [--channel msedge|chrome|chromium] [--headed] [--impersonate "DOMAIN\test.user1"]
+// Without --impersonate the browser signs in with the current Windows account (Negotiate; the base URL's host is
+// allow-listed for integrated auth). --impersonate sends the dev impersonation header (Development/Testing only).
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,12 +23,21 @@ const viewports = [
 ];
 
 await mkdir(outDir, { recursive: true });
-const browser = await chromium.launch({ channel: channel === 'chromium' ? undefined : channel, headless: !args.headed });
+const impersonate = typeof args.impersonate === 'string' ? args.impersonate : undefined;
+const browser = await chromium.launch({
+  channel: channel === 'chromium' ? undefined : channel,
+  headless: !args.headed,
+  args: [`--auth-server-allowlist=${new URL(baseUrl).hostname}`],
+});
 const problems = [];
 
 try {
   for (const vp of viewports) {
-    const context = await browser.newContext({ ...vp.options, ignoreHTTPSErrors: true });
+    const context = await browser.newContext({
+      ...vp.options,
+      ignoreHTTPSErrors: true,
+      extraHTTPHeaders: impersonate ? { 'X-Dev-Impersonate': impersonate } : undefined,
+    });
     for (const p of pages) {
       const page = await context.newPage();
       const tag = `${p.name}/${vp.label}`;

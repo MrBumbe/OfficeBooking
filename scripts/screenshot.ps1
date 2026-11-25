@@ -13,16 +13,22 @@
     ./scripts/screenshot.ps1
     ./scripts/screenshot.ps1 -Pages 'home=/','styleguide=/Dev/StyleGuide','notfound=/does-not-exist'
     ./scripts/screenshot.ps1 -BaseUrl https://localhost:7296 -Channel chrome -Headed
+    ./scripts/screenshot.ps1 -Impersonate 'DOMAIN\test.globaladmin'   # act as a seeded user (Development only)
+
+.NOTES
+    Without -Impersonate the browser signs in with your Windows account (Negotiate).
 #>
 [CmdletBinding()]
 param(
     [string]   $BaseUrl = 'http://localhost:5094',
     [string[]] $Pages = @('home=/', 'mybookings=/MyBookings', 'occupancy=/Occupancy', 'styleguide=/Dev/StyleGuide',
+                          'profile=/Profile', 'switchuser=/Dev/Impersonate',
                           'notfound=/does-not-exist', 'forbidden=/status/403', 'error=/Error'),
     [string]   $OutDir = (Join-Path $PSScriptRoot '..' 'screenshots'),
     [ValidateSet('msedge', 'chrome', 'chromium')]
     [string]   $Channel = 'msedge',
-    [switch]   $Headed
+    [switch]   $Headed,
+    [string]   $Impersonate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +47,7 @@ if (-not (Test-Path (Join-Path $toolDir 'node_modules' 'playwright-core'))) {
 $nodeArgs = @((Join-Path $toolDir 'screenshot.mjs'), '--base-url', $BaseUrl, '--out', $OutDir,
               '--pages', ($Pages -join ','), '--channel', $Channel)
 if ($Headed) { $nodeArgs += '--headed' }
+if ($Impersonate) { $nodeArgs += @('--impersonate', $Impersonate) }
 
 & node @nodeArgs
 exit $LASTEXITCODE

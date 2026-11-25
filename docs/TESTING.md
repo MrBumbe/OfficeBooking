@@ -21,7 +21,7 @@
 
 - `PostgresWebApplicationFactory` (collection `Database`) starts one `postgres:17-alpine` container per test run and
   boots the app in `Testing` with `Database:MigrateAtStartup` + `Database:SeedDevData` – the same startup path as
-  Development, so the seeded fictional data (Site Alpha/Beta, `DOMAIN	est.*` users) is available.
+  Development, so the seeded fictional data (Site Alpha/Beta, `DOMAIN\test.*` users) is available.
 - Tests share that database: create your own data with `Fixtures/TestData` (unique codes/SIDs, bookings in 2031) and
   never assume empty tables or delete seeded rows.
 - `factory.CreateDbContext()` returns a scope + `AppDbContext`; use separate scopes to simulate concurrent users.
@@ -47,5 +47,10 @@ dotnet test                                   # all unit + integration tests (Do
 dotnet test --filter "Category!=Integration"  # fast unit tests only
 ```
 
-Authentication in tests: integration and E2E tests run in the `Testing` environment with
-`DevImpersonation` enabled (see SECURITY.md §2) so roles can be switched without a domain.
+Authentication in tests: integration and E2E tests run in the `Testing` environment with `DevImpersonation` enabled
+(see SECURITY.md §2) and `DevImpersonation:DefaultUser = DOMAIN\test.user1`, so every client is signed in as that seeded
+user. Switch user per client with the header `X-Dev-Impersonate: DOMAIN\test.globaladmin`. To simulate a real Windows
+principal (first sign-in of an account not in the database, or any environment incl. Production) use
+`builder.UseTestWindowsAuthentication()` + `client.SignInAs(sid, name)` (`Fixtures/TestAuthentication`). The fixture uses
+`Directory:Provider = Fake` (`test.newhire` is in the fake directory but not seeded) and adds a test-only
+`IConnectionItemsFeature`, because the Negotiate handler needs one and TestServer has no connections.

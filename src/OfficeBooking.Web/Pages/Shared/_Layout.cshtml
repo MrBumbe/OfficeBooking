@@ -1,9 +1,14 @@
 @using Microsoft.Extensions.Hosting
 @inject IWebHostEnvironment Environment
 @inject OfficeBooking.Domain.Common.IClock Clock
+@inject Microsoft.Extensions.Options.IOptions<OfficeBooking.Web.Security.DevImpersonationOptions> Impersonation
+@using OfficeBooking.Web.Security
 @{
     var title = ViewData["Title"] as string;
-    var userName = User.Identity?.IsAuthenticated == true ? User.Identity.Name : null;
+    var isSignedIn = User.GetUserId() is not null;
+    var displayName = User.Identity?.IsAuthenticated == true ? User.GetDisplayName() : null;
+    var isImpersonated = User.IsImpersonated();
+    var canImpersonate = Impersonation.Value.Enabled && !Environment.IsProduction();
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -19,6 +24,19 @@
 </head>
 <body class="ob-body">
     <a class="visually-hidden-focusable ob-skip-link" href="#main">Skip to main content</a>
+
+    @if (isImpersonated)
+    {
+        <div class="ob-impersonation-banner" role="alert" data-testid="impersonation-banner">
+            <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>
+                    <i class="bi bi-incognito" aria-hidden="true"></i>
+                    <strong>Impersonation active</strong> – acting as <code>@User.Identity!.Name</code> (development only)
+                </span>
+                <a class="link-light fw-semibold" asp-page="/Dev/Impersonate">Switch user</a>
+            </div>
+        </div>
+    }
 
     <header class="ob-header">
         <nav class="navbar navbar-expand-lg" aria-label="Main navigation">
@@ -79,12 +97,35 @@
                     <ul class="navbar-nav">
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle ob-user" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <span class="ob-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
-                                <span class="ob-user-name">@(userName ?? "Not signed in")</span>
+                                <span class="ob-avatar@(isImpersonated ? " is-impersonated" : "")" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
+                                <span class="ob-user-name" data-testid="user-display-name">@(displayName ?? "Not signed in")</span>
                             </a>
                             <ul class="dropdown-menu dropdown-menu-lg-end ob-dropdown">
-                                @* Profile page arrives with Windows Authentication (T06). *@
-                                <li><span class="dropdown-item disabled" aria-disabled="true">Profile <span class="badge text-bg-light ms-1">Soon</span></span></li>
+                                @if (displayName is not null)
+                                {
+                                    <li><h6 class="dropdown-header text-truncate">@User.Identity!.Name</h6></li>
+                                }
+                                @if (isSignedIn)
+                                {
+                                    <li>
+                                        <a class="dropdown-item@(ViewContext.ActiveClass("/Profile/Index"))" asp-page="/Profile/Index">
+                                            <i class="bi bi-person-vcard" aria-hidden="true"></i> Profile
+                                        </a>
+                                    </li>
+                                }
+                                else
+                                {
+                                    <li><span class="dropdown-item disabled" aria-disabled="true">Profile</span></li>
+                                }
+                                @if (canImpersonate)
+                                {
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <a class="dropdown-item" asp-page="/Dev/Impersonate">
+                                            <i class="bi bi-incognito" aria-hidden="true"></i> Switch user <span class="badge text-bg-warning ms-1">Dev</span>
+                                        </a>
+                                    </li>
+                                }
                             </ul>
                         </li>
                     </ul>
