@@ -1,0 +1,16 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.BuildingForm
+@* Building form fields. Render with <partial name="_BuildingFields" for="Input" />. *@
+
+<div class="row g-3">
+    <div class="col-md-8">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" autocomplete="off" />
+        <span asp-validation-for="Name" class="invalid-feedback d-block"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="SortOrder" class="form-label"></label>
+        <input asp-for="SortOrder" class="form-control" type="number" min="0" max="9999" aria-describedby="sort-help" />
+        <div id="sort-help" class="form-text">Lower numbers are listed first.</div>
+        <span asp-validation-for="SortOrder" class="invalid-feedback d-block"></span>
+    </div>
+</div>

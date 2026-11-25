@@ -19,7 +19,7 @@ public class IndexModel(IAdminOverviewQueries queries, IAccessScope scope) : Pag
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
-        new("Locations", "bi-buildings", "Sites & buildings", "Sites, time zones and buildings.", GlobalAdminOnly: false),
+        new("Locations", "bi-buildings", "Sites & buildings", "Sites, time zones and buildings.", GlobalAdminOnly: false, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-grid-3x3", "Floors, areas & desks", "Floor structure, desks and bookable resources.", GlobalAdminOnly: false),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", GlobalAdminOnly: false),
         new("People & operations", "bi-people", "Users & roles", "Find users and assign site administrators.", GlobalAdminOnly: false),

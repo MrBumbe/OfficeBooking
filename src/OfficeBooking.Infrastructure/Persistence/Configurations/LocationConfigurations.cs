@@ -18,6 +18,9 @@ internal sealed class SiteConfiguration : IEntityTypeConfiguration<Site>
         builder.Property(e => e.ExternalId).HasMaxLength(Site.ExternalIdMaxLength);
 
         builder.HasIndex(e => e.Code).IsUnique();
+
+        // Case-sensitive in the database; the admin service additionally rejects case-insensitive duplicates (T10).
+        builder.HasIndex(e => e.Name).IsUnique();
     }
 }
 
@@ -27,6 +30,9 @@ internal sealed class BuildingConfiguration : IEntityTypeConfiguration<Building>
     {
         builder.HasSoftDeletableEntityBase();
         builder.Property(e => e.Name).HasMaxLength(Building.NameMaxLength).IsRequired();
+
+        // Unique per site (case-insensitive duplicates are rejected by the admin service, T10).
+        builder.HasIndex(e => new { e.SiteId, e.Name }).IsUnique();
 
         builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
     }

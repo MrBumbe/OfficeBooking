@@ -10,7 +10,7 @@ namespace OfficeBooking.Infrastructure.Persistence;
 internal static class ConcurrencyTokens
 {
     /// <summary>Name of the shadow property holding the row version.</summary>
-    public const string PropertyName = "RowVersion";
+    public const string PropertyName = Application.Common.Persistence.RowVersions.PropertyName;
 
     public static bool AppliesTo(Type clrType) => clrType != typeof(AuditEntry) && clrType != typeof(SystemLog);
 }

@@ -1,0 +1,139 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Sites.DetailsModel
+@{
+    var site = Model.Site;
+    ViewData["Title"] = site.Name;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Sites &amp; buildings</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@site.Name</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex flex-wrap align-items-center gap-2">
+            <span data-testid="site-name">@site.Name</span>
+            @if (!site.IsActive)
+            {
+                <span class="badge text-bg-secondary fs-6" data-testid="site-inactive">Inactive</span>
+            }
+        </h1>
+        <p class="ob-lead"><code>@site.Code</code> · @site.TimeZoneId</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-primary" asp-page="Edit" asp-route-id="@site.Id" data-testid="site-edit">
+            <i class="bi bi-pencil" aria-hidden="true"></i> Edit
+        </a>
+        @if (site.IsActive)
+        {
+            <form method="post" asp-page-handler="Deactivate" asp-route-id="@site.Id"
+                  data-confirm="Deactivate @site.Name? Its desks can no longer be booked. Existing bookings are kept.">
+                <button type="submit" class="btn btn-outline-danger" data-testid="site-deactivate">
+                    <i class="bi bi-slash-circle" aria-hidden="true"></i> Deactivate
+                </button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Reactivate" asp-route-id="@site.Id">
+                <button type="submit" class="btn btn-outline-success" data-testid="site-reactivate">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reactivate
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (!site.IsActive)
+{
+    <div class="alert alert-secondary d-flex gap-2" role="status">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <div>This site is inactive@(site.DeactivatedAt is { } at ? $" since {at:yyyy-MM-dd} (UTC)" : ""). Nothing on it can be booked until it is reactivated.</div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-semibold"><i class="bi bi-building" aria-hidden="true"></i> Buildings</span>
+                <a class="btn btn-sm btn-primary" asp-page="Buildings/Create" asp-route-siteId="@site.Id" data-testid="building-create">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Add building
+                </a>
+            </div>
+            @if (site.Buildings.Count == 0)
+            {
+                <div class="card-body text-body-secondary small" data-testid="buildings-empty">No buildings yet. Add the first one to start adding floors and desks.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="building-list">
+                    @foreach (var building in site.Buildings)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="building-row">
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="fw-medium text-truncate@(building.IsActive ? "" : " text-body-secondary")">
+                                    @building.Name
+                                    @if (!building.IsActive)
+                                    {
+                                        <span class="badge text-bg-secondary ms-1">Inactive</span>
+                                    }
+                                </div>
+                                <div class="small text-body-secondary">Sort order @building.SortOrder · @building.FloorCount @(building.FloorCount == 1 ? "floor" : "floors")</div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a class="btn btn-sm btn-outline-primary" asp-page="Buildings/Edit" asp-route-id="@building.Id" aria-label="Edit @building.Name">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i><span class="d-none d-sm-inline"> Edit</span>
+                                </a>
+                                @if (building.IsActive)
+                                {
+                                    <form method="post" asp-page-handler="DeactivateBuilding" asp-route-id="@site.Id" asp-route-buildingId="@building.Id"
+                                          data-confirm="Deactivate @building.Name? Its desks can no longer be booked. Existing bookings are kept.">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Deactivate @building.Name">
+                                            <i class="bi bi-slash-circle" aria-hidden="true"></i><span class="d-none d-sm-inline"> Deactivate</span>
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <form method="post" asp-page-handler="ReactivateBuilding" asp-route-id="@site.Id" asp-route-buildingId="@building.Id">
+                                        <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Reactivate @building.Name">
+                                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-sm-inline"> Reactivate</span>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-geo-alt" aria-hidden="true"></i> Site details</div>
+            <dl class="ob-details mb-0">
+                <dt>Code</dt>
+                <dd><code>@site.Code</code></dd>
+                <dt>Time zone</dt>
+                <dd data-testid="site-timezone">@site.TimeZoneId</dd>
+                <dt>Address</dt>
+                <dd>
+                    @if (string.IsNullOrEmpty(site.Address))
+                    {
+                        <span class="text-body-secondary">Not set</span>
+                    }
+                    else
+                    {
+                        <span class="ob-multiline">@site.Address</span>
+                    }
+                </dd>
+            </dl>
+        </div>
+    </div>
+</div>

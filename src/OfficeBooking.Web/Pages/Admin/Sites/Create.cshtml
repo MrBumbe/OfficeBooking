@@ -1,0 +1,35 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Sites.CreateModel
+@{
+    ViewData["Title"] = "New site";
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Sites &amp; buildings</a></li>
+        <li class="breadcrumb-item active" aria-current="page">New site</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>New site</h1>
+        <p class="ob-lead">A site is a campus or office with its own time zone. Buildings, floors and desks are added to it.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="site-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        <partial name="_SiteFields" for="Input" />
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Create site</button>
+            <a asp-page="Index" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

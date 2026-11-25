@@ -132,10 +132,15 @@
 
 ## Phase 2 – Administration
 
-- [ ] **T10 – Admin: Sites & Buildings** *(deps: T07, T09)*
+- [x] **T10 – Admin: Sites & Buildings** *(deps: T07, T09)*
   - List/create/edit/deactivate; site fields incl. time zone picker; site scoping (SiteAdmin sees own sites,
     only GlobalAdmin creates sites). Validation + unique names/codes.
   - **Done when:** GUI tested for both admin roles; forbidden tests; audit entries created.
+  - Done 2026-11-25 (ADR-029): `LocationAdminService` + `/Admin/Sites/*` pages, unique site/building names (migration
+    `LocationUniqueNames`), row-version conflicts, IANA time zone picker; 20 integration tests (allowed/forbidden per role, audit).
+  - Follow-ups found: T11 extends `LocationAdminService`/`AdminResult`/`PageClient` and the site details page (building →
+    floors link); T14/T15 must treat inactive site/building/floor/area as not bookable; hard delete of unreferenced
+    locations (ADR-011) not offered yet – decide in T11; lab site `LAB-A` (inserted by SQL in T08b) can now be managed in the GUI.
 
 - [ ] **T11 – Admin: Floors, Areas, Desks** *(deps: T10)*
   - Hierarchical navigation (breadcrumbs), CRUD + deactivate, sort order, desk bookable toggle,

@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using OfficeBooking.Application.Admin;
+using OfficeBooking.Application.Admin.Locations;
+using OfficeBooking.Application.Common.TimeZones;
 using OfficeBooking.Application.Users;
 
 namespace OfficeBooking.Application;
@@ -13,6 +15,8 @@ public static class DependencyInjection
         services.AddScoped<IUserQueries, UserQueries>();
         services.AddScoped<IUserAccessResolver, UserAccessResolver>();
         services.AddScoped<IAdminOverviewQueries, AdminOverviewQueries>();
+        services.AddScoped<ILocationAdminService, LocationAdminService>();
+        services.AddSingleton<ITimeZoneCatalog, TimeZoneCatalog>();
         return services;
     }
 }

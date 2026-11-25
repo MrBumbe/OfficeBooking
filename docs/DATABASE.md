@@ -13,7 +13,7 @@
 | Enums | Stored as **text** (`bookings.status`, `desks.resource_type`, `user_role_assignments.role`) – readable in SQL/Power BI and used in constraint filters. `[Flags]` `booking_policies.allowed_modes` is an integer (1 = FullDay, 2 = HalfDay, 4 = Custom). |
 | JSON | `jsonb` for `audit_entries.old_values/new_values`, `system_logs.properties`, `integration_outbox_messages.payload`. Opaque to queries – never filter on JSON (ADR-019). |
 | Concurrency | Every mutable table uses the PostgreSQL system column `xmin` as optimistic concurrency token (EF shadow property `RowVersion`; no real column). Stale updates throw `DbUpdateConcurrencyException`. Not on `audit_entries`/`system_logs`. |
-| Case-insensitive lookups | Never rely on collation. Codes (`sites.code`, `desks.code`) are stored upper case by the domain; usernames and setting keys have a `normalized_*` column (upper-case invariant) used for lookups and unique indexes. |
+| Case-insensitive lookups | Never rely on collation. Site and building names have case-sensitive unique indexes; the admin service rejects case-insensitive duplicates with a `LOWER()` pre-check (portable). Codes (`sites.code`, `desks.code`) are stored upper case by the domain; usernames and setting keys have a `normalized_*` column (upper-case invariant) used for lookups and unique indexes. |
 | Deletes | All FKs `ON DELETE RESTRICT`. Location entities are deactivated (`is_active`, `deactivated_at`); bookings are never deleted. |
 | Stamps | `created_at/created_by`, `modified_at/modified_by` set by `AuditableEntityStampInterceptor` (signed-in `DOMAIN
 ame`, `system` outside requests). |
@@ -73,8 +73,9 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 
 | Table | Purpose | Notable columns / indexes |
 |-------|---------|---------------------------|
-| `sites` | Location root, own IANA time zone | `ix_sites_code` unique |
-| `buildings`, `floors`, `areas` | Hierarchy, `sort_order`, soft delete | FK index per parent |
+| `sites` | Location root, own IANA time zone | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
+| `buildings` | Hierarchy, `sort_order`, soft delete | `ix_buildings_site_id_name` unique (T10) |
+| `floors`, `areas` | Hierarchy, `sort_order`, soft delete | FK index per parent |
 | `desks` | Bookable resource | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
 | `users` | AD users, provisioned on first request | `ix_users_object_sid` unique, `ix_users_normalized_domain_username` (not unique – usernames can be renamed/reused) |
 | `user_role_assignments` | SiteAdmin per site / GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
@@ -122,4 +123,5 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   next workday.
 - Hand-edited parts of migrations (raw SQL) must be reviewed – migration files are treated as generated code by the
   analyzers (`.editorconfig`).
+- Migrations: `InitialCreate` (T04), `LocationUniqueNames` (T10: unique site name, unique building name per site).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

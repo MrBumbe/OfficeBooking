@@ -389,6 +389,15 @@ body {
   padding-top: 0;
 }
 
+/* Admin forms: readable line length on wide screens */
+.ob-form-card {
+  max-width: 48rem;
+}
+
+.ob-multiline {
+  white-space: pre-line;
+}
+
 /* Empty / placeholder / error states */
 .ob-state {
   max-width: 36rem;

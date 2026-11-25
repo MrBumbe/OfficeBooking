@@ -389,6 +389,28 @@ ame`, `system` outside requests), one `IClock` reading per save,
 
 ---
 
+## ADR-029 – Location admin conventions (T10)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Admin services return `AdminResult` outcomes instead of throwing for expected failures; page models map
+    NotFound → 404, Forbidden → 403 (out of scope / wrong role), Invalid → field errors, Conflict → form message.
+    Scope is checked in the service with the site id **read from the database** (route ids only identify the row);
+    "create site" additionally has the `RequireGlobalAdmin` page policy.
+  - Only Global Admins create sites. Site Admins edit, deactivate and reactivate their own sites (incl. code and time
+    zone) and manage buildings on them. Nothing is hard-deleted in T10 (deactivate only, ADR-011).
+  - Unique: site code (existing), site name, building name per site – unique indexes plus a case-insensitive
+    `LOWER()` pre-check in the service; a race is caught as `UniqueConstraintViolationException` and shown as a field error.
+  - Optimistic concurrency on edit forms: the provider row version (`xmin`) is round-tripped as an opaque string
+    (`RowVersions`, also handles SQL Server `byte[]`); a stale save shows "changed by someone else" and keeps the newer data.
+  - Time zone picker: IANA ids from the OS database; on Windows, Windows ids are mapped to IANA ids per ICU region so
+    city zones (e.g. `Europe/Stockholm`) are offered; labels show the current UTC offset. New sites default to the
+    server's zone. Destructive actions confirm via `data-confirm` on the form (handled in `site.js`, no inline JS).
+- **Consequences:** Deactivating a site/building does not touch existing bookings; T14/T15 must treat an inactive
+  ancestor as not bookable. Changing a site's time zone changes how stored (UTC) bookings are displayed – the edit
+  page warns about it.
+
+---
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

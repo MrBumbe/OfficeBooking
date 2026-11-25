@@ -85,6 +85,10 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - One service per feature area (`BookingService`, `LocationAdminService`, `DashboardQueries`,
   `LogQueryService`, …) behind interfaces; thin page models call these.
 - Input validation (FluentValidation or hand-written validators – see DECISIONS).
+- Admin use cases (T10, ADR-029) return `AdminResult`/`AdminResult<T>` (`Success`/`NotFound`/`Forbidden`/`Invalid`/`Conflict`);
+  `Web/Ui/AdminResults` maps them to 404/403/ModelState. `Admin/Locations/LocationAdminService` (sites + buildings; T11 adds
+  floors/areas/desks) authorizes with `IAccessScope` against the site id loaded from the DB. Edit forms carry the row
+  version as an opaque string (`Common/Persistence/RowVersions`). `Common/TimeZones/TimeZoneCatalog` lists IANA zones for pickers.
 - Authorization checks expressed via `IAccessScope` (which sites can the current user administer).
 - Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
   over EF; `IAppDbContext` interface exposes `DbSet`s to the application layer.
@@ -141,7 +145,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only), `/Dev/*` (Development/Testing).
+- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029), `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to
   **Negotiate** (Kestrel; forwards to IIS Windows Auth when hosted in IIS) or – only when registered – to
   **DevImpersonation**. `UserProvisioningClaimsTransformation` maps the principal's primary SID to a `users` row via

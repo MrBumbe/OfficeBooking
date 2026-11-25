@@ -1,0 +1,43 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.SiteForm
+@using OfficeBooking.Application.Common.TimeZones
+@using OfficeBooking.Web.Pages.Admin.Sites
+@* Site form fields. Render with <partial name="_SiteFields" for="Input" /> so names get the "Input." prefix. *@
+@{
+    var zones = ViewData[TimeZonePicker.ViewDataKey] as IReadOnlyList<TimeZoneOption> ?? [];
+}
+
+<div class="row g-3">
+    <div class="col-md-8">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" autocomplete="off" />
+        <span asp-validation-for="Name" class="invalid-feedback d-block"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Code" class="form-label"></label>
+        <input asp-for="Code" class="form-control text-uppercase" autocomplete="off" aria-describedby="code-help" />
+        <div id="code-help" class="form-text">Short unique code, e.g. <code>HQ</code>. Stored in upper case.</div>
+        <span asp-validation-for="Code" class="invalid-feedback d-block"></span>
+    </div>
+    <div class="col-12">
+        <label asp-for="TimeZoneId" class="form-label"></label>
+        <select asp-for="TimeZoneId" class="form-select" aria-describedby="tz-help">
+            <option value="">Select a time zone…</option>
+            @foreach (var group in zones.GroupBy(z => z.Group))
+            {
+                <optgroup label="@group.Key">
+                    @foreach (var zone in group)
+                    {
+                        <option value="@zone.Id" selected="@(zone.Id == Model?.TimeZoneId)">@zone.Label</option>
+                    }
+                </optgroup>
+            }
+        </select>
+        <div id="tz-help" class="form-text">Booking times on this site are shown and entered in this time zone. Offsets shown are current (incl. daylight saving).</div>
+        <span asp-validation-for="TimeZoneId" class="invalid-feedback d-block"></span>
+    </div>
+    <div class="col-12">
+        <label asp-for="Address" class="form-label">Address <span class="text-body-secondary fw-normal">(optional)</span></label>
+        <textarea asp-for="Address" class="form-control" rows="2"></textarea>
+        <span asp-validation-for="Address" class="invalid-feedback d-block"></span>
+    </div>
+</div>

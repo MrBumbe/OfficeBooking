@@ -1,0 +1,36 @@
+@page "/Admin/Sites/{siteId:guid}/Buildings/Create"
+@model OfficeBooking.Web.Pages.Admin.Sites.Buildings.CreateModel
+@{
+    ViewData["Title"] = "Add building";
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Sites &amp; buildings</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@Model.SiteId">@Model.SiteName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Add building</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>Add building</h1>
+        <p class="ob-lead">New building on <strong>@Model.SiteName</strong>. Floors and desks are added to it next.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="building-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        <partial name="_BuildingFields" for="Input" />
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Add building</button>
+            <a asp-page="/Admin/Sites/Details" asp-route-id="@Model.SiteId" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
