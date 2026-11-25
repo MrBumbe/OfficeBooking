@@ -141,6 +141,9 @@
     exists in AD when the directory is reachable; refuse removing the last path to Global Admin (no config group, no
     other DB group, no active GlobalAdmin assignment). Resolver reads config **and** DB groups. Invalidate role caches
     after a change.
+  - **Site Admin per site via users and/or AD groups** (ADR-025, GUI only): assign one or more users or AD groups as
+    Site Admin of a site (new table for group mappings, audited, `IAccessScope`-scoped: Site Admins manage only their
+    sites). Resolver maps group membership to `ob:admin_site` claims. Clarify "power user" role first (DECISIONS open questions).
   - **Done when:** role changes take effect on next request (cache invalidation) and are audited.
 
 ## Phase 3 – Booking

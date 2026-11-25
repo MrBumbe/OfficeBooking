@@ -295,8 +295,12 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   - File tampering: whoever can write the server's configuration already controls the server (app binaries, connection
     string), so the file adds no new attack path. Mitigations: NTFS ACLs (administrators write, app pool identity read
     only), startup log of the config-sourced admin groups/bootstrap entries (T08), deployment on the internal network only.
-- **Consequences:** Two sources of Global Admin groups (config + DB); the resolver merges them. Site Admin via AD group
-  per site is not planned (ADR-007) – revisit only if requested.
+  - **Site-level admins are managed in the GUI only** (product owner 2026-11-25): per site, one or more users and/or
+    AD groups can be made Site Admin (DB, audited, scoped by `IAccessScope`); nothing site-specific in configuration.
+    This extends ADR-007 (per-site AD groups are optional, not required). Global Admin stays independent of site admins.
+- **Consequences:** Two sources of Global Admin groups (config + DB); the resolver merges them. The resolver also maps
+  per-site AD groups to Site Admin; directory groups are fetched only when at least one group mapping exists (config or
+  DB), once per cache period.
 
 ---
 
@@ -310,4 +314,6 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.
+- "Power users" per site (product owner, 2026-11-25, hypothetical): same rights as Site Admin, or a narrower role
+  (e.g. manage desks/bookings but not policies or admins)? Decide before T13.
 - If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?
