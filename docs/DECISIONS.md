@@ -282,6 +282,22 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Consequences:** Role changes apply after the cache period unless the user's cache entry is removed (T13 does this on
   role change / deactivation). Each server keeps its own cache (up to 10 min delay on the others).
 
+## ADR-025 – Global Admin groups: server configuration as root of trust + GUI management
+- **Date:** 2026-11-25 · **Status:** Accepted (product owner)
+- **Context:** Editing a file to name the Global Admin AD group is not user friendly; on the other hand the product
+  owner is concerned that someone could edit that file to gain admin rights.
+- **Decision:**
+  - Server configuration (`Authorization:GlobalAdminGroups`, `BootstrapGlobalAdmins`) stays as the **root of trust and
+    recovery path**: it works on a fresh installation (no admin exists yet to use the GUI) and when a wrong group was
+    entered in the GUI. The install script asks for the values, so nobody edits the file by hand (T08b/T24).
+  - In addition Global Admins manage further Global Admin AD groups in the GUI (T13): stored in the database, audited,
+    config groups shown read-only, removing the last path to Global Admin is refused.
+  - File tampering: whoever can write the server's configuration already controls the server (app binaries, connection
+    string), so the file adds no new attack path. Mitigations: NTFS ACLs (administrators write, app pool identity read
+    only), startup log of the config-sourced admin groups/bootstrap entries (T08), deployment on the internal network only.
+- **Consequences:** Two sources of Global Admin groups (config + DB); the resolver merges them. Site Admin via AD group
+  per site is not planned (ADR-007) – revisit only if requested.
+
 ---
 
 ## Open questions (to clarify with product owner)

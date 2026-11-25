@@ -63,6 +63,9 @@
 
 ## 6. Secrets & configuration
 
+- Server configuration grants Global Admin (`Authorization:*`, ADR-025): protect it with NTFS ACLs (administrators
+  write, app pool identity read only); the config-sourced admin groups and bootstrap entries are logged at startup.
+
 - **Never commit:** connection strings with passwords, AD service account credentials, real usernames,
   real e-mail addresses, server names, domain names, certificates.
 - Dev: `dotnet user-secrets` (Web project) and `.local/dev.env` (Docker Compose).

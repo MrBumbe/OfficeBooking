@@ -94,6 +94,8 @@
     provider-specific writer (ADR-019).
   - Enrichers: CorrelationId, Username, SiteId, Module, Action; request logging.
   - `IExceptionHandler` → log Error with stack trace; friendly page / ProblemDetails for API.
+  - Startup log (Information) of the config-sourced Global Admin groups and bootstrap entries (Warning if bootstrap
+    entries are set) – ADR-025.
   - **Done when:** forced test exception appears in DB + file with all fields; integration test verifies sink.
 
 - [ ] **T09 – Audit trail** *(deps: T04, T06)*
@@ -106,6 +108,9 @@
     own app pool/folders, own DB + role, own AD test users/groups). **Never touch the other project's resources.**
   - Reusable scripts: `deploy/Install-OfficeBooking.ps1` (generic, parameterized, committed) and lab-specific
     wrappers in `.local/scripts/` (git-ignored). Migration bundle for schema.
+  - The install script **asks for the Global Admin AD group(s)** (and optional bootstrap admin) and writes them to the
+    server configuration – nobody edits the file by hand (ADR-025). Config file ACL: writable by administrators only,
+    read-only for the app pool identity.
   - Verify Windows login (Kerberos/NTLM) with real AD users per role from the lab client browser;
     screenshots; DB rows created.
   - **Done when:** app answers on its own host name, roles work with real AD accounts, the other lab app
@@ -131,6 +136,11 @@
 - [ ] **T13 – Admin: Users & roles** *(deps: T07)*
   - User list (search, paging), user detail, assign/revoke SiteAdmin per site, GlobalAdmin assignment
     (GlobalAdmin only), refresh-from-AD button, deactivate user.
+  - **Global Admin AD groups in the GUI** (ADR-025, GlobalAdmin only): add/remove groups stored in the database
+    (audited); groups from server configuration shown read-only ("from server configuration"); validate that the group
+    exists in AD when the directory is reachable; refuse removing the last path to Global Admin (no config group, no
+    other DB group, no active GlobalAdmin assignment). Resolver reads config **and** DB groups. Invalidate role caches
+    after a change.
   - **Done when:** role changes take effect on next request (cache invalidation) and are audited.
 
 ## Phase 3 – Booking
@@ -222,6 +232,8 @@
 - [ ] **T24 – IIS deployment package & guide** *(deps: T22, T08b – reuse its scripts)*
   - Publish profile, `web.config` (Windows Auth on, anonymous off, hosting model), migration bundle script,
     `docs/DEPLOYMENT.md` (Hosting Bundle, app pool, gMSA, DB roles, AD group config, HTTPS, first-run admin).
+  - DEPLOYMENT.md: protect the configuration (NTFS ACLs: admins write, app pool read), log of config-sourced admin
+    groups at startup, how to recover admin access via config/bootstrap (ADR-025).
   - First-run reference data in non-dev environments: global default booking policy + default `app_settings`
     (idempotent; dev seed currently covers Development/Testing only – found in T04).
 
