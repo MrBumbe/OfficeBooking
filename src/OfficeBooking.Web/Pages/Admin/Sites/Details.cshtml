@@ -28,6 +28,9 @@
         <a class="btn btn-outline-primary" asp-page="Edit" asp-route-id="@site.Id" data-testid="site-edit">
             <i class="bi bi-pencil" aria-hidden="true"></i> Edit
         </a>
+        <a class="btn btn-outline-secondary" asp-page="/Admin/Policies/Site" asp-route-siteId="@site.Id" data-testid="site-policy">
+            <i class="bi bi-sliders" aria-hidden="true"></i> Booking policy
+        </a>
         @if (site.IsActive)
         {
             <form method="post" asp-page-handler="Deactivate" asp-route-id="@site.Id"

@@ -1,0 +1,140 @@
+@page "{siteId:guid}"
+@model OfficeBooking.Web.Pages.Admin.Policies.SiteModel
+@using System.Globalization
+@using OfficeBooking.Application.Policies
+@using OfficeBooking.Web.Pages.Admin.Policies
+@{
+    var details = Model.Details;
+    ViewData["Title"] = $"Booking policy – {details.SiteName}";
+    var preview = details.Preview;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Booking policies</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@details.SiteName</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex flex-wrap align-items-center gap-2">
+            <span>Booking policy – @details.SiteName</span>
+            @if (details.HasOverride)
+            {
+                <span class="badge bg-primary-subtle text-primary-emphasis fs-6" data-testid="policy-source">Site policy</span>
+            }
+            else
+            {
+                <span class="badge text-bg-light fs-6" data-testid="policy-source">@PolicyText.Source(details.Source)</span>
+            }
+        </h1>
+        <p class="ob-lead"><code>@details.SiteCode</code> · times in @details.TimeZoneId · <a asp-page="/Admin/Sites/Details" asp-route-id="@details.SiteId">Site details</a></p>
+    </div>
+    @if (details.HasOverride)
+    {
+        <form method="post" asp-page-handler="Remove" asp-route-siteId="@details.SiteId"
+              data-confirm="Remove the site policy of @details.SiteName? The global default will apply to new bookings.">
+            <input type="hidden" name="RowVersion" value="@details.RowVersion" />
+            <button type="submit" class="btn btn-outline-danger" data-testid="policy-remove">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Use global default
+            </button>
+        </form>
+    }
+</div>
+
+@if (!details.HasOverride)
+{
+    <div class="alert alert-info d-flex gap-2" role="status" data-testid="policy-inherits">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <div>This site uses the global default. The form starts from those values; saving creates a policy for this site only.</div>
+    </div>
+}
+@if (!details.SiteIsActive)
+{
+    <div class="alert alert-secondary d-flex gap-2" role="status">
+        <i class="bi bi-slash-circle" aria-hidden="true"></i>
+        <div>This site is inactive – nothing on it can be booked until it is reactivated.</div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <form method="post" asp-route-siteId="@details.SiteId" class="card-body" data-testid="policy-form">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                @if (Model.IsConflict)
+                {
+                    <p class="mb-3"><a asp-page="Site" asp-route-siteId="@details.SiteId" data-testid="reload">Reload the latest version</a></p>
+                }
+                <input type="hidden" asp-for="RowVersion" />
+                <partial name="_PolicyFields" for="Input" />
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary" data-testid="policy-save">
+                        <i class="bi bi-check-lg" aria-hidden="true"></i> @(details.HasOverride ? "Save" : "Create site policy")
+                    </button>
+                    <a asp-page="Index" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card" data-testid="policy-preview">
+            <div class="card-header fw-semibold"><i class="bi bi-eye" aria-hidden="true"></i> Effective policy preview</div>
+            <div class="card-body">
+                @if (preview is null)
+                {
+                    <p class="small text-body-secondary mb-0">No preview: the time zone <code>@details.TimeZoneId</code> is unknown on this server.</p>
+                }
+                else
+                {
+                    <p class="small text-body-secondary">What users can book with the <strong>saved</strong> policy (@PolicyText.Source(details.Source).ToLowerInvariant()), as of today.</p>
+                    <dl class="row small mb-3">
+                        <dt class="col-6 fw-medium text-body-secondary">Today at the site</dt>
+                        <dd class="col-6 mb-1">@preview.TodayLocal.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
+                        <dt class="col-6 fw-medium text-body-secondary">Last bookable date</dt>
+                        <dd class="col-6 mb-1" data-testid="preview-last-date">@preview.LastBookableDate.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
+                        <dt class="col-6 fw-medium text-body-secondary">Weekends</dt>
+                        <dd class="col-6 mb-1">@(details.Settings.AllowWeekends ? "Bookable" : "Not bookable")</dd>
+                        <dt class="col-6 fw-medium text-body-secondary">Cancellation</dt>
+                        <dd class="col-6 mb-1">@(details.Settings.CancellationCutoff is null ? "Until the booking ends" : $"{PolicyText.Duration(details.Settings.CancellationCutoff, "")} before start")</dd>
+                    </dl>
+
+                    @if (preview.SampleDate is { } date)
+                    {
+                        <h2 class="ob-section-title">Slots on @date.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture)</h2>
+                        <ul class="list-unstyled mb-0" data-testid="preview-slots">
+                            @foreach (var slot in preview.Slots)
+                            {
+                                <li class="ob-preview-slot" data-testid="preview-slot">
+                                    <span class="fw-medium">@PolicyText.Slot(slot.Slot)</span>
+                                    <span>
+                                        @PolicyText.Time(slot.LocalStart)–@PolicyText.Time(slot.LocalEnd)
+                                        @if (slot.StartUtc is { } startUtc && slot.EndUtc is { } endUtc)
+                                        {
+                                            <span class="text-body-secondary small">(@PolicyText.UtcTime(startUtc, date)–@PolicyText.UtcTime(endUtc, date) UTC)</span>
+                                        }
+                                    </span>
+                                    @foreach (var problem in slot.Problems)
+                                    {
+                                        <span class="w-100 small text-danger" data-testid="preview-problem"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @problem</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="small text-danger mb-0" data-testid="preview-no-dates">No date can be booked: only weekends fall inside the booking window and weekends are not allowed.</p>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

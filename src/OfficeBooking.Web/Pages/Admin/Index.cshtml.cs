@@ -20,7 +20,7 @@ public class IndexModel(IAdminOverviewQueries queries, IAccessScope scope) : Pag
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", GlobalAdminOnly: false, Page: "/Admin/Sites/Index"),
-        new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", GlobalAdminOnly: false),
+        new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", GlobalAdminOnly: false, Page: "/Admin/Policies/Index"),
         new("People & operations", "bi-people", "Users & roles", "Find users and assign site administrators.", GlobalAdminOnly: false),
         new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", GlobalAdminOnly: false),
         new("People & operations", "bi-clock-history", "Audit log", "Who changed what, and when.", GlobalAdminOnly: false),

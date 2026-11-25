@@ -430,6 +430,31 @@ ame`, `system` outside requests), one `IClock` reading per save,
 
 ---
 
+## ADR-031 – Booking policy administration (T12)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Roles: only **Global Admins** edit the global default policy (page policy `RequireGlobalAdmin` + service check). Site
+    Admins create, edit and remove the **full** override (ADR-018) of their own sites; the site id is read from the
+    database. Site Admins see the global default read-only on the overview. (May change with the "power user" question.)
+  - Effective policy = site override ?? saved global default ?? built-in `BookingPolicySettings.Default`
+    (`IBookingPolicyResolver`, `PolicySource`). The built-in fallback covers installations without a global row
+    (non-dev environments have no seed); the global editor then shows "not saved yet" and saving creates the row.
+  - Removing an override **deletes** the row (audited `Deleted`) – policies are not referenced by bookings, so there is
+    nothing to deactivate. A new override starts from the global default's values.
+  - Form units: times as `HH:mm` (seconds dropped); max duration and cancellation cutoff as whole **minutes** (empty = no
+    limit); future settings (check-in, auto-release) are not on the form and keep their stored values (a new override
+    copies them from the policy the site used before).
+  - Concurrency: the override/global row version is round-tripped; a form rendered without a row while one exists now
+    (or the reverse), a stale version, or a unique-index race on `site_id` is a conflict ("changed by someone else").
+  - Preview: for the **saved** effective policy, the page shows today (site date), last bookable date and every allowed
+    slot of the next bookable date in local time and UTC, computed with `BookingPolicy.Evaluate`, so it also flags slots
+    the policy itself rejects (e.g. a 9 h full day with a 4 h max duration).
+  - Policy changes apply to new bookings/cancellations only; existing bookings are not re-validated.
+- **Consequences:** T14 must resolve policies via `IBookingPolicyResolver`. T24 still creates the global row on first run
+  (so it is audited and visible), but the app is safe without it.
+
+---
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

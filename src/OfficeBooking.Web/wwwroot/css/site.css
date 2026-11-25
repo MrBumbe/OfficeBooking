@@ -398,6 +398,27 @@ body {
   white-space: pre-line;
 }
 
+/* Booking policy editor */
+.ob-fieldset-title {
+  margin-bottom: .25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ob-preview-slot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  padding: .6rem 0;
+  border-top: 1px solid var(--ob-border);
+}
+
+.ob-preview-slot:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
 /* Empty / placeholder / error states */
 .ob-state {
   max-width: 36rem;

@@ -1,0 +1,77 @@
+@model OfficeBooking.Web.Pages.Admin.Policies.PolicyForm
+@* Booking policy fields. Render with <partial name="_PolicyFields" for="Input" /> so names get the "Input." prefix. *@
+
+<fieldset class="mb-4">
+    <legend class="ob-fieldset-title">Booking modes</legend>
+    <p class="form-text mt-0 mb-2">What users can choose when they book. At least one mode is required.</p>
+    <div class="form-check">
+        <input asp-for="AllowFullDay" class="form-check-input" />
+        <label asp-for="AllowFullDay" class="form-check-label"></label>
+    </div>
+    <div class="form-check">
+        <input asp-for="AllowHalfDay" class="form-check-input" />
+        <label asp-for="AllowHalfDay" class="form-check-label"></label>
+    </div>
+    <div class="form-check">
+        <input asp-for="AllowCustom" class="form-check-input" />
+        <label asp-for="AllowCustom" class="form-check-label"></label>
+    </div>
+    <span asp-validation-for="AllowFullDay" class="invalid-feedback d-block"></span>
+</fieldset>
+
+<fieldset class="mb-4">
+    <legend class="ob-fieldset-title">Working hours</legend>
+    <p class="form-text mt-0 mb-2">In the site's local time. A full day covers the whole workday; custom bookings must fit inside it.</p>
+    <div class="row g-3">
+        <div class="col-sm-4">
+            <label asp-for="WorkdayStart" class="form-label"></label>
+            <input asp-for="WorkdayStart" type="time" asp-format="{0:HH:mm}" class="form-control" />
+            <span asp-validation-for="WorkdayStart" class="invalid-feedback d-block"></span>
+        </div>
+        <div class="col-sm-4">
+            <label asp-for="HalfDaySplit" class="form-label"></label>
+            <input asp-for="HalfDaySplit" type="time" asp-format="{0:HH:mm}" class="form-control" aria-describedby="split-help" />
+            <div id="split-help" class="form-text">Morning ends and afternoon starts.</div>
+            <span asp-validation-for="HalfDaySplit" class="invalid-feedback d-block"></span>
+        </div>
+        <div class="col-sm-4">
+            <label asp-for="WorkdayEnd" class="form-label"></label>
+            <input asp-for="WorkdayEnd" type="time" asp-format="{0:HH:mm}" class="form-control" />
+            <span asp-validation-for="WorkdayEnd" class="invalid-feedback d-block"></span>
+        </div>
+    </div>
+    <div class="form-check mt-3">
+        <input asp-for="AllowWeekends" class="form-check-input" />
+        <label asp-for="AllowWeekends" class="form-check-label"></label>
+    </div>
+</fieldset>
+
+<fieldset>
+    <legend class="ob-fieldset-title">Limits</legend>
+    <div class="row g-3">
+        <div class="col-sm-6">
+            <label asp-for="MaxDaysAhead" class="form-label"></label>
+            <input asp-for="MaxDaysAhead" type="number" min="0" max="365" class="form-control" aria-describedby="days-help" />
+            <div id="days-help" class="form-text">0 = today only. Counted in the site's local date.</div>
+            <span asp-validation-for="MaxDaysAhead" class="invalid-feedback d-block"></span>
+        </div>
+        <div class="col-sm-6">
+            <label asp-for="MaxActiveBookings" class="form-label"></label>
+            <input asp-for="MaxActiveBookings" type="number" min="1" max="1000" class="form-control" aria-describedby="active-help" />
+            <div id="active-help" class="form-text">Empty = no limit.</div>
+            <span asp-validation-for="MaxActiveBookings" class="invalid-feedback d-block"></span>
+        </div>
+        <div class="col-sm-6">
+            <label asp-for="MaxDurationMinutes" class="form-label"></label>
+            <input asp-for="MaxDurationMinutes" type="number" min="1" max="1440" class="form-control" aria-describedby="duration-help" />
+            <div id="duration-help" class="form-text">Applies to every mode. Empty = no limit. 240 = 4 hours.</div>
+            <span asp-validation-for="MaxDurationMinutes" class="invalid-feedback d-block"></span>
+        </div>
+        <div class="col-sm-6">
+            <label asp-for="CancellationCutoffMinutes" class="form-label"></label>
+            <input asp-for="CancellationCutoffMinutes" type="number" min="0" max="43200" class="form-control" aria-describedby="cutoff-help" />
+            <div id="cutoff-help" class="form-text">How long before the start a booking must be cancelled. Empty = until it ends. 60 = 1 hour, 1440 = 1 day.</div>
+            <span asp-validation-for="CancellationCutoffMinutes" class="invalid-feedback d-block"></span>
+        </div>
+    </div>
+</fieldset>

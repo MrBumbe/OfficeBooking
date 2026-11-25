@@ -90,6 +90,11 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   areas, desks in the partial `LocationAdminService.Hierarchy.cs`, T11/ADR-030) authorizes with `IAccessScope` against the
   site id loaded from the DB. `DeskCodeRange` expands bulk-add ranges (`A01-A20`). Edit forms carry the row
   version as an opaque string (`Common/Persistence/RowVersions`). `Common/TimeZones/TimeZoneCatalog` lists IANA zones for pickers.
+- Booking policies (T12, ADR-031): `Policies/BookingPolicyResolver` (`IBookingPolicyResolver`) returns the
+  `EffectivePolicy` of a site = site override ?? global default ?? built-in `BookingPolicySettings.Default`, with its
+  `PolicySource` – **booking validation (T14) must use it**. `Policies/PolicyPreview` runs `BookingPolicy.Evaluate` for each
+  allowed slot of the next bookable date (admin preview). `Admin/Policies/PolicyAdminService` edits the global default
+  (Global Admin) and site overrides (scoped), removing an override deletes the row.
 - Authorization checks expressed via `IAccessScope` (which sites can the current user administer).
 - Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
   over EF; `IAppDbContext` interface exposes `DbSet`s to the application layer.
@@ -146,7 +151,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`), `/Dev/*` (Development/Testing).
+- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031, `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to
   **Negotiate** (Kestrel; forwards to IIS Windows Auth when hosted in IIS) or – only when registered – to
   **DevImpersonation**. `UserProvisioningClaimsTransformation` maps the principal's primary SID to a `users` row via

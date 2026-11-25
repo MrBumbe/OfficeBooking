@@ -1,0 +1,112 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Policies.IndexModel
+@using OfficeBooking.Application.Policies
+@using OfficeBooking.Web.Pages.Admin.Policies
+@{
+    ViewData["Title"] = "Booking policies";
+    var global = Model.Overview.GlobalSettings;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Booking policies</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>Booking policies</h1>
+        <p class="ob-lead">Every site follows the global default unless it has its own policy.</p>
+    </div>
+</div>
+
+<div class="card mb-4" data-testid="global-policy">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="fw-semibold"><i class="bi bi-globe2" aria-hidden="true"></i> Global default</span>
+        @if (Model.CanEditGlobal)
+        {
+            <a class="btn btn-sm btn-outline-primary" asp-page="Global" data-testid="global-policy-edit">
+                <i class="bi bi-pencil" aria-hidden="true"></i> Edit
+            </a>
+        }
+    </div>
+    @if (!Model.Overview.GlobalIsSaved)
+    {
+        <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 small" role="status" data-testid="global-policy-unsaved">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            No global default has been saved yet – the built-in values below apply.@(Model.CanEditGlobal ? " Review and save them." : "")
+        </div>
+    }
+    <dl class="ob-details">
+        <dt>Modes</dt>
+        <dd>@PolicyText.Modes(global.AllowedModes)</dd>
+        <dt>Working hours</dt>
+        <dd>@PolicyText.Hours(global) <span class="text-body-secondary">(half-day split @PolicyText.Time(global.HalfDaySplit))</span>@(global.AllowWeekends ? ", weekends allowed" : ", weekdays only")</dd>
+        <dt>Book ahead</dt>
+        <dd>@PolicyText.DaysAhead(global.MaxDaysAhead)</dd>
+        <dt>Limits</dt>
+        <dd>
+            Max length @PolicyText.Duration(global.MaxDuration, "unlimited") ·
+            max @(global.MaxActiveBookingsPerUser?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unlimited") upcoming bookings per user
+        </dd>
+        <dt>Cancellation</dt>
+        <dd>@(global.CancellationCutoff is null ? "Until the booking ends" : $"At least {PolicyText.Duration(global.CancellationCutoff, "")} before start")</dd>
+    </dl>
+</div>
+
+<h2 class="ob-section-title">Sites</h2>
+@if (Model.Overview.Sites.Count == 0)
+{
+    <div class="ob-state">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-sliders"></i></div>
+        <h1>No sites yet</h1>
+        <p class="mb-0">Sites appear here once they are created under Locations.</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" data-testid="site-policy-list">
+                <thead>
+                    <tr>
+                        <th scope="col">Site</th>
+                        <th scope="col">Policy</th>
+                        <th scope="col" class="d-none d-md-table-cell">Modes</th>
+                        <th scope="col" class="d-none d-lg-table-cell">Hours</th>
+                        <th scope="col" class="d-none d-lg-table-cell">Book ahead</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var site in Model.Overview.Sites)
+                    {
+                        <tr data-testid="site-policy-row">
+                            <td class="fw-medium">
+                                <a asp-page="Site" asp-route-siteId="@site.SiteId">@site.SiteName</a>
+                                <code class="small ms-1">@site.SiteCode</code>
+                                @if (!site.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Inactive</span>
+                                }
+                            </td>
+                            <td>
+                                @if (site.Source == PolicySource.SiteOverride)
+                                {
+                                    <span class="badge bg-primary-subtle text-primary-emphasis" data-testid="policy-source">Site policy</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-light" data-testid="policy-source">Global default</span>
+                                }
+                            </td>
+                            <td class="d-none d-md-table-cell">@PolicyText.Modes(site.Settings.AllowedModes)</td>
+                            <td class="d-none d-lg-table-cell">@PolicyText.Hours(site.Settings)</td>
+                            <td class="d-none d-lg-table-cell">@PolicyText.DaysAhead(site.Settings.MaxDaysAhead)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

@@ -1,0 +1,51 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Policies.GlobalModel
+@{
+    ViewData["Title"] = "Global default policy";
+    var sites = Model.Details.SitesUsingGlobal;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Booking policies</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Global default</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>Global default policy</h1>
+        <p class="ob-lead" data-testid="global-usage">
+            Applies to every site without its own policy – currently @(sites == 1 ? "1 site" : $"{sites} sites"). Changes apply to new bookings; existing bookings are kept.
+        </p>
+    </div>
+</div>
+
+@if (!Model.Details.IsSaved)
+{
+    <div class="alert alert-warning d-flex gap-2 ob-form-card" role="status" data-testid="global-policy-unsaved">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <div>No global default has been saved yet. The form shows the built-in values, which apply until you save.</div>
+    </div>
+}
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="policy-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        @if (Model.IsConflict)
+        {
+            <p class="mb-3"><a asp-page="Global" data-testid="reload">Reload the latest version</a></p>
+        }
+        <input type="hidden" asp-for="RowVersion" />
+        <partial name="_PolicyFields" for="Input" />
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+            <a asp-page="Index" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

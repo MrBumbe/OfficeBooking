@@ -154,10 +154,16 @@
   - Follow-ups found: T14/T15 must check `desks.is_bookable` plus every ancestor's `is_active`; desk resource type /
     capacity editing when meeting rooms arrive; natural sort of desk codes (A2 before A10) only matters for unpadded codes.
 
-- [ ] **T12 – Admin: Booking policies** *(deps: T10, T03)*
+- [x] **T12 – Admin: Booking policies** *(deps: T10, T03)*
   - Global default + per-site override editor (modes full/half/custom, workday hours, max days ahead,
     max duration, max active bookings, weekends, cancellation cutoff). Effective-policy preview.
   - **Done when:** policy changes affect booking validation (test) and are audited.
+  - Done 2026-11-25 (ADR-031): `PolicyAdminService` (Application/Admin/Policies), `IBookingPolicyResolver` + `EffectivePolicy`
+    (override ?? global ?? built-in default), `PolicyPreview`; pages `/Admin/Policies` (overview), `/Global` (Global Admin),
+    `/Site/{siteId}` (editor + preview, "Use global default" removes the override); link from site details.
+    Tests: 7 application, 14 integration (allowed/forbidden per role, validation, conflicts, audit, effect on `Evaluate`).
+  - Follow-ups found: T14 must use `IBookingPolicyResolver` (not query `booking_policies` itself); the "power user"
+    question may narrow who edits site policies (T13).
 
 - [ ] **T13 – Admin: Users & roles** *(deps: T07)*
   - User list (search, paging), user detail, assign/revoke SiteAdmin per site, GlobalAdmin assignment
