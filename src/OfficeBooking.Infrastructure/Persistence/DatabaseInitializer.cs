@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Domain.Common;
 using OfficeBooking.Infrastructure.Persistence.Seeding;
 
@@ -29,7 +30,7 @@ public static class DatabaseInitializer
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DatabaseInitializer).FullName!);
-            using var logScope = logger.BeginScope(new Dictionary<string, object> { ["Module"] = "Database", ["Action"] = "Initialize" });
+            using var logScope = logger.BeginOperation("Database", "Initialize");
 
             if (options.MigrateAtStartup)
             {

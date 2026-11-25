@@ -11,6 +11,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- Core library only: batched system_logs sink (ADR-009). Sinks/hosting integration live in Web. -->
+    <PackageReference Include="Serilog" />
     <!-- Windows-only at runtime; ActiveDirectoryDirectoryService is guarded with OperatingSystem.IsWindows(). -->
     <PackageReference Include="System.DirectoryServices.AccountManagement" />
   </ItemGroup>

@@ -81,7 +81,10 @@
 - Log usernames (needed for troubleshooting) but **not** e-mail addresses or other PII in messages.
 - Never log secrets, connection strings, tokens or full request bodies.
 - Exception details/stack traces are shown only in the admin System Logs portal, never to end users
-  (users get a correlation id).
+  (users get a correlation id – on the `/Error` page or as `correlationId` in ProblemDetails; T08 tests assert that
+  neither the message nor a stack trace reaches the response).
+- Log files contain usernames: the log folder is readable by administrators only, writable by the app pool (T24).
+- The database log sink uses `COPY ... FROM STDIN`, which needs only `INSERT` on `system_logs` (no extra privileges).
 - Logs and audit have configurable retention (GDPR: storage limitation).
 - Log messages use structured templates (`{DeskCode}`) – prevents log injection via concatenation.
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Domain.Users;
@@ -57,7 +58,7 @@ public sealed class UserAccessResolver(
             return UserAccess.None;
         }
 
-        using var scope = logger.BeginScope(new Dictionary<string, object> { ["Module"] = "Identity", ["Action"] = "ResolveRoles" });
+        using var scope = logger.BeginOperation("Identity", "ResolveRoles");
 
         var assignments = await db.UserRoleAssignments.AsNoTracking()
             .Where(a => a.UserId == user.Id)

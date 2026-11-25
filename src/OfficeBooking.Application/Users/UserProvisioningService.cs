@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Domain.Common;
@@ -19,7 +20,7 @@ public sealed class UserProvisioningService(
     public async Task<ProvisionedUser> EnsureUserAsync(SignedInIdentity identity, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        using var scope = logger.BeginScope(new Dictionary<string, object> { ["Module"] = "Identity", ["Action"] = "ProvisionUser" });
+        using var scope = logger.BeginOperation("Identity", "ProvisionUser");
 
         var sid = identity.ObjectSid.Trim().ToUpperInvariant();
         var now = clock.UtcNow;

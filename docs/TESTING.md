@@ -27,6 +27,11 @@
 - `factory.CreateDbContext()` returns a scope + `AppDbContext`; use separate scopes to simulate concurrent users.
 - Tests that need a broken or different configuration build their own `WebApplicationFactory` and switch off
   migrate/seed.
+- Logging (T08): the fixture writes the rolling file to `factory.LogDirectory` (temp, deleted after the run) and flushes
+  the database sink every 200 ms; `Logging/SystemLogTests` poll `system_logs` / the file until the entry appears.
+  `GET /Dev/Throw` forces an unhandled exception; the error page shows the correlation id to look up. Override `Serilog:*`
+  keys with `ConfigureAppConfiguration(AddInMemoryCollection(...))`, **not** `UseSetting` – `UseSetting` gives parent keys
+  such as `Serilog:WriteTo:File` an empty value, which Serilog reads as a blank sink name.
 
 ## Screenshots (visual review)
 

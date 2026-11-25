@@ -4,6 +4,7 @@ using System.DirectoryServices.ActiveDirectory;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Domain.Common;
 
@@ -95,7 +96,7 @@ internal sealed class ActiveDirectoryDirectoryService(
                 _unavailableUntil = clock.UtcNow + RetryAfterFailure;
             }
 
-            using var scope = logger.BeginScope(new Dictionary<string, object> { ["Module"] = "Identity", ["Action"] = "DirectoryLookup" });
+            using var scope = logger.BeginOperation("Identity", "DirectoryLookup");
             if (ex is ActiveDirectoryObjectNotFoundException)
             {
                 // Expected on machines that are not domain-joined (developer PCs): no stack trace.

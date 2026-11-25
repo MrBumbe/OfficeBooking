@@ -31,6 +31,7 @@ internal static class PostgreSqlPersistence
                 .MigrationsAssembly(MigrationsAssembly)
                 .MigrationsHistoryTable(MigrationsHistoryTable))
             .UseSnakeCaseNamingConvention()
-            .ReplaceService<IModelCustomizer, PostgreSqlModelCustomizer>();
+            .ReplaceService<IModelCustomizer, PostgreSqlModelCustomizer>()
+            .ConfigureAppLogging();
     }
 }

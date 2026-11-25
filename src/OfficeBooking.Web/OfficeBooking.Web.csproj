@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- Windows Authentication on Kestrel (dev); forwards to IIS Windows Auth when hosted in IIS. -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" />
+    <!-- Logging pipeline: configuration, console + rolling file sinks, request logging (ADR-009, ADR-026). -->
+    <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>

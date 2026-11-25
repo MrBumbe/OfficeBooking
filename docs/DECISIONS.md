@@ -302,6 +302,38 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   per-site AD groups to Site Admin; directory groups are fetched only when at least one group mapping exists (config or
   DB), once per cache period.
 
+## ADR-026 – Logging pipeline and error handling (T08)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Serilog 4 + `Serilog.AspNetCore` **10.0.0** (v11 pulls in Microsoft.Extensions 11 packages on net10.0). Registered
+    with `AddSerilog(..., preserveStaticLogger: true)`: no global `Log.Logger`, so several hosts in one process (integration
+    tests) do not share or dispose each other's logger; the request logging middleware gets the host's logger explicitly.
+  - Levels, console and file come from the `Serilog` section (`ReadFrom.Configuration` with the Console/File sink
+    assemblies named explicitly – dependency-context scanning differs under the test host). `WriteTo` uses named
+    sections (`WriteTo:File:Args:path`) so single settings can be overridden by environment variables.
+  - The database sink (ADR-009) is configured in code from `SystemLogs:*`: Serilog's built-in batching (queue limit,
+    retry with back-off, `SelfLog` on failure – never fails a request), provider-neutral mapper, provider-specific writer
+    (PostgreSQL binary `COPY`, own data source without logger → no feedback loop) – ADR-019 §7.
+  - Column properties: `CorrelationId` (= `TraceIdentifier`), `Username`, `RequestPath` from the current `HttpContext`
+    at emit time (works for the outermost exception handler too); `Module`/`Action`/`SiteId` from a logging scope
+    (`logger.BeginOperation`). Stored level names follow the requirements (Critical, not Fatal); messages are rendered
+    like the file (`{Message:lj}` – strings without quotes).
+  - Request summaries: one event per request; Information normally, Debug for `/health` and static files, **Warning** for
+    5xx (the exception itself is logged once at Error by `UnhandledExceptionHandler`; the middleware's own diagnostics are
+    suppressed). Only Warning+ summaries go to the database (`SystemLogs:RequestLogMinimumLevel`) to keep the table for
+    troubleshooting, not traffic statistics.
+  - Unhandled exceptions outside Development: `IExceptionHandler` logs Error (module `Web`, action = endpoint, original
+    path) and returns ProblemDetails with `correlationId` for `/api/*` or JSON-only clients; HTML clients are re-executed
+    to `/Error`. Development keeps the developer exception page.
+  - EF Core's `CommandError`, `SaveChangesFailed` and `QueryIterationFailed` events are downgraded to Debug: EF logs them
+    before the caller can handle the exception, which produced Error noise for expected cases (booking overlap,
+    provisioning races, migrations-history probe on an empty database – T04 follow-up). Rule: whoever catches an
+    exception logs it; unhandled ones reach the global handler.
+  - `/Dev/Throw` (Development/Testing, signed-in users) forces an exception for verification.
+- **Consequences:** File log path is relative to the working directory by default – production sets an absolute path
+  and gives the app pool write access (T08b/T24). Events logged before the schema exists (migrate at startup on an empty
+  database) reach `system_logs` only after a retry. Background jobs must log their own exceptions.
+
 ---
 
 ## Open questions (to clarify with product owner)

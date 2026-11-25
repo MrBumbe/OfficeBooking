@@ -3,10 +3,13 @@ using OfficeBooking.Application;
 using OfficeBooking.Infrastructure;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Web;
+using OfficeBooking.Web.Logging;
 using OfficeBooking.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Serilog: console + rolling file (section Serilog) + system_logs (section SystemLogs) – ADR-009, ADR-026.
+builder.AddAppLogging();
 builder.Services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/Admin", AppPolicies.RequireAnyAdmin));
 builder.Services.AddHealthChecks();
 // Before AddInfrastructure: registers the signed-in ICurrentActor (Infrastructure only TryAdds the system actor).
@@ -15,14 +18,28 @@ builder.Services.AddAppAuthorization(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
-var app = builder.Build();
+await using var app = builder.Build();
 
-// Development/Testing: migrate + seed as configured (Database section). Production: migration bundle (ADR-014).
-await app.Services.InitializeDatabaseAsync(app.Lifetime.ApplicationStopping);
+try
+{
+    app.Services.LogAdminConfiguration(); // ADR-025: config-sourced admin groups / bootstrap entries
 
+    // Development/Testing: migrate + seed as configured (Database section). Production: migration bundle (ADR-014).
+    await app.Services.InitializeDatabaseAsync(app.Lifetime.ApplicationStopping);
+}
+catch (Exception ex) when (ex is not OperationCanceledException)
+{
+    // Disposing the app (await using) flushes the log sinks, so this reaches file and database where possible.
+    app.Logger.LogCritical(ex, "Application startup failed");
+    throw;
+}
+
+// Outermost: one summary event per request, with the final status code (also for handled exceptions).
+app.UseAppRequestLogging();
+// Outside Development: log unhandled exceptions once (Error + stack trace), then /Error page or ProblemDetails.
+app.UseAppExceptionHandling();
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error");
     app.UseHsts();
 }
 
@@ -42,5 +59,6 @@ app.MapStaticAssets()
    .AllowAnonymous();
 app.MapRazorPages()
    .WithStaticAssets();
+app.MapDevEndpoints(); // Development/Testing only
 
 await app.RunAsync();

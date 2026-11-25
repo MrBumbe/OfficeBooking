@@ -111,7 +111,11 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   groups; returns nothing and backs off 5 min when the machine is not domain-joined or no DC answers) and
   `FakeDirectoryService` (fictional `FakeDirectoryAccounts`, shared with the dev seeder). Selected by `Directory:Provider`
   (`ActiveDirectory` default, `Fake` only in Development/Testing – startup guard); optional `Directory:Domain`.
-- `PostgresLogSink` – batched Serilog sink writing to `system_logs`.
+- `Logging/` (T08, ADR-026): `SystemLogSink` (Serilog `IBatchedLogEventSink`) + `SystemLogEventMapper` (provider-neutral:
+  `LogProperties` → columns, rest → JSON) + `ISystemLogWriter`, implemented by `Persistence/PostgreSql/PostgreSqlSystemLogWriter`
+  (binary `COPY`, own data source without logging). `WriteTo.SystemLogDatabase(configuration)` wires it up from
+  `SystemLogs:*` and `Database:Provider`. `Persistence/DbContextLogging` downgrades EF's command/save/query failure events
+  to Debug (the exception is logged where it is handled).
 - Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
 
 ### Web
@@ -148,9 +152,13 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `/Admin` endpoint carries it); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
   (`ClaimsAccessScope`) + `WhereAdministrable(scope, x => x.SiteId)` for admin queries. Admin sections are listed once in
   `Pages/Admin/Index.cshtml.cs` (`AdminSection`) and drive both the start page and the role-gated Admin menu.
-- Middleware order: exception handler → status code pages → `NegotiateHandshakeMiddleware` (no status page for NTLM
-  handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints. Security headers and request
-  logging enrichment arrive with T22/T08.
+- Logging (T08, `Web/Logging/`): `AddAppLogging` (Serilog from configuration + `HttpContextLogEnricher` + database sink),
+  `UseAppRequestLogging` (one summary event per request, module `Http`), `UseAppExceptionHandling` (outside Development:
+  `UnhandledExceptionHandler` logs once at Error, then `/Error` page or ProblemDetails for `/api` / JSON clients),
+  `/Dev/Throw` (Development/Testing) forces an exception. `AdminConfigurationLog` logs config-sourced admin groups at startup.
+- Middleware order: request logging → exception handler (non-Development) → status code pages → `NegotiateHandshakeMiddleware`
+  (no status page for NTLM handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints. Security
+  headers arrive with T22.
 - All assets (Bootstrap 5, Bootstrap Icons, Chart.js) served from `wwwroot/lib` – **no CDN**
   (internal network may lack internet access). Versions in `wwwroot/lib/README.md`. jQuery is loaded only by
   `_ValidationScriptsPartial` (form pages); `site.js` is vanilla JS.
@@ -221,13 +229,27 @@ Location entities are deactivated, not deleted, once referenced by bookings.
 
 ## 6. Logging, errors, audit
 
-- **Serilog** (library only, no external platform) with sinks: console (dev), rolling file
-  (`logs/officebooking-.log`, configurable retention), PostgreSQL `system_logs` (batched, own sink).
-- Enrichment: `CorrelationId` (= `HttpContext.TraceIdentifier`), `Username`, `SiteId`, `Module`,
-  `Action`. Services use `ILogger<T>` with `BeginScope` for `Module/Action`.
-- Global exception handling: `UseExceptionHandler` + `IExceptionHandler` → logs Error with stack
-  trace, shows friendly error page with correlation id (no stack trace to users).
-- Known business failures (conflicts, policy violations) are logged at Warning with no stack trace.
+- **Serilog** (library only, no external platform; `preserveStaticLogger` – no global `Log.Logger`) with sinks: console,
+  rolling file (`logs/officebooking-.log`, daily, 31 files, 100 MB roll-over – section `Serilog`), PostgreSQL `system_logs`
+  (batched, own sink – section `SystemLogs`: `MinimumLevel` Information, `RequestLogMinimumLevel` Warning, batch size,
+  period, queue limit, retry limit). A database outage never fails a request: batches are retried with back-off, then
+  dropped (Serilog `SelfLog`).
+- Enrichment: `CorrelationId` (= `HttpContext.TraceIdentifier`), `RequestPath` (original path, also during `/Error` and
+  `/status` re-execution) and `Username` from the current request (`HttpContextLogEnricher`); `Module`, `Action`, `SiteId`
+  from the logging scope – services call `logger.BeginOperation(module, action, siteId)` (Application
+  `Common/Logging/LogScopes`; property names in `LogProperties`). These map to columns; all other properties go to
+  `system_logs.properties` (jsonb).
+- Levels stored with the requirement names: Trace, Debug, Information, Warning, Error, **Critical** (Serilog Fatal).
+- Global exception handling (outside Development): `UseExceptionHandler` + `UnhandledExceptionHandler` → logs Error with
+  stack trace (module `Web`, action = endpoint), shows friendly error page with correlation id or ProblemDetails
+  (`correlationId` extension) – no exception details to users. The framework's own duplicate log is suppressed.
+- Request summaries ("HTTP GET /x responded 200 in 12 ms", module `Http`): 5xx → Warning, `/health` and static files →
+  Debug, else Information. They reach the database only from Warning (file gets everything).
+- Known business failures (conflicts, policy violations) are logged at Warning with no stack trace. EF Core's own
+  "Failed executing DbCommand"/save/query failure events are Debug – the code that handles (or doesn't handle) the
+  exception logs it.
+- Startup: config-sourced Global Admin groups (Information) and bootstrap admins (Warning) are logged (module `Security`,
+  ADR-025); a startup failure after the host is built is logged at Critical before the process exits.
 - Retention: `RetentionCleanupJob` deletes `system_logs` older than `Logging:RetentionDays`
   (AppSetting, default 90) and audit older than `Audit:RetentionDays` (default 730).
 - Admin "System Logs" page: filter by user, date range, level, site, module, free text; detail view

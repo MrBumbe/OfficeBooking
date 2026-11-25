@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using OfficeBooking.Infrastructure.Persistence;
@@ -19,6 +20,9 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         .Build();
 
     public string ConnectionString => _postgres.GetConnectionString();
+
+    /// <summary>Folder of the rolling log file of this test run (deleted on dispose).</summary>
+    public string LogDirectory { get; } = Path.Combine(Path.GetTempPath(), "officebooking-tests", Guid.NewGuid().ToString("N"));
 
     public async Task InitializeAsync()
     {
@@ -55,6 +59,14 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
     {
         await _postgres.DisposeAsync();
         await base.DisposeAsync();
+        try
+        {
+            Directory.Delete(LogDirectory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best effort – a file may still be open by a host that has not been disposed yet.
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -71,6 +83,15 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("Directory:Provider", "Fake");
         builder.UseSetting("Authorization:GlobalAdminGroups:0", GlobalAdminGroup);
         builder.ConfigureServices(s => s.AddSingleton<IStartupFilter, ConnectionItemsStartupFilter>());
+
+        // Logging: file into a per-run temp folder; database sink flushes quickly so tests can read system_logs.
+        // In-memory source, not UseSetting: UseSetting gives the parent key "Serilog:WriteTo:File" the value "", which
+        // Serilog reads as a (blank) sink name.
+        builder.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Serilog:WriteTo:File:Args:path"] = Path.Combine(LogDirectory, "officebooking-.log"),
+        }));
+        builder.UseSetting("SystemLogs:Period", "00:00:00.200");
     }
 
     /// <summary>Directory group configured as Global Admin group (the fake directory puts test.globaladmin in it).</summary>

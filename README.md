@@ -76,6 +76,16 @@ vendored in `src/OfficeBooking.Web/wwwroot/lib` (versions in its README) – no 
 Health check: `GET /health` returns JSON with overall status and one entry per check (`database`);
 HTTP 200 when healthy, 503 when unhealthy. Error details are only written to the log.
 
+Logging (T08): Serilog writes to the console, a daily rolling file (`logs/officebooking-YYYYMMDD.log` relative to the
+working directory – `src/OfficeBooking.Web/logs/` with `dotnet run`; path, retention and levels in section `Serilog`)
+and the `system_logs` table (section `SystemLogs`; Information and above, request summaries only from Warning).
+`GET /Dev/Throw` (Development/Testing) throws a test exception; in Development the developer exception page is shown,
+in other environments the friendly `/Error` page with the correlation id that is stored with the log entry:
+
+```powershell
+./scripts/dev-db.ps1 psql   # then: select timestamp, level, module, action, username, message from system_logs order by id desc limit 20;
+```
+
 ## Repository conventions
 
 - SDK pinned in `global.json` (.NET 10, roll forward to latest feature band).

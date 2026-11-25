@@ -113,7 +113,7 @@ public partial class WebShellTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task StyleGuide_IsNotFoundInProduction_AndNoEnvironmentBadgeIsShown()
+    public async Task DevPages_AreNotFoundInProduction_AndNoEnvironmentBadgeIsShown()
     {
         using var productionFactory = factory.WithWebHostBuilder(b =>
         {
@@ -127,6 +127,7 @@ public partial class WebShellTests(PostgresWebApplicationFactory factory)
         client.SignInAs("S-1-5-21-1000000000-2000000000-3000000000-1001", PostgresWebApplicationFactory.DefaultUser);
 
         var styleGuide = await GetStringAsync(client, "/Dev/StyleGuide", HttpStatusCode.NotFound);
+        _ = await GetStringAsync(client, "/Dev/Throw", HttpStatusCode.NotFound); // forced-exception endpoint (T08) not mapped
         var home = await GetStringAsync(client, "/", HttpStatusCode.OK);
 
         Assert.DoesNotContain("Design-system reference", styleGuide, StringComparison.Ordinal);

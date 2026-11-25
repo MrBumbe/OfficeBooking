@@ -88,7 +88,7 @@
     the user); verify AD group lookup (`GetAuthorizationGroups`) with the app pool identity in the lab (T08b);
     `/Admin/Settings` is a placeholder for T20.
 
-- [ ] **T08 – Structured logging & error handling** *(deps: T04)*
+- [x] **T08 – Structured logging & error handling** *(deps: T04)*
   - Serilog config from appsettings; console + rolling file (configurable path/retention) + own batched
     PostgreSQL sink to `system_logs` (columns per ARCHITECTURE §4); shared batching/mapping + small
     provider-specific writer (ADR-019).
@@ -97,6 +97,10 @@
   - Startup log (Information) of the config-sourced Global Admin groups and bootstrap entries (Warning if bootstrap
     entries are set) – ADR-025.
   - **Done when:** forced test exception appears in DB + file with all fields; integration test verifies sink.
+  - Follow-ups found: production/lab needs an absolute `Serilog:WriteTo:File:Args:path` + folder ACLs (T08b/T24); new
+    services tag their logs with `logger.BeginOperation(module, action, siteId)` so the portal can filter by site (T10+,
+    T14); System Logs portal (T18) can rely on `Module` `Http`/`Web`/`Security`/`Identity`/`Database` and level names
+    Trace…Critical (ADR-026).
 
 - [ ] **T09 – Audit trail** *(deps: T04, T06)*
   - `AuditSaveChangesInterceptor` for `IAudited` entities: Created/Modified/Deleted (+ domain-specific
