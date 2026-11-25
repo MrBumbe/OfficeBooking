@@ -47,7 +47,8 @@ tests/
   OfficeBooking.E2E.Tests/           # Playwright for .NET, GUI flows (planned)
 deploy/
   docker-compose.dev.yml       # local PostgreSQL for development
-  iis/                         # web.config notes, publish profile (planned)
+  New-OfficeBookingPackage.ps1 # build: publish + migration bundle -> artifacts/package.zip (ADR-028)
+  Install-OfficeBooking.ps1    # server: IIS site/app pool/ACLs/settings/migrations, idempotent (ADR-028)
 scripts/                       # dev helper scripts (PowerShell)
 docs/                          # this documentation
 ```
@@ -277,9 +278,12 @@ Location entities are deactivated, not deleted, once referenced by bookings.
 ## 8. Deployment (target)
 
 - IIS on Windows Server, ASP.NET Core Hosting Bundle (.NET 10), in-process hosting.
-- `web.config`: `windowsAuthentication enabled=true`, `anonymousAuthentication enabled=false`.
+- IIS site authentication: Windows **and** anonymous enabled (anonymous only serves `/health` and error-page assets;
+  the app's fallback policy challenges everything else) - ADR-028. HTTPS host-name binding with SNI.
 - App pool identity = gMSA/service account with DB access (Npgsql) and AD read access.
 - Migrations applied via EF **migration bundle** (`efbundle.exe`) during deployment, not at
   app start in Production.
-- Configuration via `appsettings.Production.json` + environment variables; secrets never in repo.
-- Detailed guide: `docs/DEPLOYMENT.md` *(planned – task T24)*.
+- Configuration: server settings file `<InstallRoot>\config\appsettings.Server.json` (path in the app pool environment
+  variable `OFFICEBOOKING_SETTINGS_FILE`, written by `deploy/Install-OfficeBooking.ps1`) + environment variables;
+  secrets never in repo (ADR-028).
+- First deployment: lab IIS + real AD (T08b, ADR-015). Detailed production guide: `docs/DEPLOYMENT.md` *(planned – T24)*.

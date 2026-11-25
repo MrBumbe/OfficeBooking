@@ -1,0 +1,59 @@
+<#
+.SYNOPSIS
+    Builds a deployment package for OfficeBooking (published app + EF migration bundle + install script).
+
+.DESCRIPTION
+    Output folder (default: artifacts/package, git-ignored):
+        app/                       framework-dependent publish output (win-x64, Release)
+        migrations/efbundle.exe    EF Core migration bundle (ADR-014) - run by Install-OfficeBooking.ps1
+        Install-OfficeBooking.ps1  installer (run on the IIS server as administrator)
+        version.txt                git commit + build time
+    and a zip of that folder next to it.
+
+.EXAMPLE
+    ./deploy/New-OfficeBookingPackage.ps1
+#>
+[CmdletBinding()]
+param(
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot '..\artifacts\package'),
+    [string] $Configuration = 'Release',
+    [string] $Runtime = 'win-x64'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$root = Resolve-Path (Join-Path $PSScriptRoot '..')
+$web = Join-Path $root 'src\OfficeBooking.Web'
+$migrations = Join-Path $root 'src\OfficeBooking.Migrations.PostgreSql'
+
+if (Test-Path $OutputDirectory) { Remove-Item -Recurse -Force $OutputDirectory }
+New-Item -ItemType Directory -Force (Join-Path $OutputDirectory 'migrations') | Out-Null
+$OutputDirectory = (Resolve-Path $OutputDirectory).Path
+
+Write-Host "Publishing web app ($Configuration, $Runtime)..."
+dotnet publish $web -c $Configuration -r $Runtime --self-contained false -o (Join-Path $OutputDirectory 'app') -p:UseAppHost=true --nologo
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+
+Write-Host 'Building migration bundle...'
+Push-Location $root
+try {
+    dotnet tool restore | Out-Null
+    dotnet ef migrations bundle -p $migrations -s $web --configuration $Configuration -r $Runtime `
+        -o (Join-Path $OutputDirectory 'migrations\efbundle.exe') --force --no-color
+    if ($LASTEXITCODE -ne 0) { throw "dotnet ef migrations bundle failed ($LASTEXITCODE)" }
+    $commit = (git rev-parse --short HEAD).Trim()
+    $dirty = if (git status --porcelain) { '-dirty' } else { '' }
+}
+finally { Pop-Location }
+
+# Development-only files must not reach a server.
+Remove-Item (Join-Path $OutputDirectory 'app\appsettings.Development.json') -ErrorAction SilentlyContinue
+
+Copy-Item (Join-Path $PSScriptRoot 'Install-OfficeBooking.ps1') $OutputDirectory
+"commit=$commit$dirty`nbuilt=$((Get-Date).ToUniversalTime().ToString('o'))" | Set-Content (Join-Path $OutputDirectory 'version.txt') -Encoding utf8
+
+$zip = "$OutputDirectory.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path (Join-Path $OutputDirectory '*') -DestinationPath $zip
+Write-Host "Package: $zip ($commit$dirty)"

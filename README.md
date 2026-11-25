@@ -86,6 +86,22 @@ in other environments the friendly `/Error` page with the correlation id that is
 ./scripts/dev-db.ps1 psql   # then: select timestamp, level, module, action, username, message from system_logs order by id desc limit 20;
 ```
 
+## Deployment (IIS)
+
+```powershell
+./deploy/New-OfficeBookingPackage.ps1   # -> artifacts/package.zip (app + efbundle.exe + installer)
+# on the server, as administrator, from the unzipped package:
+.\Install-OfficeBooking.ps1 -HostName officebooking.company.example -PfxPath .\officebooking.pfx `
+    -DatabaseHost db01.company.example -AppDatabaseUser officebooking_app -MigrationDatabaseUser officebooking
+```
+
+The installer is idempotent (re-run it to update the app or change settings), asks for the passwords and the Global
+Admin AD group(s), and writes `C:\inetpub\OfficeBooking\config\appsettings.Server.json` - see
+[ADR-028](docs/DECISIONS.md) and the script's help (`Get-Help .\Install-OfficeBooking.ps1 -Full`). Requirements: IIS with
+Windows Authentication, ASP.NET Core 10 Hosting Bundle, an `HTTP/<host>` SPN for Kerberos. Full guide: T24.
+Screenshots against a deployed server with a real AD account: `./scripts/screenshot.ps1 -BaseUrl https://<host>
+-Credential (Get-Credential) [-HostMap '<host>=127.0.0.1:<tunnel port>']`.
+
 ## Repository conventions
 
 - SDK pinned in `global.json` (.NET 10, roll forward to latest feature band).

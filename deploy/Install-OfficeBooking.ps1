@@ -1,0 +1,328 @@
+<#
+.SYNOPSIS
+    Installs or updates OfficeBooking on an IIS server (run as administrator on the server).
+
+.DESCRIPTION
+    Idempotent: creates what is missing, updates the app, never touches IIS sites, app pools, certificate
+    bindings or folders other than the ones named by the parameters.
+
+      1. Certificate     imports -PfxPath into LocalMachine\My (or uses -CertificateThumbprint)
+      2. Folders         <InstallRoot>\app (binaries), \config (server settings), \data\logs (log files)
+      3. App pool        No Managed Code, ApplicationPoolIdentity, OFFICEBOOKING_SETTINGS_FILE environment variable
+      4. Settings        <InstallRoot>\config\appsettings.Server.json - connection string, Global Admin AD groups,
+                         bootstrap admins, log path (ADR-025, ADR-028). Asks for the Global Admin group(s) when they
+                         are neither given nor already configured. Values not given are kept from the existing file.
+      5. ACLs            app: administrators/SYSTEM full, app pool read; config: same (read only for the app pool);
+                         logs: administrators/SYSTEM full, app pool modify (nobody else can read the logs)
+      6. Deploy          stops the app pool, mirrors <package>\app into <InstallRoot>\app
+      7. Migrations      <package>\migrations\efbundle.exe with the migration (DDL) account - ADR-014
+      8. IIS site        https binding <HostName>:<Port> with SNI (own hostname:port certificate binding, the
+                         server's IP-based 0.0.0.0:443 binding is left alone), Windows + anonymous authentication
+                         (anonymous is needed for /health; every other endpoint requires Windows sign-in in the app)
+      9. Start + check   starts app pool and site, GET https://<HostName>/health must return 200
+
+    The migration password is only used for step 7 and is not stored. The app connects with the DML-only account.
+
+.EXAMPLE
+    .\Install-OfficeBooking.ps1 -HostName officebooking.company.example -PfxPath .\officebooking.pfx `
+        -DatabaseHost db01.company.example -DatabaseName officebooking `
+        -AppDatabaseUser officebooking_app -MigrationDatabaseUser officebooking `
+        -GlobalAdminGroups 'OB-GlobalAdmins'
+    Prompts for the PFX password and both database passwords.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $HostName,
+    [string] $SiteName = 'OfficeBooking',
+    [string] $AppPoolName,
+    [string] $InstallRoot,
+    [int] $Port = 443,
+    [string] $PackagePath = $PSScriptRoot,
+
+    # Certificate: either an existing certificate in LocalMachine\My or a PFX file to import.
+    [string] $CertificateThumbprint,
+    [string] $PfxPath,
+    [securestring] $PfxPassword,
+
+    # Database (PostgreSQL). Passwords are prompted for when needed and not given.
+    [string] $DatabaseHost,
+    [int] $DatabasePort = 5432,
+    [string] $DatabaseName = 'officebooking',
+    [string] $AppDatabaseUser,
+    [securestring] $AppDatabasePassword,
+    [string] $MigrationDatabaseUser,
+    [securestring] $MigrationDatabasePassword,
+    [ValidateSet('Disable', 'Allow', 'Prefer', 'Require', 'VerifyCA', 'VerifyFull')]
+    [string] $DatabaseSslMode = 'VerifyFull',
+
+    # Root of trust for Global Admin (ADR-025). Asked for when not given and not configured yet.
+    [string[]] $GlobalAdminGroups,
+    # Optional DOMAIN\user entries, effective only until a Global Admin exists in the database (ADR-024).
+    [string[]] $BootstrapGlobalAdmins,
+    [string] $LogDirectory,
+    # AD domain for directory lookups; empty = the server's own domain.
+    [string] $DirectoryDomain,
+
+    [switch] $SkipMigrations,
+    [switch] $NonInteractive
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+if (-not $AppPoolName) { $AppPoolName = $SiteName }
+if (-not $InstallRoot) { $InstallRoot = Join-Path $env:SystemDrive "inetpub\$SiteName" }
+if (-not $LogDirectory) { $LogDirectory = Join-Path $InstallRoot 'data\logs' }
+
+$AppDirectory = Join-Path $InstallRoot 'app'
+$ConfigDirectory = Join-Path $InstallRoot 'config'
+$DataDirectory = Join-Path $InstallRoot 'data'
+$SettingsFile = Join-Path $ConfigDirectory 'appsettings.Server.json'
+$PoolIdentity = "IIS AppPool\$AppPoolName"
+$Administrators = '*S-1-5-32-544'
+$System = '*S-1-5-18'
+
+function Write-Step([string] $Message) { Write-Host "==> $Message" -ForegroundColor Cyan }
+
+function ConvertTo-PlainText([securestring] $Secure) {
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secure)
+    try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+}
+
+function Get-Secret([securestring] $Value, [string] $Prompt) {
+    if ($Value) { return $Value }
+    if ($NonInteractive) { throw "$Prompt is required (-NonInteractive)." }
+    return Read-Host -AsSecureString -Prompt $Prompt
+}
+
+function Get-ListAnswer([string] $Prompt) {
+    if ($NonInteractive) { return @() }
+    $answer = Read-Host -Prompt $Prompt
+    return @($answer -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function New-ConnectionString([string] $User, [securestring] $Password, [string] $ApplicationName) {
+    # Npgsql keywords; values are quoted so passwords may contain ';' or '='.
+    $plain = (ConvertTo-PlainText $Password).Replace("'", "''")
+    return "Host=$DatabaseHost;Port=$DatabasePort;Database=$DatabaseName;Username=$User;Password='$plain';" +
+        "SSL Mode=$DatabaseSslMode;Application Name=$ApplicationName"
+}
+
+function Invoke-Icacls([string] $Path, [string[]] $Arguments) {
+    $output = & icacls.exe $Path @Arguments 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "icacls $Path failed: $output" }
+}
+
+function Get-JsonValue($Object, [string[]] $Path) {
+    $current = $Object
+    foreach ($name in $Path) {
+        if ($null -eq $current -or -not ($current.PSObject.Properties.Name -contains $name)) { return $null }
+        $current = $current.$name
+    }
+    return $current
+}
+
+# --- 0. Preconditions -------------------------------------------------------------------------------------------
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this script as administrator.'
+}
+Import-Module WebAdministration
+$appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
+
+$packageApp = Join-Path $PackagePath 'app'
+$bundle = Join-Path $PackagePath 'migrations\efbundle.exe'
+if (-not (Test-Path (Join-Path $packageApp 'OfficeBooking.Web.dll'))) { throw "No app found in package '$packageApp'." }
+if (-not $SkipMigrations -and -not (Test-Path $bundle)) { throw "Migration bundle not found: $bundle" }
+
+$existingSite = Get-Website | Where-Object { $_.Name -eq $SiteName }
+if ($existingSite -and ($existingSite.PhysicalPath.TrimEnd('\') -ne $AppDirectory.TrimEnd('\'))) {
+    throw "IIS site '$SiteName' exists with a different physical path ($($existingSite.PhysicalPath)). Refusing to change it."
+}
+$conflict = Get-WebBinding | Where-Object {
+    $_.protocol -eq 'https' -and $_.bindingInformation -eq "*:${Port}:$HostName" -and $_.ItemXPath -notlike "*@name='$SiteName'*"
+}
+if ($conflict) { throw "Binding https *:${Port}:$HostName belongs to another site ($($conflict.ItemXPath))." }
+
+# --- 1. Certificate -----------------------------------------------------------------------------------------------
+Write-Step 'Certificate'
+if ($PfxPath) {
+    $pfxSecret = Get-Secret $PfxPassword 'PFX password'
+    $imported = Import-PfxCertificate -FilePath $PfxPath -CertStoreLocation Cert:\LocalMachine\My -Password $pfxSecret
+    $CertificateThumbprint = ($imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1).Thumbprint
+}
+if (-not $CertificateThumbprint) { throw 'Give -CertificateThumbprint or -PfxPath.' }
+$certificate = Get-Item "Cert:\LocalMachine\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
+if (-not $certificate -or -not $certificate.HasPrivateKey) { throw "Certificate $CertificateThumbprint with private key not found in LocalMachine\My." }
+$dnsNames = @($certificate.DnsNameList | ForEach-Object { $_.Unicode })
+if ($dnsNames -notcontains $HostName) { throw "Certificate $CertificateThumbprint does not cover '$HostName' (SAN: $($dnsNames -join ', '))." }
+Write-Host "    $CertificateThumbprint, valid until $($certificate.NotAfter.ToString('yyyy-MM-dd'))"
+
+# --- 2. Folders ---------------------------------------------------------------------------------------------------
+Write-Step "Folders under $InstallRoot"
+foreach ($dir in $InstallRoot, $AppDirectory, $ConfigDirectory, $DataDirectory, $LogDirectory) {
+    New-Item -ItemType Directory -Force $dir | Out-Null
+}
+
+# --- 3. App pool --------------------------------------------------------------------------------------------------
+Write-Step "App pool $AppPoolName"
+if (-not (Test-Path "IIS:\AppPools\$AppPoolName")) {
+    New-WebAppPool -Name $AppPoolName | Out-Null
+}
+$poolPath = "IIS:\AppPools\$AppPoolName"
+Set-ItemProperty $poolPath -Name managedRuntimeVersion -Value ''
+Set-ItemProperty $poolPath -Name processModel.identityType -Value ApplicationPoolIdentity
+Set-ItemProperty $poolPath -Name processModel.loadUserProfile -Value $true
+& $appcmd set config -section:system.applicationHost/applicationPools "/-[name='$AppPoolName'].environmentVariables.[name='OFFICEBOOKING_SETTINGS_FILE']" /commit:apphost 2>&1 | Out-Null
+& $appcmd set config -section:system.applicationHost/applicationPools "/+[name='$AppPoolName'].environmentVariables.[name='OFFICEBOOKING_SETTINGS_FILE',value='$SettingsFile']" /commit:apphost | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Setting the app pool environment variable failed.' }
+
+# --- 4. Server settings -------------------------------------------------------------------------------------------
+Write-Step "Server settings $SettingsFile"
+$existing = $null
+if (Test-Path $SettingsFile) { $existing = Get-Content -Raw $SettingsFile | ConvertFrom-Json }
+
+$connectionString = Get-JsonValue $existing 'ConnectionStrings', 'OfficeBooking'
+if ($DatabaseHost -and $AppDatabaseUser) {
+    $connectionString = New-ConnectionString $AppDatabaseUser (Get-Secret $AppDatabasePassword "Password for database user $AppDatabaseUser") 'OfficeBooking'
+}
+elseif (-not $connectionString) { throw 'No connection string configured yet: give -DatabaseHost and -AppDatabaseUser.' }
+
+if (-not $PSBoundParameters.ContainsKey('GlobalAdminGroups')) {
+    $GlobalAdminGroups = @(Get-JsonValue $existing 'Authorization', 'GlobalAdminGroups' | Where-Object { $_ })
+    if ($GlobalAdminGroups.Count -eq 0) {
+        $GlobalAdminGroups = Get-ListAnswer 'AD group(s) whose members are Global Admin (comma separated, e.g. OB-GlobalAdmins)'
+    }
+}
+if (-not $PSBoundParameters.ContainsKey('BootstrapGlobalAdmins')) {
+    $BootstrapGlobalAdmins = @(Get-JsonValue $existing 'Authorization', 'BootstrapGlobalAdmins' | Where-Object { $_ })
+    if (-not $existing -and $BootstrapGlobalAdmins.Count -eq 0) {
+        $BootstrapGlobalAdmins = Get-ListAnswer 'Optional bootstrap Global Admin user(s) DOMAIN\user (Enter = none)'
+    }
+}
+$GlobalAdminGroups = @($GlobalAdminGroups | Where-Object { $_ })
+$BootstrapGlobalAdmins = @($BootstrapGlobalAdmins | Where-Object { $_ })
+if ($GlobalAdminGroups.Count -eq 0 -and $BootstrapGlobalAdmins.Count -eq 0) {
+    Write-Warning 'No Global Admin group or bootstrap admin configured: nobody can administer the application yet.'
+}
+if (-not $PSBoundParameters.ContainsKey('DirectoryDomain')) {
+    $DirectoryDomain = [string](Get-JsonValue $existing 'Directory', 'Domain')
+}
+
+$settings = [ordered]@{
+    '_comment'          = 'Written by Install-OfficeBooking.ps1 - change it by running the script again (ADR-025, ADR-028).'
+    'ConnectionStrings' = [ordered]@{ 'OfficeBooking' = $connectionString }
+    'Authorization'     = [ordered]@{ 'GlobalAdminGroups' = $GlobalAdminGroups; 'BootstrapGlobalAdmins' = $BootstrapGlobalAdmins }
+    'Directory'         = [ordered]@{ 'Provider' = 'ActiveDirectory'; 'Domain' = $DirectoryDomain }
+    'Serilog'           = [ordered]@{ 'WriteTo' = [ordered]@{ 'File' = [ordered]@{ 'Args' = [ordered]@{
+        'path' = (Join-Path $LogDirectory 'officebooking-.log') } } } }
+}
+# ConvertTo-Json (5.1) turns 1-element arrays into arrays correctly only with -InputObject on the whole object.
+$json = ConvertTo-Json -InputObject $settings -Depth 10
+[IO.File]::WriteAllText($SettingsFile, $json, (New-Object Text.UTF8Encoding($false)))
+Write-Host "    Global Admin groups: $(if ($GlobalAdminGroups.Count) { $GlobalAdminGroups -join ', ' } else { '(none)' })"
+Write-Host "    Bootstrap admins:    $(if ($BootstrapGlobalAdmins.Count) { $BootstrapGlobalAdmins -join ', ' } else { '(none)' })"
+
+# --- 5. ACLs ------------------------------------------------------------------------------------------------------
+Write-Step 'ACLs'
+Invoke-Icacls $InstallRoot @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(RX)")
+Invoke-Icacls $AppDirectory @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(OI)(CI)RX")
+Invoke-Icacls $ConfigDirectory @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(OI)(CI)R")
+Invoke-Icacls $SettingsFile @('/inheritance:r', '/grant:r', "${Administrators}:F", "${System}:F", "${PoolIdentity}:R")
+Invoke-Icacls $DataDirectory @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(RX)")
+Invoke-Icacls $LogDirectory @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(OI)(CI)M")
+
+# --- 6. Deploy binaries -------------------------------------------------------------------------------------------
+Write-Step "Deploy app to $AppDirectory"
+if ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
+    Stop-WebAppPool -Name $AppPoolName
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
+        if ((Get-Date) -gt $deadline) { throw "App pool $AppPoolName did not stop." }
+        Start-Sleep -Milliseconds 500
+    }
+}
+& robocopy.exe $packageApp $AppDirectory /MIR /NFL /NDL /NJH /NP /R:3 /W:2 | Out-Host
+if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+Remove-Item (Join-Path $AppDirectory 'appsettings.Development.json') -ErrorAction SilentlyContinue
+
+# --- 7. Migrations ------------------------------------------------------------------------------------------------
+if ($SkipMigrations) {
+    Write-Step 'Migrations skipped (-SkipMigrations)'
+}
+else {
+    Write-Step 'Database migrations'
+    if (-not $DatabaseHost -or -not $MigrationDatabaseUser) { throw 'Migrations need -DatabaseHost and -MigrationDatabaseUser (or use -SkipMigrations).' }
+    $migrationConnection = New-ConnectionString $MigrationDatabaseUser (Get-Secret $MigrationDatabasePassword "Password for migration user $MigrationDatabaseUser") 'OfficeBooking migrations'
+    $work = Join-Path $env:TEMP ("officebooking-migrate-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory $work | Out-Null
+    Push-Location $work
+    try {
+        # The bundle builds the app's host to create the DbContext, which requires a connection string before
+        # --connection is applied; the database log sink is not wanted for this short-lived process.
+        $env:ConnectionStrings__OfficeBooking = $migrationConnection
+        $env:SystemLogs__Enabled = 'false'
+        & $bundle --connection $migrationConnection --no-color 2>&1 | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Migration bundle failed ($LASTEXITCODE)." }
+    }
+    finally {
+        Remove-Item Env:\ConnectionStrings__OfficeBooking, Env:\SystemLogs__Enabled -ErrorAction SilentlyContinue
+        Pop-Location
+        Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+        $migrationConnection = $null
+    }
+}
+
+# --- 8. IIS site, binding, authentication -------------------------------------------------------------------------
+Write-Step "IIS site $SiteName (https://${HostName}:$Port)"
+if (-not $existingSite) {
+    New-Website -Name $SiteName -PhysicalPath $AppDirectory -ApplicationPool $AppPoolName -HostHeader $HostName `
+        -Port $Port -Ssl -SslFlags 1 | Out-Null
+    # New-Website also creates no http binding; nothing else to remove.
+}
+else {
+    Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $AppPoolName
+    if (-not (Get-WebBinding -Name $SiteName -Protocol https -HostHeader $HostName -Port $Port)) {
+        New-WebBinding -Name $SiteName -Protocol https -HostHeader $HostName -Port $Port -SslFlags 1
+    }
+}
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter "system.applicationHost/sites/site[@name='$SiteName']/bindings/binding[@protocol='https' and @bindingInformation='*:${Port}:$HostName']" -Name sslFlags -Value 1
+
+# SNI certificate binding hostname:port - leaves IP-based bindings (0.0.0.0:443) alone.
+$hostPort = "${HostName}:$Port"
+$appId = '{4dc3e181-e14b-4a21-b022-59fc669b0914}' # IIS
+$current = & netsh.exe http show sslcert hostnameport=$hostPort 2>&1 | Out-String
+if ($current -match 'Certificate Hash\s+:\s+([0-9a-fA-F]+)') {
+    if ($Matches[1] -ne $CertificateThumbprint.ToLowerInvariant()) {
+        & netsh.exe http update sslcert hostnameport=$hostPort certhash=$CertificateThumbprint appid=$appId certstorename=MY | Out-Host
+    }
+}
+else {
+    & netsh.exe http add sslcert hostnameport=$hostPort certhash=$CertificateThumbprint appid=$appId certstorename=MY | Out-Host
+}
+if ($LASTEXITCODE -ne 0) { throw "netsh http sslcert for $hostPort failed." }
+
+foreach ($section in 'windowsAuthentication', 'anonymousAuthentication') {
+    Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteName `
+        -Filter "system.webServer/security/authentication/$section" -Name enabled -Value $true
+}
+
+# --- 9. Start + smoke test ----------------------------------------------------------------------------------------
+Write-Step 'Start'
+Start-WebAppPool -Name $AppPoolName
+if ((Get-WebsiteState -Name $SiteName).Value -ne 'Started') { Start-Website -Name $SiteName }
+
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$healthUrl = "https://${HostName}:$Port/health"
+$status = $null
+for ($i = 0; $i -lt 10 -and $status -ne 200; $i++) {
+    try { $status = (Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 30).StatusCode }
+    catch {
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        Start-Sleep -Seconds 3
+    }
+}
+if ($status -ne 200) { throw "Health check $healthUrl returned '$status' (see $LogDirectory and the Windows Application event log)." }
+Write-Host "OfficeBooking is running: https://${HostName}$(if ($Port -ne 443) { ":$Port" })/ (health 200)" -ForegroundColor Green

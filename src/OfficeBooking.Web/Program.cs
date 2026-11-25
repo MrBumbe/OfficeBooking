@@ -8,6 +8,9 @@ using OfficeBooking.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// IIS: server settings file outside the app folder (connection string, admin groups, log path) – ADR-028.
+builder.Configuration.AddServerSettingsFile(Environment.GetEnvironmentVariable(ServerSettings.FileVariable));
+
 // Serilog: console + rolling file (section Serilog) + system_logs (section SystemLogs) – ADR-009, ADR-026.
 builder.AddAppLogging();
 builder.Services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/Admin", AppPolicies.RequireAnyAdmin));

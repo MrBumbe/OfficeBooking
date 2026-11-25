@@ -2,6 +2,10 @@
 // console errors, page errors and failed sub-resource requests. Exit code 1 when any were found.
 // Usage: node screenshot.mjs --base-url http://localhost:5094 --out ../../screenshots --pages "home=/,style=/Dev/StyleGuide"
 //        [--channel msedge|chrome|chromium] [--headed] [--impersonate "DOMAIN\test.user1"]
+//        [--username "DOMAIN\jdoe"] [--host-map "host.example=127.0.0.1:8443"] [--prefix lab-user]
+// --username signs in with explicit Windows credentials (NTLM/Negotiate challenge answered by the browser); the
+// password is read from the environment variable OB_SCREENSHOT_PASSWORD, never from the command line.
+// --host-map sends requests for a host name to another address (e.g. an SSH tunnel) while keeping the URL/SNI.
 // Without --impersonate the browser signs in with the current Windows account (Negotiate; the base URL's host is
 // allow-listed for integrated auth). --impersonate sends the dev impersonation header (Development/Testing only).
 import { chromium } from 'playwright-core';
@@ -24,10 +28,20 @@ const viewports = [
 
 await mkdir(outDir, { recursive: true });
 const impersonate = typeof args.impersonate === 'string' ? args.impersonate : undefined;
+const username = typeof args.username === 'string' ? args.username : undefined;
+const prefix = typeof args.prefix === 'string' ? `${args.prefix}-` : '';
+if (username && !process.env.OB_SCREENSHOT_PASSWORD) throw new Error('--username needs OB_SCREENSHOT_PASSWORD');
+const launchArgs = [];
+// Explicit credentials: do NOT allow-list the host, otherwise the browser first tries the current Windows account.
+if (!username) launchArgs.push(`--auth-server-allowlist=${new URL(baseUrl).hostname}`);
+if (typeof args['host-map'] === 'string') {
+  const [host, target] = args['host-map'].split('=');
+  launchArgs.push(`--host-resolver-rules=MAP ${host} ${target}`);
+}
 const browser = await chromium.launch({
   channel: channel === 'chromium' ? undefined : channel,
   headless: !args.headed,
-  args: [`--auth-server-allowlist=${new URL(baseUrl).hostname}`],
+  args: launchArgs,
 });
 const problems = [];
 
@@ -37,6 +51,7 @@ try {
       ...vp.options,
       ignoreHTTPSErrors: true,
       extraHTTPHeaders: impersonate ? { 'X-Dev-Impersonate': impersonate } : undefined,
+      httpCredentials: username ? { username, password: process.env.OB_SCREENSHOT_PASSWORD } : undefined,
     });
     for (const p of pages) {
       const page = await context.newPage();
@@ -58,7 +73,7 @@ try {
 
       const response = await page.goto(baseUrl + p.url, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
-      const file = path.join(outDir, `${p.name}-${vp.label}.png`);
+      const file = path.join(outDir, `${prefix}${p.name}-${vp.label}.png`);
       await page.screenshot({ path: file, fullPage: true });
       console.log(`${String(response?.status() ?? '???').padEnd(4)} ${tag.padEnd(28)} -> ${file}`);
       await page.close();

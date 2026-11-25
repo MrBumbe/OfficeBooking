@@ -14,6 +14,8 @@
     ./scripts/screenshot.ps1 -Pages 'home=/','styleguide=/Dev/StyleGuide','notfound=/does-not-exist'
     ./scripts/screenshot.ps1 -BaseUrl https://localhost:7296 -Channel chrome -Headed
     ./scripts/screenshot.ps1 -Impersonate 'DOMAIN\test.globaladmin'   # act as a seeded user (Development only)
+    ./scripts/screenshot.ps1 -BaseUrl https://officebooking.company.example -Credential (Get-Credential) `
+        -HostMap 'officebooking.company.example=127.0.0.1:8443' -Prefix lab-user1 -Pages 'home=/'   # via SSH tunnel
 
 .NOTES
     Without -Impersonate the browser signs in with your Windows account (Negotiate).
@@ -28,7 +30,13 @@ param(
     [ValidateSet('msedge', 'chrome', 'chromium')]
     [string]   $Channel = 'msedge',
     [switch]   $Headed,
-    [string]   $Impersonate
+    [string]   $Impersonate,
+    # Sign in with explicit Windows credentials (e.g. a lab AD test user); prompts for the password.
+    [pscredential] $Credential,
+    # 'host=ip:port' - resolve the base URL's host to another address (e.g. an SSH tunnel to a lab server).
+    [string]   $HostMap,
+    # File name prefix, e.g. 'lab-user1' -> lab-user1-home-desktop.png
+    [string]   $Prefix
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +56,13 @@ $nodeArgs = @((Join-Path $toolDir 'screenshot.mjs'), '--base-url', $BaseUrl, '--
               '--pages', ($Pages -join ','), '--channel', $Channel)
 if ($Headed) { $nodeArgs += '--headed' }
 if ($Impersonate) { $nodeArgs += @('--impersonate', $Impersonate) }
+if ($HostMap) { $nodeArgs += @('--host-map', $HostMap) }
+if ($Prefix) { $nodeArgs += @('--prefix', $Prefix) }
+if ($Credential) {
+    $nodeArgs += @('--username', $Credential.UserName)
+    $env:OB_SCREENSHOT_PASSWORD = $Credential.GetNetworkCredential().Password
+}
 
-& node @nodeArgs
+try { & node @nodeArgs }
+finally { Remove-Item Env:\OB_SCREENSHOT_PASSWORD -ErrorAction SilentlyContinue }
 exit $LASTEXITCODE

@@ -1,0 +1,85 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using OfficeBooking.Web;
+
+namespace OfficeBooking.Integration.Tests.Web;
+
+/// <summary>Server settings file outside the app folder (T08b, ADR-028).</summary>
+[Trait("Category", "Unit")]
+public sealed class ServerSettingsTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("ob-settings-").FullName;
+
+    [Fact]
+    public void File_OverridesAppSettings_ButEnvironmentVariablesStillWin()
+    {
+        var path = WriteSettings("""{ "ObServerSettingsTest": { "A": "file", "B": "file" } }""");
+        var builder = new ConfigurationBuilder()
+            .AddEnvironmentVariables("DOTNET_")
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ObServerSettingsTest:A"] = "appsettings", ["ObServerSettingsTest:B"] = "appsettings" })
+            .AddEnvironmentVariables();
+        builder.AddInMemoryCollection(new Dictionary<string, string?> { ["ObServerSettingsTest:B"] = "later-source" });
+
+        builder.AddServerSettingsFile(path);
+        var configuration = builder.Build();
+
+        Assert.Equal("file", configuration["ObServerSettingsTest:A"]);
+        Assert.Equal("later-source", configuration["ObServerSettingsTest:B"]);
+        var sources = builder.Sources.ToList();
+        Assert.Equal(2, sources.FindIndex(s => s is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource));
+    }
+
+    [Fact]
+    public void WebApplicationBuilder_FileOverridesAppSettingsJson()
+    {
+        // Regression: the builder has a DOTNET_-prefixed environment source before appsettings.json.
+        var path = WriteSettings("""{ "Serilog": { "WriteTo": { "File": { "Args": { "path": "C:\\logs\\server-.log" } } } } }""");
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ContentRootPath = Path.GetDirectoryName(typeof(ServerSettings).Assembly.Location),
+            EnvironmentName = "Production",
+        });
+
+        builder.Configuration.AddServerSettingsFile(path);
+
+        Assert.Equal("C:\\logs\\server-.log", builder.Configuration["Serilog:WriteTo:File:Args:path"]);
+        Assert.Equal("File", builder.Configuration["Serilog:WriteTo:File:Name"]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void NoPath_AddsNothing(string? path)
+    {
+        var builder = new ConfigurationBuilder();
+
+        builder.AddServerSettingsFile(path);
+
+        Assert.Empty(builder.Sources);
+    }
+
+    [Fact]
+    public void MissingFile_FailsAtStartup()
+    {
+        var builder = new ConfigurationBuilder().AddServerSettingsFile(Path.Combine(_directory, "missing.json"));
+
+        Assert.Throws<FileNotFoundException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void RelativePath_IsRejected()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => new ConfigurationBuilder().AddServerSettingsFile("settings.json"));
+
+        Assert.Contains(ServerSettings.FileVariable, ex.Message, StringComparison.Ordinal);
+    }
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private string WriteSettings(string json)
+    {
+        var path = Path.Combine(_directory, "appsettings.Server.json");
+        File.WriteAllText(path, json);
+        return path;
+    }
+}

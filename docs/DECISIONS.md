@@ -355,6 +355,38 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** Saves of floors/areas/bookings whose parents are not tracked cost one extra small query per level.
   New audited entity types with a site must be added to `AuditSiteResolver`. Dev seeding produces audit rows (user `system`).
 
+## ADR-028 - Server installation: settings file outside the app folder, install script, IIS authentication (T08b)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Context:** The first IIS deployment (lab, ADR-015) needs a repeatable install that writes the root-of-trust settings
+  (ADR-025) without hand-editing, survives redeployments and keeps the DDL/DML account split (ADR-014).
+- **Decision:**
+  - **Server settings file** `<InstallRoot>\config\appsettings.Server.json`, named by the app pool environment variable
+    `OFFICEBOOKING_SETTINGS_FILE` (`ServerSettings.AddServerSettingsFile`). It is a required JSON source placed after
+    `appsettings.{Environment}.json` and before the unprefixed environment variables, so environment variables and the
+    command line still override single values. Holds the app connection string, `Authorization:*`, `Directory:*` and the
+    absolute file-log path. Outside the app folder, so the binaries can be mirrored on every deploy.
+  - **`deploy/New-OfficeBookingPackage.ps1`** builds `artifacts/package(.zip)`: framework-dependent win-x64 publish
+    (without `appsettings.Development.json`), EF migration bundle `efbundle.exe`, the installer and `version.txt`.
+    Release builds map source paths (`PathMap`) so stack traces on servers carry no build-machine paths.
+  - **`deploy/Install-OfficeBooking.ps1`** (Windows PowerShell 5.1, administrator, idempotent): certificate (PFX import
+    or thumbprint, SAN must match), folders `app` / `config` / `data\logs`, app pool (No Managed Code,
+    ApplicationPoolIdentity, env variable), settings file (asks for Global Admin AD group(s) and optional bootstrap
+    admins when not given and not configured; keeps existing values otherwise), NTFS ACLs (inheritance removed;
+    administrators + SYSTEM full; app pool read on `app` and `config`, modify on `data\logs`), app pool stop + robocopy
+    mirror, migrations with the DDL account (password used once, never stored; the bundle builds the app host, so the
+    connection string is also passed as environment variable to that process), site + `https` host-name binding with
+    **SNI** and its own `hostname:port` certificate binding (never touches IP-based bindings or other sites), start and
+    `/health` check. It refuses to change a same-named site with another path or a binding owned by another site.
+  - **IIS authentication:** Windows **and** anonymous authentication are enabled for the site. Anonymous is needed for
+    `/health` and the static assets of the friendly 401/403 pages; every other endpoint is protected by the app's
+    fallback policy, whose challenge makes IIS send `WWW-Authenticate: Negotiate, NTLM` (the Negotiate handler forwards
+    to IIS). Kerberos works with an `HTTP/<host>` SPN on the server's computer account (ApplicationPoolIdentity).
+  - **Database accounts:** owner/migration role (DDL) and a DML-only app role with default privileges granted by the
+    owner on tables, sequences and functions in `public`; `PUBLIC` has no access to the database or schema.
+- **Consequences:** Changing a setting means re-running the installer (or editing the ACL-protected file as an
+  administrator). Data Protection keys are not persisted explicitly yet (app pool profile) - T22/T24. The production
+  guide (T24, `docs/DEPLOYMENT.md`) reuses both scripts.
+
 ---
 
 ## Open questions (to clarify with product owner)

@@ -110,7 +110,7 @@
     T17b floor plans) must be added to `AuditSiteResolver`; the audit viewer (T19) can join `audit_entries.correlation_id`
     to `system_logs.correlation_id`; retention of audit rows (personal data: usernames) is T20.
 
-- [ ] **T08b – First lab deployment (IIS + real Active Directory)** *(deps: T07, T08)*
+- [x] **T08b – First lab deployment (IIS + real Active Directory)** *(deps: T07, T08)*
   - Execute the isolation plan in `.local/LAB.md` on the shared lab host (own IIS site with SNI host binding,
     own app pool/folders, own DB + role, own AD test users/groups). **Never touch the other project's resources.**
   - Reusable scripts: `deploy/Install-OfficeBooking.ps1` (generic, parameterized, committed) and lab-specific
@@ -122,6 +122,13 @@
     screenshots; DB rows created.
   - **Done when:** app answers on its own host name, roles work with real AD accounts, the other lab app
     still answers 200 afterwards.
+  - Done 2026-11-25 (ADR-028): `deploy/New-OfficeBookingPackage.ps1` + `deploy/Install-OfficeBooking.ps1`, server settings
+    file (`OFFICEBOOKING_SETTINGS_FILE`), Kerberos verified for 4 AD test users, User/SiteAdmin/GlobalAdmin as expected.
+  - Follow-ups found: persist Data Protection keys explicitly (`data\keys`, ACL) before antiforgery/cookies matter
+    (T22/T24); the installer does not yet remove `Server`/`X-Powered-By` headers (T22); production app pool identity =
+    gMSA instead of ApplicationPoolIdentity (T24); lab CRL is not reachable for strict revocation checks (curl needs
+    `--ssl-no-revoke`; browsers soft-fail) - lab only. Lab site `LAB-A` + Site Admin assignment were inserted with SQL
+    (no audit rows) because the admin GUI comes in T10/T13 - replace them via the GUI later.
 
 ## Phase 2 – Administration
 

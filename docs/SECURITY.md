@@ -69,8 +69,9 @@
 - **Never commit:** connection strings with passwords, AD service account credentials, real usernames,
   real e-mail addresses, server names, domain names, certificates.
 - Dev: `dotnet user-secrets` (Web project) and `.local/dev.env` (Docker Compose).
-- Prod: environment variables / IIS app pool environment / protected `appsettings.Production.json`
-  on the server (not in repo). Prefer Windows-integrated auth (gMSA) to PostgreSQL where possible
+- Prod: server settings file `config\appsettings.Server.json` outside the app folder (ADR-028), written by
+  `deploy/Install-OfficeBooking.ps1`; ACL administrators/SYSTEM full, app pool identity read only. The migration (DDL)
+  password is used once by the installer and never stored on the server. Prefer Windows-integrated auth (gMSA) to PostgreSQL where possible
   (SSPI/GSS), otherwise a dedicated DB login.
 - Example/placeholder values only in committed files (`DOMAIN\jdoe`, `company.example`).
 - The git-ignored `.local/` folder holds session notes and dev credentials needed between
@@ -83,7 +84,8 @@
 - Exception details/stack traces are shown only in the admin System Logs portal, never to end users
   (users get a correlation id – on the `/Error` page or as `correlationId` in ProblemDetails; T08 tests assert that
   neither the message nor a stack trace reaches the response).
-- Log files contain usernames: the log folder is readable by administrators only, writable by the app pool (T24).
+- Log files contain usernames: the log folder is readable by administrators only, writable by the app pool
+  (set by `deploy/Install-OfficeBooking.ps1`, T08b).
 - The database log sink uses `COPY ... FROM STDIN`, which needs only `INSERT` on `system_logs` (no extra privileges).
 - Logs and audit have configurable retention (GDPR: storage limitation).
 - Log messages use structured templates (`{DeskCode}`) – prevents log injection via concatenation.
