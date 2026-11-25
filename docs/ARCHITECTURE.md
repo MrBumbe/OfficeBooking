@@ -87,6 +87,11 @@ Dependency rule: `Web → Application → Domain`, `Infrastructure → Applicati
 
 ### Infrastructure
 - `AppDbContext` (Npgsql, snake_case naming), entity configurations, migrations.
+- **Provider portability (ADR-019):** only PostgreSQL is implemented, but provider-specific code (naming,
+  column types, concurrency token, exclusion constraints, raw SQL, DB error translation, log writer) lives
+  only in `Persistence/PostgreSql/` and `OfficeBooking.Migrations.PostgreSql`, selected by `Database:Provider`.
+  Application code and shared entity configurations must stay provider-neutral (no `EF.Functions.*`, no JSON
+  operators, no provider error codes) so SQL Server Standard can be added later.
 - `AuditSaveChangesInterceptor` – writes `audit_entries` with old/new JSON in same transaction.
 - `ActiveDirectoryDirectoryService` (System.DirectoryServices.AccountManagement) and
   `FakeDirectoryService` for dev/test.
@@ -141,7 +146,7 @@ Key entities:
 2. **Database guarantees it**: `btree_gist` exclusion constraints
    - `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')`
    - same on `user_id` when policy forbids a user holding two overlapping bookings.
-3. A violated constraint (SQLSTATE `23P01`) is translated to `BookingConflictException` → user message
+3. A violated constraint (SQLSTATE `23P01`) is translated in Infrastructure to `BookingConflictException` → user message
    "Desk already booked" and logged as a Warning/Error with action `Create Booking`.
 
 Times are stored as UTC `timestamptz`; the UI converts using the **site's** time zone

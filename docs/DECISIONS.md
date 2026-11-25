@@ -147,6 +147,37 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Consequences:** EF configurations (T04) map private setters/backing fields, store enums as text where used
   in SQL (`bookings.status`), and use the entity length constants.
 
+## ADR-019 – PostgreSQL now, prepared for SQL Server Standard later
+- **Date:** 2026-11-25 · **Status:** Accepted (product owner)
+- **Context:** The first goal is a PoC for one office (PostgreSQL, lab already has it). If the service spreads
+  internally it will likely be handed over to a team that standardizes on **SQL Server Standard**. Supporting
+  both providers fully now would roughly double DB-related work; ignoring it would make a later port expensive.
+- **Decision:** PostgreSQL is the **only implemented and tested** provider. No SQL Server code is written until it
+  is requested (untested code rots). The code is structured so SQL Server can be added as a second provider:
+  1. `Database:Provider` setting (default `PostgreSql`); any other value fails fast at startup with a clear message.
+  2. Migrations live in their own assembly `OfficeBooking.Migrations.PostgreSql` (`MigrationsAssembly`), so a
+     `OfficeBooking.Migrations.SqlServer` can be added next to it without moving history.
+  3. Entity configurations are provider-neutral (keys, lengths, indexes, FKs). Everything provider-specific is
+     applied in one place, `Infrastructure/Persistence/PostgreSql/`: snake_case naming, `jsonb` column types,
+     `xmin` concurrency token (shadow property – no token property on domain entities), `btree_gist` +
+     exclusion constraints.
+  4. DB errors are translated in Infrastructure (e.g. SQLSTATE `23P01` → `BookingConflictException`, `23505` →
+     unique-violation exception); Application never inspects provider error codes. The application overlap
+     pre-check stays provider-neutral. A future SQL Server provider guarantees overlap with `sp_getapplock`
+     (per desk and per user) + re-check inside the booking transaction, since it has no exclusion constraints.
+  5. No raw SQL, `EF.Functions.*` or JSON operators outside `Infrastructure/Persistence/<Provider>/`. JSON columns
+     are opaque to queries – filter/sort only on ordinary columns.
+  6. Strings compared case-insensitively (usernames, desk codes, setting keys) get a normalized column used for
+     lookups/unique indexes, so behaviour does not depend on collation (PostgreSQL is case-sensitive, SQL Server
+     usually not).
+  7. The log sink (T08) separates batching/column mapping (shared) from a small provider-specific writer.
+  8. `DateTimeOffset` (offset 0) maps to `timestamptz` / `datetimeoffset`; GUID v7 ids are kept (index locality
+     is weaker on SQL Server – acceptable, revisit when the provider is added).
+- **Consequences:** A few hours extra in T04/T08/T14 and a code-review rule; estimated 2–4 days to add SQL Server
+  later (provider config, migrations, overlap guard, log writer, Testcontainers lane with SQL Server Developer
+  edition – free for dev/test). Until then SQL Server support must not be claimed. Real Windows-auth testing
+  against SQL Server needs a Developer instance in the lab or the organization's test environment.
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -159,3 +190,4 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.
+- If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?

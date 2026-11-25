@@ -55,6 +55,8 @@ extended over time.
 - No hardcoded sites/buildings/desks/policies – everything comes from the database / admin pages.
 - Store timestamps as UTC `timestamptz`; convert with the **site's** time zone in the UI. Use `IClock`.
 - Booking overlap is enforced by DB exclusion constraints **and** an app pre-check.
+- PostgreSQL only for now, but keep it portable to SQL Server (ADR-019): provider-specific code only in
+  `Infrastructure/Persistence/<Provider>/` + the provider's migrations assembly.
 - Audited entities must be changed through tracked EF changes – **no `ExecuteUpdate`/`ExecuteDelete`** on them.
 - Bookings are never deleted; location entities are deactivated once referenced.
 - Every admin query is filtered through `IAccessScope`; site id for authorization is read from the DB, not the form.

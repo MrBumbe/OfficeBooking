@@ -40,6 +40,9 @@
   - `AppDbContext`, configurations (snake_case, lengths, unique indexes e.g. desk code per site,
     FK delete behaviors = Restrict), `xmin` concurrency, `btree_gist` extension + exclusion constraints
     on bookings (desk overlap, user overlap – **user overlap is always enforced**, product owner 2026-11-24) via migration SQL.
+  - Provider portability per **ADR-019**: `Database:Provider` setting (only `PostgreSql`), migrations in
+    `OfficeBooking.Migrations.PostgreSql`, provider-specific mapping isolated in `Persistence/PostgreSql/`,
+    shadow concurrency token, normalized columns for case-insensitive lookups, DB error translation in Infrastructure.
   - Initial migration; dev auto-migrate at startup; dev seed data (2 fictional sites, hierarchy, ~40 desks, test users).
   - Integration test project with Testcontainers: migration applies; overlapping booking insert fails with 23P01.
   - **Done when:** migration applies on empty DB, integration tests green, `docs/DATABASE.md` created (ERD + constraints).
@@ -72,7 +75,8 @@
 
 - [ ] **T08 – Structured logging & error handling** *(deps: T04)*
   - Serilog config from appsettings; console + rolling file (configurable path/retention) + own batched
-    PostgreSQL sink to `system_logs` (columns per ARCHITECTURE §4).
+    PostgreSQL sink to `system_logs` (columns per ARCHITECTURE §4); shared batching/mapping + small
+    provider-specific writer (ADR-019).
   - Enrichers: CorrelationId, Username, SiteId, Module, Action; request logging.
   - `IExceptionHandler` → log Error with stack trace; friendly page / ProblemDetails for API.
   - **Done when:** forced test exception appears in DB + file with all fields; integration test verifies sink.
@@ -117,7 +121,7 @@
 ## Phase 3 – Booking
 
 - [ ] **T14 – Booking application service** *(deps: T04, T09, T12)*
-  - Create/cancel/reschedule with policy validation, overlap pre-check, 23P01 → `BookingConflictException`,
+  - Create/cancel/reschedule with policy validation, overlap pre-check, 23P01 → `BookingConflictException` (translated in Infrastructure, ADR-019),
     concurrency handling, site time-zone conversion, ownership rules. Logging with Module=Booking.
   - Outbox message on create/cancel (no dispatcher yet).
   - **Done when:** unit + integration tests incl. concurrent double-booking race (parallel inserts → one wins).
@@ -192,3 +196,6 @@
 - `reporting` schema views + read-only role for Power BI.
 - Localization (UI language per user).
 - Favourite desks / recurring bookings / book for a colleague.
+- SQL Server Standard provider (ADR-019): `Persistence/SqlServer/` mapping (PascalCase or snake_case – decide),
+  `rowversion`, `OfficeBooking.Migrations.SqlServer`, overlap guard via `sp_getapplock` + re-check, log writer,
+  Testcontainers lane (SQL Server Developer), lab/test-env verification incl. integrated security. Est. 2–4 days.
