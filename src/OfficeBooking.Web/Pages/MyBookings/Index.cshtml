@@ -1,0 +1,15 @@
+@page
+@model OfficeBooking.Web.Pages.MyBookings.IndexModel
+@{
+    ViewData["Title"] = "My bookings";
+}
+
+<div class="ob-page-header">
+    <div>
+        <h1>My bookings</h1>
+        <p class="ob-lead">Your upcoming and past desk bookings.</p>
+    </div>
+</div>
+
+<partial name="_ComingSoon" model="@(new ComingSoon("bi-calendar-check", "No bookings to show yet",
+    "Upcoming bookings, history, cancelling and rescheduling will be available here soon."))" />

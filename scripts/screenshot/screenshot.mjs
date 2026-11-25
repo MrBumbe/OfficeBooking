@@ -1,0 +1,78 @@
+// Takes desktop (1440x900) + mobile (390x844) screenshots of the given pages and reports browser
+// console errors, page errors and failed sub-resource requests. Exit code 1 when any were found.
+// Usage: node screenshot.mjs --base-url http://localhost:5094 --out ../../screenshots --pages "home=/,style=/Dev/StyleGuide"
+//        [--channel msedge|chrome|chromium] [--headed]
+import { chromium } from 'playwright-core';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+const args = parseArgs(process.argv.slice(2));
+const baseUrl = (args['base-url'] ?? 'http://localhost:5094').replace(/\/$/, '');
+const outDir = path.resolve(args.out ?? 'screenshots');
+const channel = args.channel ?? 'msedge';
+const pages = (args.pages ?? 'home=/').split(',').map(p => {
+  const [name, url] = p.includes('=') ? p.split('=') : [p.replace(/\W+/g, '_') || 'home', p];
+  return { name: name.trim(), url: url.trim() };
+});
+
+const viewports = [
+  { label: 'desktop', options: { viewport: { width: 1440, height: 900 } } },
+  { label: 'mobile', options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
+];
+
+await mkdir(outDir, { recursive: true });
+const browser = await chromium.launch({ channel: channel === 'chromium' ? undefined : channel, headless: !args.headed });
+const problems = [];
+
+try {
+  for (const vp of viewports) {
+    const context = await browser.newContext({ ...vp.options, ignoreHTTPSErrors: true });
+    for (const p of pages) {
+      const page = await context.newPage();
+      const tag = `${p.name}/${vp.label}`;
+      page.on('console', msg => {
+        if (msg.type() !== 'error') return;
+        // Chromium logs the document's own (intentional) error status as "Failed to load resource" – skip that one.
+        const isOwnStatus = msg.text().startsWith('Failed to load resource') && msg.location().url === page.url();
+        if (!isOwnStatus) problems.push(`${tag}: console error: ${msg.text()}`);
+      });
+      page.on('pageerror', err => problems.push(`${tag}: page error: ${err.message}`));
+      page.on('requestfailed', req => problems.push(`${tag}: request failed: ${req.url()} (${req.failure()?.errorText})`));
+      page.on('response', res => {
+        // The document itself may intentionally be 404/403 (error pages); sub-resources must not fail.
+        if (res.status() >= 400 && res.request().resourceType() !== 'document') {
+          problems.push(`${tag}: HTTP ${res.status()} for ${res.url()}`);
+        }
+      });
+
+      const response = await page.goto(baseUrl + p.url, { waitUntil: 'networkidle' });
+      await page.evaluate(() => document.fonts.ready);
+      const file = path.join(outDir, `${p.name}-${vp.label}.png`);
+      await page.screenshot({ path: file, fullPage: true });
+      console.log(`${String(response?.status() ?? '???').padEnd(4)} ${tag.padEnd(28)} -> ${file}`);
+      await page.close();
+    }
+    await context.close();
+  }
+} finally {
+  await browser.close();
+}
+
+if (problems.length > 0) {
+  console.error(`\n${problems.length} problem(s):`);
+  for (const line of problems) console.error(`  - ${line}`);
+  process.exit(1);
+}
+console.log('\nNo console errors or failed requests.');
+
+function parseArgs(argv) {
+  const result = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (!argv[i].startsWith('--')) continue;
+    const key = argv[i].slice(2);
+    const next = argv[i + 1];
+    if (next === undefined || next.startsWith('--')) result[key] = true;
+    else { result[key] = next; i++; }
+  }
+  return result;
+}

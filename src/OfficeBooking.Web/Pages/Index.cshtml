@@ -1,10 +1,15 @@
 @page
 @model IndexModel
 @{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Book a desk";
 }
 
-<div class="text-center py-5">
-    <h1 class="display-5">OfficeBooking</h1>
-    <p class="lead text-muted">Desk booking – under development.</p>
+<div class="ob-page-header">
+    <div>
+        <h1>Book a desk</h1>
+        <p class="ob-lead">Find a free desk at your site and book it for a day, half a day or a custom time.</p>
+    </div>
 </div>
+
+<partial name="_ComingSoon" model="@(new ComingSoon("bi-calendar-plus", "Desk booking is on its way",
+    "Choosing site, building and floor and booking a desk will be available here soon."))" />

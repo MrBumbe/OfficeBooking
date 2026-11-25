@@ -1,0 +1,9 @@
+{
+  "name": "officebooking-screenshot",
+  "private": true,
+  "description": "Desktop + mobile screenshots and console-error check for visual review (scripts/screenshot.ps1).",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

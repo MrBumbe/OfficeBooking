@@ -1,15 +1,14 @@
 @page
 @model ErrorModel
 @{
-    ViewData["Title"] = "Error";
+    ViewData["Title"] = "Something went wrong";
 }
 
-<h1 class="h3 text-danger">Something went wrong</h1>
-<p>An unexpected error occurred while processing your request. Please try again later.</p>
-
-@if (Model.ShowRequestId)
-{
-    <p class="text-muted">
-        If you contact support, quote this reference: <code>@Model.RequestId</code>
-    </p>
-}
+<div class="ob-state">
+    <div class="ob-state-icon is-danger" aria-hidden="true"><i class="bi bi-exclamation-octagon"></i></div>
+    <h1>Something went wrong</h1>
+    <p>An unexpected error occurred and your request could not be completed. Please try again in a moment.</p>
+    <p class="small mb-1">If the problem persists, contact support and quote this reference:</p>
+    <p><code class="ob-reference" data-testid="correlation-id">@Model.CorrelationId</code></p>
+    <a class="btn btn-primary" asp-page="/Index"><i class="bi bi-house" aria-hidden="true"></i> Back to start</a>
+</div>

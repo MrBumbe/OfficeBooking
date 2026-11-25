@@ -1,0 +1,19 @@
+@* Toasts for messages queued with TempData.AddStatusMessage(...) – see Ui/StatusMessages.cs.
+   Rendered visible ("show") so they also work without JavaScript; site.js adds auto-hide. *@
+@{
+    var messages = TempData.TakeStatusMessages();
+}
+<div class="toast-container ob-toasts" aria-live="polite" aria-atomic="false">
+    @foreach (var message in messages)
+    {
+        var css = message.Level.CssClass();
+        <div class="toast show ob-toast ob-toast-@css" role="@(message.Level == StatusLevel.Danger ? "alert" : "status")"
+             data-bs-autohide="@(message.Level is StatusLevel.Success or StatusLevel.Info ? "true" : "false")" data-bs-delay="6000">
+            <div class="d-flex align-items-start gap-2 p-3">
+                <i class="bi @message.Level.IconClass() text-@css fs-5 lh-1" aria-hidden="true"></i>
+                <div class="toast-body p-0 flex-grow-1">@message.Text</div>
+                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+        </div>
+    }
+</div>

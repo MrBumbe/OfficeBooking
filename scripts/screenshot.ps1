@@ -1,0 +1,46 @@
+<#
+.SYNOPSIS
+    Desktop (1440x900) + mobile (390x844) screenshots of app pages for visual review, plus a check for
+    browser console errors and failed requests (see docs/TESTING.md).
+
+.DESCRIPTION
+    The app must already be running (dotnet run --project src/OfficeBooking.Web). Screenshots go to the
+    git-ignored screenshots/ folder as <name>-desktop.png / <name>-mobile.png.
+    Uses Playwright (playwright-core, pinned in scripts/screenshot/package.json) with the installed
+    Microsoft Edge by default, so no browser download is needed. Exit code 1 on console errors.
+
+.EXAMPLE
+    ./scripts/screenshot.ps1
+    ./scripts/screenshot.ps1 -Pages 'home=/','styleguide=/Dev/StyleGuide','notfound=/does-not-exist'
+    ./scripts/screenshot.ps1 -BaseUrl https://localhost:7296 -Channel chrome -Headed
+#>
+[CmdletBinding()]
+param(
+    [string]   $BaseUrl = 'http://localhost:5094',
+    [string[]] $Pages = @('home=/', 'mybookings=/MyBookings', 'occupancy=/Occupancy', 'styleguide=/Dev/StyleGuide',
+                          'notfound=/does-not-exist', 'forbidden=/status/403', 'error=/Error'),
+    [string]   $OutDir = (Join-Path $PSScriptRoot '..' 'screenshots'),
+    [ValidateSet('msedge', 'chrome', 'chromium')]
+    [string]   $Channel = 'msedge',
+    [switch]   $Headed
+)
+
+$ErrorActionPreference = 'Stop'
+$toolDir = Join-Path $PSScriptRoot 'screenshot'
+
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    throw 'Node.js is required (https://nodejs.org). Install it and re-run.'
+}
+if (-not (Test-Path (Join-Path $toolDir 'node_modules' 'playwright-core'))) {
+    Write-Host 'Installing playwright-core (first run)...'
+    Push-Location $toolDir
+    try { npm ci --no-fund --no-audit | Out-Host } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
+}
+
+$nodeArgs = @((Join-Path $toolDir 'screenshot.mjs'), '--base-url', $BaseUrl, '--out', $OutDir,
+              '--pages', ($Pages -join ','), '--channel', $Channel)
+if ($Headed) { $nodeArgs += '--headed' }
+
+& node @nodeArgs
+exit $LASTEXITCODE

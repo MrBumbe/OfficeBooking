@@ -1,0 +1,17 @@
+@page "/status/{code:int}"
+@model StatusModel
+@{
+    ViewData["Title"] = Model.Heading;
+}
+
+<div class="ob-state">
+    <div class="ob-state-icon @Model.IconTone" aria-hidden="true"><i class="bi @Model.Icon"></i></div>
+    <h1>@Model.Heading</h1>
+    <p>@Model.Description</p>
+    @if (Model.ShowCorrelationId)
+    {
+        <p class="small mb-1">If you contact support, quote this reference:</p>
+        <p><code class="ob-reference" data-testid="correlation-id">@Model.CorrelationId</code></p>
+    }
+    <a class="btn btn-primary" asp-page="/Index"><i class="bi bi-house" aria-hidden="true"></i> Back to start</a>
+</div>

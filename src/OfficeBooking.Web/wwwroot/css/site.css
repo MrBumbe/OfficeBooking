@@ -1,31 +1,377 @@
-html {
-  font-size: 14px;
+/* OfficeBooking theme – a thin layer of CSS variables over Bootstrap 5.3.
+   Change the palette here (--ob-*); components below only reference variables.
+   Status colours for desks (free/booked/mine/unavailable) are defined now so T15/T17/T17b share them. */
+
+:root {
+  /* Brand */
+  --ob-primary: #1d5fd1;
+  --ob-primary-hover: #174ea9;
+  --ob-primary-active: #134391;
+  --ob-primary-rgb: 29, 95, 209;
+  --ob-primary-subtle: #e8effb;
+
+  /* Surfaces & text */
+  --ob-bg: #f4f6f9;
+  --ob-surface: #ffffff;
+  --ob-border: #e2e6ec;
+  --ob-text: #1c2430;
+  --ob-text-muted: #5b6676;
+
+  /* Desk status */
+  --ob-desk-free: #1f8a4c;
+  --ob-desk-booked: #c2410c;
+  --ob-desk-mine: #1d5fd1;
+  --ob-desk-unavailable: #8a94a3;
+
+  --ob-radius: .625rem;
+  --ob-shadow-sm: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  --ob-shadow-md: 0 4px 12px rgba(16, 24, 40, .10);
+  --ob-header-height: 3.75rem;
+
+  /* Bootstrap overrides */
+  --bs-primary: var(--ob-primary);
+  --bs-primary-rgb: var(--ob-primary-rgb);
+  --bs-link-color: var(--ob-primary);
+  --bs-link-color-rgb: var(--ob-primary-rgb);
+  --bs-link-hover-color: var(--ob-primary-hover);
+  --bs-body-color: var(--ob-text);
+  --bs-body-bg: var(--ob-bg);
+  --bs-border-color: var(--ob-border);
+  --bs-secondary-color: var(--ob-text-muted);
+  --bs-border-radius: var(--ob-radius);
+  --bs-font-sans-serif: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bs-focus-ring-color: rgba(var(--ob-primary-rgb), .35);
 }
 
-@media (min-width: 768px) {
-  html {
-    font-size: 16px;
+/* ---- Layout ---------------------------------------------------------- */
+
+html,
+body {
+  height: 100%;
+}
+
+.ob-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  font-size: .9375rem;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ob-main {
+  flex: 1 0 auto;
+  padding-block: 1.75rem 2.5rem;
+  outline: none;
+}
+
+.ob-skip-link {
+  position: absolute;
+  top: .5rem;
+  left: .5rem;
+  z-index: 1080;
+  padding: .5rem 1rem;
+  background: var(--ob-surface);
+  border-radius: var(--ob-radius);
+  box-shadow: var(--ob-shadow-md);
+}
+
+/* ---- Header / navbar ------------------------------------------------- */
+
+.ob-header {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  background: var(--ob-surface);
+  border-bottom: 1px solid var(--ob-border);
+  box-shadow: var(--ob-shadow-sm);
+}
+
+.ob-header .navbar {
+  min-height: var(--ob-header-height);
+  --bs-navbar-color: var(--ob-text-muted);
+  --bs-navbar-hover-color: var(--ob-text);
+  --bs-navbar-active-color: var(--ob-primary);
+}
+
+.ob-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: var(--ob-text);
+}
+
+.ob-brand:hover {
+  color: var(--ob-text);
+}
+
+.ob-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .5rem;
+  background: var(--ob-primary);
+  color: #fff;
+  font-size: 1rem;
+}
+
+.ob-env-badge {
+  background: #fff4e5;
+  color: #8a4b00;
+  border: 1px solid #f5c98b;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+.ob-header .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-weight: 500;
+  border-radius: .5rem;
+}
+
+@media (min-width: 992px) {
+  .ob-header .navbar-nav .nav-link {
+    padding: .45rem .75rem;
+  }
+
+  .ob-header .navbar-nav .nav-link.active {
+    background: var(--ob-primary-subtle);
   }
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+@media (max-width: 991.98px) {
+  .ob-header .navbar-collapse {
+    padding-bottom: .75rem;
+  }
+
+  .ob-header .navbar-nav .nav-link.active {
+    color: var(--ob-primary);
+    font-weight: 600;
+  }
 }
 
-html {
-  position: relative;
-  min-height: 100%;
+.ob-dropdown {
+  --bs-dropdown-border-color: var(--ob-border);
+  --bs-dropdown-link-active-bg: var(--ob-primary);
+  --bs-dropdown-header-color: var(--ob-text-muted);
+  border-radius: var(--ob-radius);
+  box-shadow: var(--ob-shadow-md);
+  min-width: 15rem;
 }
 
-body {
-  margin-bottom: 60px;
+.ob-dropdown .dropdown-header {
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
 }
 
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-  color: var(--bs-secondary-color);
-  text-align: end;
+.ob-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  background: var(--ob-primary-subtle);
+  color: var(--ob-primary);
 }
 
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-  text-align: start;
+.ob-user-name {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Footer ---------------------------------------------------------- */
+
+.ob-footer {
+  flex-shrink: 0;
+  padding-block: 1rem;
+  border-top: 1px solid var(--ob-border);
+  background: var(--ob-surface);
+  color: var(--ob-text-muted);
+  font-size: .8125rem;
+}
+
+/* ---- Components ------------------------------------------------------ */
+
+.btn-primary {
+  --bs-btn-bg: var(--ob-primary);
+  --bs-btn-border-color: var(--ob-primary);
+  --bs-btn-hover-bg: var(--ob-primary-hover);
+  --bs-btn-hover-border-color: var(--ob-primary-hover);
+  --bs-btn-active-bg: var(--ob-primary-active);
+  --bs-btn-active-border-color: var(--ob-primary-active);
+  --bs-btn-disabled-bg: var(--ob-primary);
+  --bs-btn-disabled-border-color: var(--ob-primary);
+  --bs-btn-focus-shadow-rgb: var(--ob-primary-rgb);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--ob-primary);
+  --bs-btn-border-color: var(--ob-primary);
+  --bs-btn-hover-bg: var(--ob-primary);
+  --bs-btn-hover-border-color: var(--ob-primary);
+  --bs-btn-active-bg: var(--ob-primary-active);
+  --bs-btn-active-border-color: var(--ob-primary-active);
+  --bs-btn-focus-shadow-rgb: var(--ob-primary-rgb);
+}
+
+.btn {
+  font-weight: 500;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: rgba(var(--ob-primary-rgb), .6);
+  box-shadow: 0 0 0 .2rem rgba(var(--ob-primary-rgb), .2);
+}
+
+.form-check-input:checked {
+  background-color: var(--ob-primary);
+  border-color: var(--ob-primary);
+}
+
+.card {
+  --bs-card-border-color: var(--ob-border);
+  --bs-card-cap-bg: var(--ob-surface);
+  box-shadow: var(--ob-shadow-sm);
+}
+
+.table {
+  --bs-table-bg: var(--ob-surface);
+}
+
+/* Page header: title + optional actions */
+.ob-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.ob-page-header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+
+.ob-page-header .ob-lead {
+  margin: .25rem 0 0;
+  color: var(--ob-text-muted);
+}
+
+/* Empty / placeholder / error states */
+.ob-state {
+  max-width: 36rem;
+  margin: 2.5rem auto;
+  padding: 2.5rem 2rem;
+  text-align: center;
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border);
+  border-radius: calc(var(--ob-radius) * 1.5);
+  box-shadow: var(--ob-shadow-sm);
+}
+
+.ob-state-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--ob-primary-subtle);
+  color: var(--ob-primary);
+  font-size: 1.6rem;
+}
+
+.ob-state-icon.is-danger {
+  background: #fdecec;
+  color: #b42318;
+}
+
+.ob-state-icon.is-warning {
+  background: #fff4e5;
+  color: #b54708;
+}
+
+.ob-state h1 {
+  font-size: 1.4rem;
+  font-weight: 650;
+}
+
+.ob-state p {
+  color: var(--ob-text-muted);
+}
+
+.ob-reference {
+  display: inline-block;
+  padding: .35rem .6rem;
+  border-radius: .4rem;
+  background: var(--ob-bg);
+  border: 1px solid var(--ob-border);
+  font-size: .85rem;
+  color: var(--ob-text);
+  user-select: all;
+  word-break: break-all;
+}
+
+/* Toasts (status messages) */
+.ob-toasts {
+  position: fixed;
+  top: calc(var(--ob-header-height) + .75rem);
+  right: .75rem;
+  z-index: 1090;
+  max-width: calc(100vw - 1.5rem);
+}
+
+.ob-toast {
+  --bs-toast-bg: var(--ob-surface);
+  --bs-toast-max-width: 380px;
+  border: 1px solid var(--ob-border);
+  border-left-width: 4px;
+  border-radius: var(--ob-radius);
+  box-shadow: var(--ob-shadow-md);
+  background: var(--ob-surface);
+}
+
+.ob-toast-success { border-left-color: var(--bs-success); }
+.ob-toast-info { border-left-color: var(--ob-primary); }
+.ob-toast-warning { border-left-color: var(--bs-warning); }
+.ob-toast-danger { border-left-color: var(--bs-danger); }
+
+/* Desk status legend chips (used by booking/occupancy views) */
+.ob-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .85rem;
+}
+
+.ob-status::before {
+  content: "";
+  width: .7rem;
+  height: .7rem;
+  border-radius: .2rem;
+  background: currentColor;
+}
+
+.ob-status-free { color: var(--ob-desk-free); }
+.ob-status-booked { color: var(--ob-desk-booked); }
+.ob-status-mine { color: var(--ob-desk-mine); }
+.ob-status-unavailable { color: var(--ob-desk-unavailable); }
+
+/* Style-guide swatches (Development only page) */
+.ob-swatch {
+  height: 3rem;
+  border-radius: .5rem;
+  border: 1px solid var(--ob-border);
 }

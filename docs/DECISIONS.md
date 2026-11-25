@@ -201,6 +201,25 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   Server provider. Production needs its reference data (global default policy, default settings) created on first run –
   tracked as a follow-up in TODO.
 
+## ADR-021 – Web shell & UI conventions (T05)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Bootstrap upgraded to **5.3.9** (latest 5.3 patch) and Bootstrap Icons **1.13.2** (icon font) vendored; only the
+    minified bundle + map + licence are kept. jQuery stays (3.7.1) but only for unobtrusive validation on form pages.
+  - Theme = plain CSS variables (`--ob-*`) over compiled Bootstrap – no Sass build step. Desk status colours are defined
+    centrally now for the booking/occupancy/floor-plan views.
+  - One-off feedback after Post/Redirect/Get uses `TempData.AddStatusMessage` (JSON in the TempData cookie, rendered
+    HTML-encoded as toasts). Errors and warnings stay until dismissed; success/info auto-hide after 6 s.
+  - Friendly pages: `/Error` (exceptions) and `/status/{code}` (status codes without body). The correlation id shown is
+    `HttpContext.TraceIdentifier`, the same value the logs are enriched with (T08).
+  - UI text is **English** for now (open question on localization remains); navigation targets of later tasks exist as
+    placeholder pages so links never 404. The Admin dropdown is a disabled placeholder until roles exist (T07).
+  - `/Dev/StyleGuide` documents the components and is served in Development/Testing only (404 elsewhere).
+  - Visual review tooling: `scripts/screenshot.ps1` → Node + `playwright-core` (pinned, `scripts/screenshot/`) driving the
+    installed Microsoft Edge (no browser download). Fails on console errors / failed sub-resource requests.
+- **Consequences:** Node.js is a dev-only prerequisite for screenshots. The style guide uses inline `style` attributes
+  (swatches) – acceptable because it never runs in Production; revisit when the CSP is introduced (T22).
+
 ---
 
 ## Open questions (to clarify with product owner)

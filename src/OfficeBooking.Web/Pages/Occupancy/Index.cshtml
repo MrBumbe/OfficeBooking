@@ -1,0 +1,15 @@
+@page
+@model OfficeBooking.Web.Pages.Occupancy.IndexModel
+@{
+    ViewData["Title"] = "Occupancy";
+}
+
+<div class="ob-page-header">
+    <div>
+        <h1>Occupancy</h1>
+        <p class="ob-lead">See how busy a site or floor is on a given day.</p>
+    </div>
+</div>
+
+<partial name="_ComingSoon" model="@(new ComingSoon("bi-bar-chart-line", "Occupancy overview is on its way",
+    "Occupancy per site, floor and area will be available here soon."))" />

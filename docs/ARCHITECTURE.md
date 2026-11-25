@@ -115,7 +115,17 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Startup: `AddInfrastructure(configuration, environment)` validates `Database:*` (unknown provider or dev seed outside
   Development/Testing fails fast), then `InitializeDatabaseAsync` runs before the app starts listening.
 - Endpoints so far: `/health` (ASP.NET Core health checks; JSON `{status, checks[{name,status,durationMs}]}`,
-  503 when unhealthy, no exception details), `/` (placeholder).
+  503 when unhealthy, no exception details), `/` (Book a desk), `/MyBookings`, `/Occupancy` (placeholders),
+  `/Error`, `/status/{code}`, `/Dev/StyleGuide` (Development/Testing only).
+- UI shell (T05, ADR-021): `Pages/Shared/_Layout.cshtml` (sticky navbar with sections + Admin dropdown placeholder +
+  user menu, environment badge outside Production, footer with version), `_StatusMessages` (toasts),
+  `_ComingSoon` (placeholder state). Helpers in `Web/Ui/`: `StatusMessages` (`TempData.AddStatusMessage(level, text)`
+  before a redirect – shown once, HTML-encoded), `Navigation.IsActive/ActiveClass` (current section), `AppInfo`.
+- Theme: `wwwroot/css/site.css` – CSS variables `--ob-*` (brand, surfaces, desk status colours) mapped onto
+  Bootstrap variables; reusable classes `ob-page-header`, `ob-state`, `ob-status-*`. Reference: `/Dev/StyleGuide`.
+- Errors: `UseExceptionHandler("/Error")` outside Development and `UseStatusCodePagesWithReExecute("/status/{0}")`
+  everywhere; both pages are `[AllowAnonymous]`, keep the status code and show the correlation id
+  (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
 - Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Admin/*`.
@@ -124,7 +134,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Middleware order: exception handler → security headers → static files → routing → authN →
   user provisioning → authZ → request logging enrichment → endpoints.
 - All assets (Bootstrap 5, Bootstrap Icons, Chart.js) served from `wwwroot/lib` – **no CDN**
-  (internal network may lack internet access).
+  (internal network may lack internet access). Versions in `wwwroot/lib/README.md`. jQuery is loaded only by
+  `_ValidationScriptsPartial` (form pages); `site.js` is vanilla JS.
 
 ## 4. Data model (summary)
 

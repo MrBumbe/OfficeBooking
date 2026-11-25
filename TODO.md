@@ -50,12 +50,14 @@
     EF logs two harmless "Failed executing DbCommand" errors when migrating an empty DB (history table probe) –
     filter/downgrade in T08 so they don't land in `system_logs` as errors.
 
-- [ ] **T05 – Web shell & design system** *(deps: T01)*
+- [x] **T05 – Web shell & design system** *(deps: T01)*
   - Vendored Bootstrap 5.3, Bootstrap Icons, (Chart.js later) in `wwwroot/lib` + README with versions.
   - `_Layout`: top navbar (app name, booking, my bookings, occupancy, Admin dropdown placeholder, user
     display), footer, toasts/alerts partial, friendly error page with correlation id, 404/403 pages.
   - Clean theme (CSS variables), responsive check at 1440px and 390px.
   - **Done when:** screenshots desktop + mobile reviewed (Playwright script in `scripts/`), no console errors.
+  - Follow-ups found: user menu + Profile entry are placeholders (T06); Admin dropdown must be role-gated and its
+    entries linked as admin pages arrive (T07, T10–T21); style guide inline styles vs. CSP (T22).
 
 ## Phase 1 – Identity, security, cross-cutting
 
@@ -65,7 +67,8 @@
     with graceful fallback when machine isn't domain-joined; `FakeDirectoryService` for dev/test.
   - Middleware/claims transformation: upsert `User` (by SID), cache, add internal user id claim.
   - `DevImpersonation` handler + user switcher (Development/Testing only) + red banner; startup guard.
-  - Navbar shows display name; profile page shows username/display name/email/site.
+  - Navbar shows display name (replace "Not signed in" in the `_Layout` user menu); profile page shows
+    username/display name/email/site (enable the disabled "Profile" menu entry).
   - **Done when:** works with real Windows login locally AND with impersonation; integration tests
     incl. "Production refuses impersonation".
 
@@ -73,7 +76,8 @@
   - Roles via claims transformation: AD group(s) → GlobalAdmin, DB assignments, bootstrap admins from config.
   - Policies `RequireGlobalAdmin`, `RequireAnyAdmin`; resource handler `SiteAdminRequirement`;
     `IAccessScope` service (administrable site ids).
-  - Admin area skeleton `/Admin` protected; menu items visible per role.
+  - Admin area skeleton `/Admin` protected; menu items visible per role (hide the T05 placeholder Admin dropdown
+    for regular users; `Navigation.IsActive("/Admin")` already highlights sub-pages).
   - **Done when:** tests for User/SiteAdmin/GlobalAdmin allowed + forbidden paths pass.
 
 - [ ] **T08 – Structured logging & error handling** *(deps: T04)*
@@ -174,7 +178,7 @@
 ## Phase 5 – Hardening & deployment
 
 - [ ] **T22 – Security hardening** *(deps: T15)*
-  - Security headers/CSP, HSTS, remove server headers, review antiforgery, vulnerable packages scan,
+  - Security headers/CSP (`/Dev/StyleGuide` swatches use inline `style`; all assets incl. icon font are local), HSTS, remove server headers, review antiforgery, vulnerable packages scan,
     walk SECURITY.md checklist; fix findings.
 
 - [ ] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*

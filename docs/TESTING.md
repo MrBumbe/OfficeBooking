@@ -5,7 +5,7 @@
 | Unit | `OfficeBooking.Domain.Tests`, `OfficeBooking.Application.Tests` | xUnit, FluentAssertions-style asserts (or Shouldly), fakes | Invariants, policy evaluation, services with in-memory fakes |
 | Integration | `OfficeBooking.Integration.Tests` | `WebApplicationFactory`, Testcontainers PostgreSQL | Migrations, constraints (23P01), authZ per role, audit, logging sink, page handlers |
 | E2E / GUI | `OfficeBooking.E2E.Tests` (T23) | Playwright for .NET | Real browser flows against the app in `Testing` env |
-| Manual GUI check | `scripts/screenshot.ps1` (T05) | Playwright | Screenshots desktop (1440×900) + mobile (390×844) for visual review each UI task |
+| Manual GUI check | `scripts/screenshot.ps1` | Playwright (`playwright-core` + installed Edge) | Screenshots desktop (1440×900) + mobile (390×844) for visual review each UI task; fails on console errors |
 
 ## Rules
 
@@ -27,6 +27,18 @@
 - `factory.CreateDbContext()` returns a scope + `AppDbContext`; use separate scopes to simulate concurrent users.
 - Tests that need a broken or different configuration build their own `WebApplicationFactory` and switch off
   migrate/seed.
+
+## Screenshots (visual review)
+
+```powershell
+dotnet run --project src/OfficeBooking.Web                    # in a second terminal
+./scripts/screenshot.ps1                                      # default page set -> screenshots/<name>-desktop|mobile.png
+./scripts/screenshot.ps1 -Pages 'home=/','styleguide=/Dev/StyleGuide' -Channel chrome -Headed
+```
+
+Needs Node.js; the first run installs `playwright-core` from `scripts/screenshot/package-lock.json`. Exit code 1 when a
+page logs a console error or a sub-resource (CSS/JS/font) fails; a page's own intended 404/403 status is ignored.
+`/Dev/StyleGuide` shows every shared component and can post a demo status message (toast).
 
 ## Running
 

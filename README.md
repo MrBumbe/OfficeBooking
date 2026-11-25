@@ -23,6 +23,7 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 - .NET SDK 10
 - Docker Desktop (local PostgreSQL + Testcontainers)
 - Windows (for Negotiate/Windows Authentication; dev impersonation available otherwise)
+- Node.js (only for `scripts/screenshot.ps1` – visual review screenshots, see [docs/TESTING.md](docs/TESTING.md))
 
 ## Getting started
 
@@ -54,6 +55,9 @@ Schema changes:
 dotnet tool restore     # once: installs dotnet-ef from dotnet-tools.json
 dotnet ef migrations add <Name> -p src/OfficeBooking.Migrations.PostgreSql -s src/OfficeBooking.Web -o Migrations
 ```
+
+UI design system: `http://localhost:5094/Dev/StyleGuide` (Development/Testing only). Front-end libraries are
+vendored in `src/OfficeBooking.Web/wwwroot/lib` (versions in its README) – no CDN.
 
 Health check: `GET /health` returns JSON with overall status and one entry per check (`database`);
 HTTP 200 when healthy, 503 when unhealthy. Error details are only written to the log.

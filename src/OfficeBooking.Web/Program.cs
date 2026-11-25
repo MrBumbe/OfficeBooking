@@ -20,6 +20,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// Friendly 404/403/... pages for responses without a body (keeps the original status code).
+app.UseStatusCodePagesWithReExecute("/status/{0}");
+
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthorization();
