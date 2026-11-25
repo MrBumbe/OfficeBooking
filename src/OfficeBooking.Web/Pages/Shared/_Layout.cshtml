@@ -8,6 +8,7 @@
     var isSignedIn = User.GetUserId() is not null;
     var displayName = User.Identity?.IsAuthenticated == true ? User.GetDisplayName() : null;
     var isImpersonated = User.IsImpersonated();
+    var isAdmin = User.GetUserId() is not null && User.IsAnyAdmin();
     var canImpersonate = Impersonation.Value.Enabled && !Environment.IsProduction();
 }
 <!DOCTYPE html>
@@ -75,23 +76,40 @@
                                 <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Occupancy
                             </a>
                         </li>
-                        @* Placeholder – shown to admins only once roles exist (T07); entries are filled by T10–T21. *@
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="bi bi-gear" aria-hidden="true"></i> Admin
-                            </a>
-                            <ul class="dropdown-menu ob-dropdown">
-                                <li><h6 class="dropdown-header">Locations</h6></li>
-                                <li><span class="dropdown-item disabled" aria-disabled="true">Sites &amp; buildings <span class="badge text-bg-light ms-1">Soon</span></span></li>
-                                <li><span class="dropdown-item disabled" aria-disabled="true">Floors, areas &amp; desks <span class="badge text-bg-light ms-1">Soon</span></span></li>
-                                <li><span class="dropdown-item disabled" aria-disabled="true">Booking policies <span class="badge text-bg-light ms-1">Soon</span></span></li>
-                                <li><hr class="dropdown-divider" /></li>
-                                <li><h6 class="dropdown-header">People &amp; operations</h6></li>
-                                <li><span class="dropdown-item disabled" aria-disabled="true">Users &amp; roles <span class="badge text-bg-light ms-1">Soon</span></span></li>
-                                <li><span class="dropdown-item disabled" aria-disabled="true">System logs <span class="badge text-bg-light ms-1">Soon</span></span></li>
-                                <li><span class="dropdown-item disabled" aria-disabled="true">Audit log <span class="badge text-bg-light ms-1">Soon</span></span></li>
-                            </ul>
-                        </li>
+                        @if (isAdmin)
+                        {
+                            <li class="nav-item dropdown" data-testid="admin-menu">
+                                <a class="nav-link dropdown-toggle@(ViewContext.ActiveClass("/Admin"))" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"
+                                   aria-current="@(ViewContext.IsActive("/Admin") ? "page" : null)">
+                                    <i class="bi bi-gear" aria-hidden="true"></i> Admin
+                                </a>
+                                <ul class="dropdown-menu ob-dropdown">
+                                    <li>
+                                        <a class="dropdown-item@(ViewContext.ActiveClass("/Admin/Index"))" asp-page="/Admin/Index">
+                                            <i class="bi bi-speedometer2" aria-hidden="true"></i> Overview
+                                        </a>
+                                    </li>
+                                    @foreach (var group in OfficeBooking.Web.Pages.Admin.IndexModel.VisibleSections(User.IsGlobalAdmin()).GroupBy(s => s.Group))
+                                    {
+                                        <li><hr class="dropdown-divider" /></li>
+                                        <li><h6 class="dropdown-header">@group.Key</h6></li>
+                                        @foreach (var entry in group)
+                                        {
+                                            <li>
+                                                @if (entry.Page is not null)
+                                                {
+                                                    <a class="dropdown-item@(ViewContext.ActiveClass(entry.Page))" asp-page="@entry.Page">@entry.Title</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="dropdown-item disabled" aria-disabled="true">@entry.Title <span class="badge text-bg-light ms-1">Soon</span></span>
+                                                }
+                                            </li>
+                                        }
+                                    }
+                                </ul>
+                            </li>
+                        }
                     </ul>
 
                     <ul class="navbar-nav">

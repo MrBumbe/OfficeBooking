@@ -39,6 +39,10 @@
   and authorize against it (prevents IDOR by tampering with ids).
 - Users may cancel/modify **only their own** bookings; admins may act on bookings within their scope.
 - Every role/permission rule has an automated test (allowed + forbidden case).
+- Role claims use the app-specific type `ob:role` (never `ClaimTypes.Role`), so Windows group names cannot be mistaken
+  for application roles; role and site claims are only trusted together with `ob:user_id` (provisioned, active user).
+- `BootstrapGlobalAdmins` is a first-run aid: it stops working as soon as a Global Admin is assigned in the database, and
+  every bootstrap grant is logged as a Warning. Remove the entries after the first assignment.
 
 ## 4. Input & output handling
 

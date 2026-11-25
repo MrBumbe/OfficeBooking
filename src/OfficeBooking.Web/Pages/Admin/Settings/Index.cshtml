@@ -1,0 +1,22 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Settings.IndexModel
+@{
+    ViewData["Title"] = "System settings";
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">System settings</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>System settings</h1>
+        <p class="ob-lead">Application-wide settings. Only global administrators can see this page.</p>
+    </div>
+</div>
+
+<partial name="_ComingSoon" model="@(new ComingSoon("bi-gear-wide-connected", "Nothing to configure yet",
+    "Log and audit retention and other application-wide settings will be editable here soon."))" />

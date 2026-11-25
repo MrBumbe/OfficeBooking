@@ -337,6 +337,58 @@ body {
   color: var(--ob-text-muted);
 }
 
+/* Admin area */
+.ob-role-badge {
+  background-color: var(--ob-primary-subtle);
+  color: var(--ob-primary-active);
+  font-weight: 600;
+}
+
+.ob-section-title {
+  margin: 0 0 .75rem;
+  font-size: .8rem;
+  font-weight: 650;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ob-text-muted);
+}
+
+.ob-admin-card-icon {
+  display: inline-flex;
+  flex: 0 0 2.5rem;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--ob-radius);
+  background-color: var(--ob-primary-subtle);
+  color: var(--ob-primary);
+  font-size: 1.15rem;
+}
+
+.ob-admin-card:not(.is-pending):hover {
+  box-shadow: var(--ob-shadow-md);
+}
+
+.ob-admin-card.is-pending .ob-admin-card-icon {
+  background-color: var(--ob-bg);
+  color: var(--ob-text-muted);
+}
+
+.ob-scope-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  padding: .45rem 0;
+  border-top: 1px solid var(--ob-border);
+}
+
+.ob-scope-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
 /* Empty / placeholder / error states */
 .ob-state {
   max-width: 36rem;

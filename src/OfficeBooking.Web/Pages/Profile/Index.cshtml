@@ -1,5 +1,6 @@
 @page
 @model OfficeBooking.Web.Pages.Profile.IndexModel
+@using OfficeBooking.Web.Security
 @{
     ViewData["Title"] = "Profile";
     var p = Model.Profile;
@@ -50,6 +51,19 @@
                     else
                     {
                         <span class="text-body-secondary">Not set</span>
+                    }
+                </dd>
+
+                <dt>Roles</dt>
+                <dd data-testid="profile-roles">
+                    <span class="badge text-bg-light">User</span>
+                    @if (User.IsGlobalAdmin())
+                    {
+                        <span class="badge ob-role-badge">Global admin</span>
+                    }
+                    @if (User.GetAdminSiteIds().Count > 0)
+                    {
+                        <span class="badge ob-role-badge">Site admin</span>
                     }
                 </dd>
 

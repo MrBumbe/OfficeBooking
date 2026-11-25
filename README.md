@@ -64,6 +64,12 @@ active. `DevImpersonation:DefaultUser` (e.g. `DOMAIN\test.user1`) signs every re
 to start with impersonation enabled in any other environment. Screenshots as a seeded user:
 `./scripts/screenshot.ps1 -Impersonate 'DOMAIN\test.globaladmin'`.
 
+Roles (T07): seeded `DOMAIN\test.siteadmin.alpha` / `.beta` are Site Admins, `DOMAIN\test.globaladmin` is Global Admin
+(DB assignment + fake AD group `OB-GlobalAdmins`). The Admin menu and `/Admin` are visible to admins only. Configuration
+(section `Authorization`): `GlobalAdminGroups` (AD groups whose members are Global Admins) and `BootstrapGlobalAdmins`
+(`DOMAIN\name` accounts that are Global Admin only while no Global Admin is assigned in the database – fresh installs).
+Role changes take effect within `Identity:UserCacheDuration` (10 min) of the user's next request.
+
 UI design system: `http://localhost:5094/Dev/StyleGuide` (Development/Testing only). Front-end libraries are
 vendored in `src/OfficeBooking.Web/wwwroot/lib` (versions in its README) – no CDN.
 

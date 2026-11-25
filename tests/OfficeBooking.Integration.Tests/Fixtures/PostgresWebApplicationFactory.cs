@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using OfficeBooking.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -25,6 +26,22 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
 
         // Starts the host: runs migrations + seed before any test.
         _ = Services;
+    }
+
+    /// <summary>
+    /// Creates a new, empty database in the same container and returns its connection string – for tests that need a
+    /// database without the seeded data (e.g. bootstrap admin on a fresh installation). The app migrates it on startup.
+    /// </summary>
+    public async Task<string> CreateEmptyDatabaseAsync()
+    {
+        var name = "ob_" + Guid.NewGuid().ToString("N")[..12]; // generated – safe to embed
+        var result = await _postgres.ExecScriptAsync($"CREATE DATABASE {name};");
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Could not create test database: {result.Stderr}");
+        }
+
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
     }
 
     /// <summary>Creates a scope with a fresh <see cref="AppDbContext"/>. Dispose the scope after use.</summary>
@@ -52,8 +69,12 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("DevImpersonation:Enabled", "true");
         builder.UseSetting("DevImpersonation:DefaultUser", DefaultUser);
         builder.UseSetting("Directory:Provider", "Fake");
+        builder.UseSetting("Authorization:GlobalAdminGroups:0", GlobalAdminGroup);
         builder.ConfigureServices(s => s.AddSingleton<IStartupFilter, ConnectionItemsStartupFilter>());
     }
+
+    /// <summary>Directory group configured as Global Admin group (the fake directory puts test.globaladmin in it).</summary>
+    public const string GlobalAdminGroup = "OB-GlobalAdmins";
 
     /// <summary>Seeded user every client acts as by default.</summary>
     public const string DefaultUser = "DOMAIN\\test.user1";

@@ -120,7 +120,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Endpoints so far: `/health` (ASP.NET Core health checks; JSON `{status, checks[{name,status,durationMs}]}`,
   503 when unhealthy, no exception details), `/` (Book a desk), `/MyBookings`, `/Occupancy` (placeholders),
   `/Error`, `/status/{code}`, `/Dev/StyleGuide` (Development/Testing only).
-- UI shell (T05, ADR-021): `Pages/Shared/_Layout.cshtml` (sticky navbar with sections + Admin dropdown placeholder +
+- UI shell (T05, ADR-021): `Pages/Shared/_Layout.cshtml` (sticky navbar with sections + role-gated Admin dropdown (T07) +
   user menu, environment badge outside Production, footer with version), `_StatusMessages` (toasts),
   `_ComingSoon` (placeholder state). Helpers in `Web/Ui/`: `StatusMessages` (`TempData.AddStatusMessage(level, text)`
   before a redirect – shown once, HTML-encoded), `Navigation.IsActive/ActiveClass` (current section), `AppInfo`.
@@ -131,7 +131,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin/*` *(T07+)*, `/Dev/*` (Development/Testing).
+- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only), `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to
   **Negotiate** (Kestrel; forwards to IIS Windows Auth when hosted in IIS) or – only when registered – to
   **DevImpersonation**. `UserProvisioningClaimsTransformation` maps the principal's primary SID to a `users` row via
@@ -141,6 +141,13 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Authorization: **fallback policy = authenticated + `ob:user_id` claim**, so deactivated or unprovisioned users get 403;
   anonymous only `/health`, static assets, `/Error`, `/status/{code}`, `/Dev/Impersonate`. On anonymous endpoints a
   database failure during provisioning is logged and ignored (health/error pages keep working).
+- Roles (T07, ADR-024, `Web/Security/AppAuthorization.cs`): the claims transformation also resolves roles
+  (`IUserAccessResolver`: DB assignments, AD groups from `Authorization:GlobalAdminGroups` via `IDirectoryService`,
+  bootstrap list) and caches them with the user; claims `ob:role` (`GlobalAdmin`/`SiteAdmin`) + one `ob:admin_site` per
+  administered site. Policies `RequireGlobalAdmin`, `RequireAnyAdmin` (folder convention on `/Admin`; a test asserts every
+  `/Admin` endpoint carries it); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
+  (`ClaimsAccessScope`) + `WhereAdministrable(scope, x => x.SiteId)` for admin queries. Admin sections are listed once in
+  `Pages/Admin/Index.cshtml.cs` (`AdminSection`) and drive both the start page and the role-gated Admin menu.
 - Middleware order: exception handler → status code pages → `NegotiateHandshakeMiddleware` (no status page for NTLM
   handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints. Security headers and request
   logging enrichment arrive with T22/T08.
@@ -201,7 +208,10 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   - **User** – every authenticated domain user.
   - **SiteAdmin** – `user_role_assignments` row with `site_id`.
   - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups`, **or** DB
-    assignment, **or** bootstrap list `Authorization:BootstrapGlobalAdmins` (first-run only).
+    assignment, **or** bootstrap list `Authorization:BootstrapGlobalAdmins` (only while no active user has a DB
+    GlobalAdmin assignment – ADR-024).
+  - Roles are resolved at sign-in and cached with the user (`Identity:UserCacheDuration`); removing
+    `UserProvisioningClaimsTransformation.CacheKey(sid)` applies a change on the next request.
 - Policies: `RequireGlobalAdmin`, `RequireAnyAdmin`; site-scoped operations use a resource-based
   handler `SiteAdminRequirement(siteId)`. Every admin query is filtered through `IAccessScope`.
 - Development/Testing only: `DevImpersonation` lets a developer act as any existing user (switcher `/Dev/Impersonate` →

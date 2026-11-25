@@ -11,9 +11,10 @@ namespace OfficeBooking.Web.Security;
 
 /// <summary>
 /// Maps the authenticated Windows (or impersonated) principal to an application user: upserts the <c>users</c> row by
-/// SID (ADR-008), caches the result per server for <see cref="UserIdentityOptions.UserCacheDuration"/> and adds
-/// <see cref="AppClaimTypes.UserId"/> / <see cref="AppClaimTypes.DisplayName"/>. Deactivated users get no user id claim,
-/// so the fallback authorization policy denies them (403).
+/// SID (ADR-008), resolves its administrative roles (<see cref="IUserAccessResolver"/>, ADR-024), caches both per server
+/// for <see cref="UserIdentityOptions.UserCacheDuration"/> and adds <see cref="AppClaimTypes.UserId"/> /
+/// <see cref="AppClaimTypes.DisplayName"/> plus <see cref="AppClaimTypes.Role"/> / <see cref="AppClaimTypes.AdminSite"/>.
+/// Deactivated users get no claims at all, so the fallback authorization policy denies them (403).
 /// </summary>
 public sealed class UserProvisioningClaimsTransformation(
     IServiceScopeFactory scopeFactory,
@@ -25,7 +26,10 @@ public sealed class UserProvisioningClaimsTransformation(
     // Striped locks: bounded memory regardless of the number of users.
     private static readonly SemaphoreSlim[] Gates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
-    /// <summary>Cache key of a provisioned user – remove it to force a reload on the next request (e.g. after role changes).</summary>
+    /// <summary>
+    /// Cache key of a provisioned user and its roles – remove it to force a reload on the next request (e.g. after role
+    /// changes or deactivation). Without removal, changes take effect after <see cref="UserIdentityOptions.UserCacheDuration"/>.
+    /// </summary>
     public static string CacheKey(string objectSid)
     {
         ArgumentNullException.ThrowIfNull(objectSid);
@@ -50,10 +54,10 @@ public sealed class UserProvisioningClaimsTransformation(
         }
 
         var signedIn = new SignedInIdentity(sid, identity.Name);
-        ProvisionedUser user;
+        CachedUser cached;
         try
         {
-            user = await GetOrProvisionAsync(signedIn).ConfigureAwait(false);
+            cached = await GetOrProvisionAsync(signedIn).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && AnonymousEndpoint.IsCurrent(httpContextAccessor.HttpContext))
         {
@@ -63,18 +67,30 @@ public sealed class UserProvisioningClaimsTransformation(
             return principal;
         }
 
+        var (user, access) = cached;
         if (!user.IsActive)
         {
             return principal;
         }
 
+        var claims = new List<Claim>
+        {
+            new(AppClaimTypes.UserId, user.Id.ToString("D", CultureInfo.InvariantCulture)),
+            new(AppClaimTypes.DisplayName, user.DisplayName),
+        };
+        if (access.IsGlobalAdmin)
+        {
+            claims.Add(new Claim(AppClaimTypes.Role, AppRoles.GlobalAdmin));
+        }
+
+        if (access.IsSiteAdmin)
+        {
+            claims.Add(new Claim(AppClaimTypes.Role, AppRoles.SiteAdmin));
+            claims.AddRange(access.AdminSiteIds.Select(id => new Claim(AppClaimTypes.AdminSite, id.ToString("D", CultureInfo.InvariantCulture))));
+        }
+
         var result = principal.Clone();
-        result.AddIdentity(new ClaimsIdentity(
-            [
-                new Claim(AppClaimTypes.UserId, user.Id.ToString("D", CultureInfo.InvariantCulture)),
-                new Claim(AppClaimTypes.DisplayName, user.DisplayName),
-            ],
-            AppClaimTypes.AuthenticationType));
+        result.AddIdentity(new ClaimsIdentity(claims, AppClaimTypes.AuthenticationType));
         return result;
     }
 
@@ -82,10 +98,10 @@ public sealed class UserProvisioningClaimsTransformation(
     /// Cached user, or provisioning under a per-SID lock so concurrent first requests on this server do the work once.
     /// A cached entry from before an account rename is reloaded so the stored username follows the principal.
     /// </summary>
-    private async Task<ProvisionedUser> GetOrProvisionAsync(SignedInIdentity identity)
+    private async Task<CachedUser> GetOrProvisionAsync(SignedInIdentity identity)
     {
         var key = CacheKey(identity.ObjectSid);
-        if (cache.TryGetValue(key, out ProvisionedUser? cached) && cached is not null && IsCurrent(cached, identity))
+        if (cache.TryGetValue(key, out CachedUser? cached) && cached is not null && IsCurrent(cached, identity))
         {
             return cached;
         }
@@ -108,15 +124,16 @@ public sealed class UserProvisioningClaimsTransformation(
             gate.Release();
         }
 
-        static bool IsCurrent(ProvisionedUser user, SignedInIdentity identity) =>
-            string.Equals(user.DomainUsername, identity.DomainUsername, StringComparison.Ordinal);
+        static bool IsCurrent(CachedUser cached, SignedInIdentity identity) =>
+            string.Equals(cached.User.DomainUsername, identity.DomainUsername, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// Runs provisioning in its own scope (own change tracker). Concurrent first requests of the same user race on the
     /// unique SID index (insert) or the row version (last-seen update); the losers retry and then find the fresh row.
+    /// Roles are resolved in the same scope once the user row is settled.
     /// </summary>
-    private async Task<ProvisionedUser> ProvisionAsync(SignedInIdentity identity)
+    private async Task<CachedUser> ProvisionAsync(SignedInIdentity identity)
     {
         const int maxAttempts = 3;
         for (var attempt = 1; ; attempt++)
@@ -125,16 +142,23 @@ public sealed class UserProvisioningClaimsTransformation(
             await using (scope.ConfigureAwait(false))
             {
                 var service = scope.ServiceProvider.GetRequiredService<IUserProvisioningService>();
+                ProvisionedUser user;
                 try
                 {
-                    return await service.EnsureUserAsync(identity).ConfigureAwait(false);
+                    user = await service.EnsureUserAsync(identity).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (attempt < maxAttempts && ex is UniqueConstraintViolationException or DbUpdateConcurrencyException)
                 {
                     logger.LogInformation("User {Username} was updated concurrently by another request (attempt {Attempt}); retrying",
                         identity.DomainUsername, attempt);
+                    continue;
                 }
+
+                var access = await scope.ServiceProvider.GetRequiredService<IUserAccessResolver>().ResolveAsync(user).ConfigureAwait(false);
+                return new CachedUser(user, access);
             }
         }
     }
+
+    private sealed record CachedUser(ProvisionedUser User, UserAccess Access);
 }

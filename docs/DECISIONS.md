@@ -263,6 +263,25 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Consequences:** Deviates from the "no username/password form" requirement for the PoC only (noted in REQUIREMENTS).
   Must never be enabled on the production intranet installation; revisit/remove before v1.0 if unused.
 
+## ADR-024 – Role resolution and admin scope (T07)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Roles are resolved in the claims transformation right after provisioning (`IUserAccessResolver`, Application) and
+    cached together with the user per server (same key and duration as ADR-022). Sources: DB assignments
+    (GlobalAdmin / SiteAdmin per site), membership in `Authorization:GlobalAdminGroups` read through `IDirectoryService`
+    (nested groups; only queried when groups are configured; case-insensitive, a `DOMAIN\` prefix is ignored) and
+    `Authorization:BootstrapGlobalAdmins`.
+  - The bootstrap list is effective **only while no active user holds a GlobalAdmin assignment** in the database (fresh
+    installation); AD-group admins do not count, because the app cannot enumerate group members. Each grant logs a Warning.
+  - Claims: `ob:role` (custom type, not `ClaimTypes.Role`) and `ob:admin_site` per site. Policies `RequireGlobalAdmin`,
+    `RequireAnyAdmin` (folder convention on `/Admin`), resource-based `SiteAdminRequirement` + `SiteResource(siteId)`.
+  - `IAccessScope` (Application port, Web implementation from claims) + `WhereAdministrable` filter every admin query;
+    Site Admins of a deactivated site keep their scope (they may need to reactivate it).
+  - Group lookup uses `IDirectoryService` rather than the Windows token, so impersonated users (no token) and real users
+    follow the same path; the extra LDAP call happens at most once per cache period.
+- **Consequences:** Role changes apply after the cache period unless the user's cache entry is removed (T13 does this on
+  role change / deactivation). Each server keeps its own cache (up to 10 min delay on the others).
+
 ---
 
 ## Open questions (to clarify with product owner)

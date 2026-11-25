@@ -76,13 +76,17 @@
     verify Kerberos/NTLM + AD lookup with the app pool identity in IIS (T08b); `web.config` with anonymous auth off (T24);
     home site is not derived from the AD office yet (open question in DECISIONS).
 
-- [ ] **T07 – Role-based authorization** *(deps: T06)*
+- [x] **T07 – Role-based authorization** *(deps: T06)*
   - Roles via claims transformation: AD group(s) → GlobalAdmin, DB assignments, bootstrap admins from config.
   - Policies `RequireGlobalAdmin`, `RequireAnyAdmin`; resource handler `SiteAdminRequirement`;
     `IAccessScope` service (administrable site ids).
   - Admin area skeleton `/Admin` protected; menu items visible per role (hide the T05 placeholder Admin dropdown
     for regular users; `Navigation.IsActive("/Admin")` already highlights sub-pages).
   - **Done when:** tests for User/SiteAdmin/GlobalAdmin allowed + forbidden paths pass.
+  - Follow-ups found: admin sections are listed in `Pages/Admin/Index.cshtml.cs` (`AdminSection`) – set `Page` when T10–T21
+    add a page (menu + start page follow); T13 must remove the user's cache entry on role change (roles are cached with
+    the user); verify AD group lookup (`GetAuthorizationGroups`) with the app pool identity in the lab (T08b);
+    `/Admin/Settings` is a placeholder for T20.
 
 - [ ] **T08 – Structured logging & error handling** *(deps: T04)*
   - Serilog config from appsettings; console + rolling file (configurable path/retention) + own batched

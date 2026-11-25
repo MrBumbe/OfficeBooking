@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Users;
 
 namespace OfficeBooking.Application;
@@ -10,6 +11,8 @@ public static class DependencyInjection
     {
         services.AddScoped<IUserProvisioningService, UserProvisioningService>();
         services.AddScoped<IUserQueries, UserQueries>();
+        services.AddScoped<IUserAccessResolver, UserAccessResolver>();
+        services.AddScoped<IAdminOverviewQueries, AdminOverviewQueries>();
         return services;
     }
 }
