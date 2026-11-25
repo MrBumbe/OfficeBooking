@@ -22,7 +22,8 @@ environment and integrated with Active Directory.
 ## Authentication & user identification
 
 - Integrated Windows Authentication; users identified automatically through Active Directory.
-- No username/password form.
+- No username/password form. *Exception (product owner 2026-11-25, ADR-023): a temporary, off-by-default demo login
+  for the external PoC test through a Cloudflare tunnel – local demo accounts only, archived after the PoC.*
 - Store and display: domain username, display name, email address (when available),
   site/location (if available from AD).
 

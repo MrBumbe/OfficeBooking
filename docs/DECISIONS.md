@@ -245,6 +245,24 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
 - **Consequences:** No login page and no cookies for real users. The AD lookup uses the app pool identity (gMSA needs read
   access to user objects). Role checks (T07) can read groups from the Windows token or `IDirectoryService`.
 
+## ADR-023 – Temporary demo login for the external PoC test
+- **Date:** 2026-11-25 · **Status:** Accepted (product owner) – implementation planned as T17c
+- **Context:** Colleagues will test the PoC from their own (company, domain-joined) machines through a temporary
+  Cloudflare tunnel to the lab. Windows Authentication does not work there (no reachable domain controller, NTLM does
+  not survive the proxy), and the app becomes reachable from the internet.
+- **Decision:**
+  - A temporary forms login `/templogin` in parallel with Windows Authentication, **off by default**
+    (`DemoLogin:Enabled`) with an end date (`DemoLogin:ExpiresAt`) and bound to the demo host name only.
+  - **Local demo accounts** (password hashes in server configuration, mapped to fictional SIDs) – passwords are **not**
+    validated against AD, so the internet-facing form cannot be used to guess or lock out domain passwords.
+  - **Cloudflare Access** (e-mail one-time PIN for invited addresses) in front of the tunnel is the main protection;
+    the app adds rate limiting, antiforgery, secure cookies, a visible banner and login logging.
+  - The PoC test runs on an agreed, tagged commit (`poc-test-N`), may be repeated after fixes, and starts only when floor
+    plan mapping and desk booking work (backend first). Afterwards the feature is disabled and the external pieces
+    removed; the code is kept (disabled) in case it is needed again.
+- **Consequences:** Deviates from the "no username/password form" requirement for the PoC only (noted in REQUIREMENTS).
+  Must never be enabled on the production intranet installation; revisit/remove before v1.0 if unused.
+
 ---
 
 ## Open questions (to clarify with product owner)

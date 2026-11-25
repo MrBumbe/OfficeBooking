@@ -159,6 +159,32 @@
     zoom/pan, multiple plans per floor).
   - **Done when:** admin can map desks on a floor and a user can book by clicking a desk; GUI tested desktop + mobile.
 
+## PoC milestone – external test with colleagues
+
+> Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
+> admin can place desks on a floor plan (T11, T17b) and a user can pick and book a desk (T14–T16). **Backend first.**
+> The test runs on one **agreed commit** (git tag `poc-test-N`, chosen together), may be repeated after fixes found by
+> the test group, and the demo login is archived when the PoC tests are over (ADR-023).
+
+- [ ] **T17c – Demo login for the external PoC test (Cloudflare tunnel)** *(deps: T08b, T16, T17b)*
+  - Temporary forms login `/templogin` in parallel with Windows Authentication (ADR-023): a few **local demo accounts**
+    (user, site admin, global admin) with long random passwords, stored as password hashes in server configuration
+    (never in git, never AD credentials); each maps to a fictional SID so provisioning/roles work unchanged.
+  - Off by default: `DemoLogin:Enabled` + `DemoLogin:ExpiresAt` (auto-off after the date); only answers on the configured
+    demo host name, where unauthenticated requests are redirected to `/templogin` instead of the Negotiate challenge.
+  - Cookie auth scheme in the policy-scheme selector; forwarded headers for the tunnel (HTTPS scheme, secure cookie);
+    rate limiting on the login POST, antiforgery, "Demo login" banner + sign-out, logging of successful/failed logins.
+  - Cloudflare Tunnel (cloudflared) only to OfficeBooking's own IIS site + **Cloudflare Access** (e-mail one-time PIN,
+    invited addresses only) in front; setup notes in `.local/` (host names, accounts) and a generic how-to in docs.
+  - **Done when:** tests cover valid/invalid password, disabled, expired, wrong host; demo reachable through the tunnel
+    from an outside browser; Windows login on the internal host unaffected.
+
+- [ ] **T17d – PoC test round(s)** *(deps: T17c)*
+  - Agree the commit with the product owner, tag `poc-test-N`, deploy that tag to the lab, enable demo login with an
+    end date, hand out accounts; collect findings as new TODO tasks; repeat with a new tag after fixes.
+  - After the last round: set `DemoLogin:Enabled=false`, stop the tunnel, remove Cloudflare Access app + demo accounts,
+    deactivate demo users in the app. Keep the code (archived, disabled) – mark this task done with the archive date.
+
 ## Phase 4 – Operations
 
 - [ ] **T18 – System Logs portal** *(deps: T08, T07)*
