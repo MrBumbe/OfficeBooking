@@ -187,7 +187,9 @@ public class PersistenceMappingTests(PostgresWebApplicationFactory factory)
         await using var __ = deleteScope;
         deleteDb.Sites.Remove(await deleteDb.Sites.SingleAsync(s => s.Id == siteId));
 
-        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => deleteDb.SaveChangesAsync());
-        Assert.Equal("23503", Assert.IsType<Npgsql.PostgresException>(ex.InnerException).SqlState);
+        // Translated to the provider-neutral exception (T11) – the cause is still the FK violation.
+        var ex = await Assert.ThrowsAsync<OfficeBooking.Application.Common.Persistence.ReferenceConstraintViolationException>(() => deleteDb.SaveChangesAsync());
+        var dbError = Assert.IsType<DbUpdateException>(ex.InnerException);
+        Assert.Equal("23503", Assert.IsType<Npgsql.PostgresException>(dbError.InnerException).SqlState);
     }
 }

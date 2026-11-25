@@ -75,7 +75,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 |-------|---------|---------------------------|
 | `sites` | Location root, own IANA time zone | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
 | `buildings` | Hierarchy, `sort_order`, soft delete | `ix_buildings_site_id_name` unique (T10) |
-| `floors`, `areas` | Hierarchy, `sort_order`, soft delete | FK index per parent |
+| `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
 | `desks` | Bookable resource | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
 | `users` | AD users, provisioned on first request | `ix_users_object_sid` unique, `ix_users_normalized_domain_username` (not unique – usernames can be renamed/reused) |
 | `user_role_assignments` | SiteAdmin per site / GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
@@ -123,5 +123,6 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   next workday.
 - Hand-edited parts of migrations (raw SQL) must be reviewed – migration files are treated as generated code by the
   analyzers (`.editorconfig`).
-- Migrations: `InitialCreate` (T04), `LocationUniqueNames` (T10: unique site name, unique building name per site).
+- Migrations: `InitialCreate` (T04), `LocationUniqueNames` (T10: unique site name, unique building name per site),
+  `FloorAreaUniqueNames` (T11: unique floor name per building, unique area name per floor).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

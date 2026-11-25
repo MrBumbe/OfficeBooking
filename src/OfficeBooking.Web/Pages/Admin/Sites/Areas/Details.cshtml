@@ -1,0 +1,64 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Sites.Areas.DetailsModel
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    var area = Model.Area;
+    ViewData["Title"] = $"{area.Name} – {area.Path.FloorName}";
+    const string areaHint = "Its desks can no longer be booked. Existing bookings are kept.";
+    const string deskHint = "It can no longer be booked. Existing bookings are kept.";
+    const string deskEditPage = "/Admin/Sites/Desks/Edit";
+    var crumb = new LocationBreadcrumb(area.Path, area.Name, ShowInactiveNotice: true);
+    var header = new LocationHeader(area.Name, $"Area on {area.Path.FloorName}, {area.Path.BuildingName}", "/Admin/Sites/Areas/Edit", area.Id, area.IsActive, areaHint);
+    var bookableCount = area.Desks.Count(d => d.IsActive && d.IsBookable);
+}
+
+<partial name="_LocationBreadcrumb" model="crumb" />
+<partial name="_LocationHeader" model="header" />
+
+<div class="card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold">
+            <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Desks
+            <span class="text-body-secondary fw-normal small ms-1" data-testid="desk-summary">@bookableCount of @area.Desks.Count bookable</span>
+        </span>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-primary" asp-page="/Admin/Sites/Desks/Bulk" asp-route-areaId="@area.Id" data-testid="desk-bulk">
+                <i class="bi bi-plus-square-dotted" aria-hidden="true"></i> Add range
+            </a>
+            <a class="btn btn-sm btn-primary" asp-page="/Admin/Sites/Desks/Create" asp-route-areaId="@area.Id" data-testid="desk-create">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add desk
+            </a>
+        </div>
+    </div>
+    @if (area.Desks.Count == 0)
+    {
+        <div class="card-body text-body-secondary small" data-testid="desks-empty">No desks yet. Add one, or a whole range such as A01–A20.</div>
+    }
+    else
+    {
+        <ul class="list-group list-group-flush" data-testid="desk-list">
+            @foreach (var desk in area.Desks)
+            {
+                var label = string.IsNullOrEmpty(desk.Name) ? desk.Code : $"{desk.Code} ({desk.Name})";
+                <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="desk-row">
+                    <div class="flex-grow-1 min-w-0">
+                        <span class="fw-medium@(desk.IsActive ? "" : " text-body-secondary")"><code class="text-reset">@desk.Code</code></span>
+                        @if (!string.IsNullOrEmpty(desk.Name))
+                        {
+                            <span class="text-body-secondary ms-1">@desk.Name</span>
+                        }
+                        @if (!desk.IsActive)
+                        {
+                            <span class="badge text-bg-secondary ms-1">Inactive</span>
+                        }
+                        else if (!desk.IsBookable)
+                        {
+                            <span class="badge text-bg-warning ms-1" data-testid="desk-blocked">Not bookable</span>
+                        }
+                    </div>
+                    <partial name="_ChildRowActions" model="new ChildRowActions(deskEditPage, area.Id, desk.Id, label, desk.IsActive, desk.CanDelete, deskHint, desk.IsBookable)" />
+                </li>
+            }
+        </ul>
+    }
+</div>

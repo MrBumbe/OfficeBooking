@@ -1,0 +1,31 @@
+@page "/Admin/Sites/Areas/{areaId:guid}/Desks/Create"
+@model OfficeBooking.Web.Pages.Admin.Sites.Desks.CreateModel
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    ViewData["Title"] = "Add desk";
+    var crumb = new LocationBreadcrumb(Model.Path, "Add desk");
+}
+
+<partial name="_LocationBreadcrumb" model="crumb" />
+
+<div class="ob-page-header">
+    <div>
+        <h1>Add desk</h1>
+        <p class="ob-lead">New desk in <strong>@Model.Path.AreaName</strong>, @Model.Path.FloorName. Need many? <a asp-page="/Admin/Sites/Desks/Bulk" asp-route-areaId="@Model.Path.AreaId">Add a range</a>.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="desk-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        <partial name="_DeskFields" for="Input" />
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Add desk</button>
+            <a asp-page="/Admin/Sites/Areas/Details" asp-route-id="@Model.Path.AreaId" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

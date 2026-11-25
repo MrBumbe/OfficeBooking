@@ -24,6 +24,7 @@ internal sealed class PostgreSqlExceptionTranslator : IDbExceptionTranslator
             PostgresErrorCodes.ExclusionViolation when pg.ConstraintName == PostgreSqlConstraintNames.BookingUserOverlap =>
                 new BookingConflictException(BookingConflictKind.User, exception),
             PostgresErrorCodes.UniqueViolation => new UniqueConstraintViolationException(pg.ConstraintName, exception),
+            PostgresErrorCodes.ForeignKeyViolation => new ReferenceConstraintViolationException(pg.ConstraintName, exception),
             _ => null,
         };
     }

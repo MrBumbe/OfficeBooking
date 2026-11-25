@@ -6,7 +6,7 @@ using OfficeBooking.Web.Ui;
 
 namespace OfficeBooking.Web.Pages.Admin.Sites;
 
-/// <summary>Site overview with its buildings; deactivate/reactivate the site or a building (scope checked by the service).</summary>
+/// <summary>Site overview with its buildings; deactivate/reactivate the site, deactivate/reactivate/delete a building (scope checked by the service).</summary>
 public class DetailsModel(ILocationAdminService service) : PageModel
 {
     public SiteDetails Site { get; private set; } = null!;
@@ -34,6 +34,22 @@ public class DetailsModel(ILocationAdminService service) : PageModel
 
     public Task<IActionResult> OnPostReactivateBuildingAsync(Guid id, Guid buildingId, CancellationToken cancellationToken) =>
         ApplyToBuilding(id, buildingId, active: true, "Building reactivated.", cancellationToken);
+
+    public async Task<IActionResult> OnPostDeleteBuildingAsync(Guid id, Guid buildingId, CancellationToken cancellationToken)
+    {
+        var building = await service.GetBuildingAsync(buildingId, cancellationToken);
+        if (this.ToHttpFailure(building) is { } failure)
+        {
+            return failure;
+        }
+
+        if (building.Value!.SiteId != id)
+        {
+            return NotFound();
+        }
+
+        return await Apply(id, service.DeleteBuildingAsync(buildingId, cancellationToken), "Building deleted.");
+    }
 
     private async Task<IActionResult> ApplyToBuilding(Guid id, Guid buildingId, bool active, string message, CancellationToken cancellationToken)
     {
@@ -67,7 +83,9 @@ public class DetailsModel(ILocationAdminService service) : PageModel
         }
         else
         {
-            TempData.AddStatusMessage(StatusLevel.Danger, AdminResults.ConflictMessage);
+            TempData.AddStatusMessage(
+                StatusLevel.Danger,
+                result.Outcome == AdminOutcome.Conflict ? AdminResults.ConflictMessage : string.Join(" ", result.Errors.Values));
         }
 
         return RedirectToPage("Details", new { id });

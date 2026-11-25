@@ -7,7 +7,7 @@
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb small">
         <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
-        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Sites &amp; buildings</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
         <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@Model.SiteId">@Model.SiteName</a></li>
         <li class="breadcrumb-item active" aria-current="page">Add building</li>
     </ol>
@@ -23,7 +23,7 @@
 <div class="card ob-form-card">
     <form method="post" class="card-body" data-testid="building-form">
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
-        <partial name="_BuildingFields" for="Input" />
+        <partial name="_LocationNameFields" for="Input" />
         <div class="d-flex flex-wrap gap-2 mt-4">
             <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Add building</button>
             <a asp-page="/Admin/Sites/Details" asp-route-id="@Model.SiteId" class="btn btn-outline-secondary">Cancel</a>

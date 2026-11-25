@@ -1,0 +1,34 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.LocationBreadcrumb
+@* Breadcrumbs of the location hierarchy. Render with <partial name="_LocationBreadcrumb" model="new LocationBreadcrumb(...)" />. *@
+@{
+    var path = Model.Path;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small" data-testid="location-breadcrumb">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@path.SiteId">@path.SiteName</a></li>
+        @if (path.BuildingId is { } buildingId)
+        {
+            <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Buildings/Details" asp-route-id="@buildingId">@path.BuildingName</a></li>
+        }
+        @if (path.FloorId is { } floorId)
+        {
+            <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Floors/Details" asp-route-id="@floorId">@path.FloorName</a></li>
+        }
+        @if (path.AreaId is { } areaId)
+        {
+            <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Areas/Details" asp-route-id="@areaId">@path.AreaName</a></li>
+        }
+        <li class="breadcrumb-item active" aria-current="page">@Model.Current</li>
+    </ol>
+</nav>
+
+@if (Model.ShowInactiveNotice && path.InactiveAncestor is { } inactive)
+{
+    <div class="alert alert-secondary d-flex gap-2" role="status" data-testid="inactive-ancestor">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <div><strong>@inactive</strong> is inactive, so nothing here can be booked until it is reactivated.</div>
+    </div>
+}

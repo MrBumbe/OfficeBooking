@@ -1,0 +1,50 @@
+@page "/Admin/Sites/Areas/{areaId:guid}/Desks/Bulk"
+@model OfficeBooking.Web.Pages.Admin.Sites.Desks.BulkModel
+@using OfficeBooking.Application.Admin.Locations
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    ViewData["Title"] = "Add desks";
+    var crumb = new LocationBreadcrumb(Model.Path, "Add range");
+}
+
+<partial name="_LocationBreadcrumb" model="crumb" />
+
+<div class="ob-page-header">
+    <div>
+        <h1>Add a range of desks</h1>
+        <p class="ob-lead">New desks in <strong>@Model.Path.AreaName</strong>, @Model.Path.FloorName. Up to @DeskCodeRange.MaxCount at a time.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="desk-bulk-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="Input.Range" class="form-label"></label>
+                <input asp-for="Input.Range" class="form-control text-uppercase" autocomplete="off" placeholder="@DeskCodeRange.Example" aria-describedby="range-help" />
+                <span asp-validation-for="Input.Range" class="invalid-feedback d-block"></span>
+            </div>
+            <div class="col-12">
+                <div id="range-help" class="form-text">
+                    First and last code with a dash: <code>A01-A20</code> adds A01, A02 … A20. The numbers keep the width of
+                    the first one (<code>A1-A12</code> → A1 … A12). Codes must be unused on the site – otherwise nothing is added.
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input asp-for="Input.IsBookable" class="form-check-input" role="switch" />
+                    <label asp-for="Input.IsBookable" class="form-check-label">Bookable right away</label>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Add desks</button>
+            <a asp-page="/Admin/Sites/Areas/Details" asp-route-id="@Model.Path.AreaId" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -8,7 +8,7 @@
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb small">
         <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
-        <li class="breadcrumb-item"><a asp-page="Index">Sites &amp; buildings</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Locations</a></li>
         <li class="breadcrumb-item active" aria-current="page">@site.Name</li>
     </ol>
 </nav>
@@ -76,33 +76,41 @@
                     {
                         <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="building-row">
                             <div class="flex-grow-1 min-w-0">
-                                <div class="fw-medium text-truncate@(building.IsActive ? "" : " text-body-secondary")">
-                                    @building.Name
-                                    @if (!building.IsActive)
-                                    {
-                                        <span class="badge text-bg-secondary ms-1">Inactive</span>
-                                    }
-                                </div>
+                                <a class="fw-medium text-truncate d-inline-block mw-100@(building.IsActive ? "" : " text-body-secondary")"
+                                   asp-page="Buildings/Details" asp-route-id="@building.Id">@building.Name</a>
+                                @if (!building.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Inactive</span>
+                                }
                                 <div class="small text-body-secondary">Sort order @building.SortOrder · @building.FloorCount @(building.FloorCount == 1 ? "floor" : "floors")</div>
                             </div>
                             <div class="d-flex gap-2">
-                                <a class="btn btn-sm btn-outline-primary" asp-page="Buildings/Edit" asp-route-id="@building.Id" aria-label="Edit @building.Name">
-                                    <i class="bi bi-pencil" aria-hidden="true"></i><span class="d-none d-sm-inline"> Edit</span>
+                                <a class="btn btn-sm btn-outline-primary" asp-page="Buildings/Edit" asp-route-id="@building.Id" aria-label="Edit @building.Name" title="Edit">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i><span class="d-none d-md-inline"> Edit</span>
                                 </a>
                                 @if (building.IsActive)
                                 {
                                     <form method="post" asp-page-handler="DeactivateBuilding" asp-route-id="@site.Id" asp-route-buildingId="@building.Id"
                                           data-confirm="Deactivate @building.Name? Its desks can no longer be booked. Existing bookings are kept.">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Deactivate @building.Name">
-                                            <i class="bi bi-slash-circle" aria-hidden="true"></i><span class="d-none d-sm-inline"> Deactivate</span>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Deactivate @building.Name" title="Deactivate">
+                                            <i class="bi bi-slash-circle" aria-hidden="true"></i><span class="d-none d-md-inline"> Deactivate</span>
                                         </button>
                                     </form>
                                 }
                                 else
                                 {
                                     <form method="post" asp-page-handler="ReactivateBuilding" asp-route-id="@site.Id" asp-route-buildingId="@building.Id">
-                                        <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Reactivate @building.Name">
-                                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-sm-inline"> Reactivate</span>
+                                        <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Reactivate @building.Name" title="Reactivate">
+                                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-md-inline"> Reactivate</span>
+                                        </button>
+                                    </form>
+                                }
+                                @if (building.CanDelete)
+                                {
+                                    <form method="post" asp-page-handler="DeleteBuilding" asp-route-id="@site.Id" asp-route-buildingId="@building.Id"
+                                          data-confirm="Delete @building.Name permanently? This cannot be undone.">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete @building.Name" title="Delete">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
                                         </button>
                                     </form>
                                 }

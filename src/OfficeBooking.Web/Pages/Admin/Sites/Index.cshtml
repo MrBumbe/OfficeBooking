@@ -1,19 +1,19 @@
 @page
 @model OfficeBooking.Web.Pages.Admin.Sites.IndexModel
 @{
-    ViewData["Title"] = "Sites & buildings";
+    ViewData["Title"] = "Locations";
 }
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb small">
         <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Sites &amp; buildings</li>
+        <li class="breadcrumb-item active" aria-current="page">Locations</li>
     </ol>
 </nav>
 
 <div class="ob-page-header">
     <div>
-        <h1>Sites &amp; buildings</h1>
+        <h1>Locations</h1>
         <p class="ob-lead">@(Model.CanCreate ? "All sites, their time zones and buildings." : "The sites you administer and their buildings.")</p>
     </div>
     @if (Model.CanCreate)

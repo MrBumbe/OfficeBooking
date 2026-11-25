@@ -28,7 +28,7 @@ public sealed class SiteForm
 }
 
 /// <summary>Building create/edit form.</summary>
-public sealed class BuildingForm
+public sealed class LocationNameForm
 {
     [Required]
     [StringLength(Building.NameMaxLength)]
@@ -38,7 +38,41 @@ public sealed class BuildingForm
     [Range(LocationSortOrder.Min, LocationSortOrder.Max)]
     public int SortOrder { get; set; }
 
-    public BuildingInput ToInput() => new(Name, SortOrder);
+    public LocationNameInput ToInput() => new(Name, SortOrder);
+}
+
+/// <summary>Desk create/edit form. <see cref="AreaId"/> is only editable on the edit page (move within the site).</summary>
+public sealed class DeskForm
+{
+    [Required]
+    [StringLength(Desk.CodeMaxLength)]
+    [RegularExpression(@"^\s*\S+\s*$", ErrorMessage = "The code must not contain spaces.")]
+    public string? Code { get; set; }
+
+    [StringLength(Desk.NameMaxLength)]
+    public string? Name { get; set; }
+
+    [Display(Name = "Area")]
+    public Guid AreaId { get; set; }
+
+    [Display(Name = "Bookable")]
+    public bool IsBookable { get; set; } = true;
+
+    public DeskInput ToInput() => new(Code, Name, AreaId, IsBookable);
+}
+
+/// <summary>Bulk-add desks form.</summary>
+public sealed class DeskBulkForm
+{
+    [Required(ErrorMessage = "Enter a range of desk codes.")]
+    [StringLength(2 * Desk.CodeMaxLength + 3)]
+    [Display(Name = "Desk codes")]
+    public string? Range { get; set; }
+
+    [Display(Name = "Bookable")]
+    public bool IsBookable { get; set; } = true;
+
+    public DeskBulkInput ToInput() => new(Range, IsBookable);
 }
 
 /// <summary>View model for the <c>_SiteFields</c> partial's time zone picker.</summary>

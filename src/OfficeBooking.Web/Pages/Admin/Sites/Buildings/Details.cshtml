@@ -1,0 +1,47 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Sites.Buildings.DetailsModel
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    var building = Model.Building;
+    ViewData["Title"] = building.Name;
+    const string hint = "Its desks can no longer be booked. Existing bookings are kept.";
+    const string FloorEditPage = "/Admin/Sites/Floors/Edit";
+    var header = new LocationHeader(building.Name, $"Building on {building.SiteName}", "/Admin/Sites/Buildings/Edit", building.Id, building.IsActive, hint);
+}
+
+<partial name="_LocationBreadcrumb" model="new LocationBreadcrumb(building.Path, building.Name, ShowInactiveNotice: true)" />
+<partial name="_LocationHeader" model="header" />
+
+<div class="card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold"><i class="bi bi-layers" aria-hidden="true"></i> Floors</span>
+        <a class="btn btn-sm btn-primary" asp-page="/Admin/Sites/Floors/Create" asp-route-buildingId="@building.Id" data-testid="floor-create">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add floor
+        </a>
+    </div>
+    @if (building.Floors.Count == 0)
+    {
+        <div class="card-body text-body-secondary small" data-testid="floors-empty">No floors yet. Add the first one, then areas and desks on it.</div>
+    }
+    else
+    {
+        <ul class="list-group list-group-flush" data-testid="floor-list">
+            @foreach (var floor in building.Floors)
+            {
+                <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="floor-row">
+                    <div class="flex-grow-1 min-w-0">
+                        <a class="fw-medium text-truncate d-inline-block mw-100@(floor.IsActive ? "" : " text-body-secondary")" asp-page="/Admin/Sites/Floors/Details" asp-route-id="@floor.Id">@floor.Name</a>
+                        @if (!floor.IsActive)
+                        {
+                            <span class="badge text-bg-secondary ms-1">Inactive</span>
+                        }
+                        <div class="small text-body-secondary">
+                            Sort order @floor.SortOrder · @floor.AreaCount @(floor.AreaCount == 1 ? "area" : "areas") · @floor.DeskCount @(floor.DeskCount == 1 ? "desk" : "desks")
+                        </div>
+                    </div>
+                    <partial name="_ChildRowActions" model="new ChildRowActions(FloorEditPage, building.Id, floor.Id, floor.Name, floor.IsActive, floor.CanDelete, hint)" />
+                </li>
+            }
+        </ul>
+    }
+</div>

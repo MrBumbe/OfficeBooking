@@ -409,6 +409,25 @@ ame`, `system` outside requests), one `IClock` reading per save,
   ancestor as not bookable. Changing a site's time zone changes how stored (UTC) bookings are displayed – the edit
   page warns about it.
 
+## ADR-030 – Floors, areas, desks admin; hard delete of unreferenced locations (T11)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Decision:**
+  - Same conventions as ADR-029 (AdminResult, scope check on the site read from the DB, row versions, case-insensitive
+    unique names: floor per building, area per floor, desk code per site incl. inactive desks).
+  - Navigation is hierarchical: site → building → floor → area (each a details page listing its children) with
+    breadcrumbs; a notice shows when an ancestor is inactive (nothing below it is bookable).
+  - **Hard delete** (ADR-011) is offered for buildings, floors, areas and desks only while nothing references them:
+    building/floor/area without any children (active or not), desk never booked (any status – bookings are never
+    deleted). Otherwise the action is refused and the admin deactivates instead. The pre-check is backed by the FK
+    `RESTRICT` constraints; a concurrent insert surfaces as `ReferenceConstraintViolationException` (provider-neutral
+    translation) and is shown as "in use". Deletes are audited (`Deleted`). Sites are still only deactivated
+    (policies, role assignments and audit rows reference them).
+  - Desks: bulk-add by range (`A01-A20`, max 100, all or nothing when any code is taken); "bookable" toggle blocks new
+    bookings without deactivating; a desk may move to another area of the **same** site only (its `site_id` is fixed).
+    Resource type and capacity are not editable yet (desks only in v1).
+- **Consequences:** Deleting children first is required before deleting a parent (no cascading delete).
+  T14/T15 must honour `is_bookable` and inactive ancestors.
+
 ---
 
 ## Open questions (to clarify with product owner)

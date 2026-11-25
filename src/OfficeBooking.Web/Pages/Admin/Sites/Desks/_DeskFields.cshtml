@@ -1,0 +1,24 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.DeskForm
+@* Desk code, name and bookable switch. Render with <partial name="_DeskFields" for="Input" />. *@
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <label asp-for="Code" class="form-label"></label>
+        <input asp-for="Code" class="form-control text-uppercase" autocomplete="off" aria-describedby="code-help" />
+        <div id="code-help" class="form-text">Unique on the site, e.g. A12.</div>
+        <span asp-validation-for="Code" class="invalid-feedback d-block"></span>
+    </div>
+    <div class="col-md-8">
+        <label asp-for="Name" class="form-label">Name <span class="text-body-secondary">(optional)</span></label>
+        <input asp-for="Name" class="form-control" autocomplete="off" aria-describedby="name-help" />
+        <div id="name-help" class="form-text">Shown next to the code, e.g. "Window seat".</div>
+        <span asp-validation-for="Name" class="invalid-feedback d-block"></span>
+    </div>
+    <div class="col-12">
+        <div class="form-check form-switch">
+            <input asp-for="IsBookable" class="form-check-input" role="switch" aria-describedby="bookable-help" />
+            <label asp-for="IsBookable" class="form-check-label">Bookable</label>
+        </div>
+        <div id="bookable-help" class="form-text">Turn off to block new bookings temporarily (e.g. broken equipment).</div>
+    </div>
+</div>

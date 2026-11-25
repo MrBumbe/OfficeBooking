@@ -1,0 +1,36 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Sites.Areas.EditModel
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    ViewData["Title"] = $"Edit {Model.AreaName}";
+    var crumb = new LocationBreadcrumb(Model.Path, "Edit");
+}
+
+<partial name="_LocationBreadcrumb" model="crumb" />
+
+<div class="ob-page-header">
+    <div>
+        <h1>Edit area</h1>
+        <p class="ob-lead">Area on <strong>@Model.Path.FloorName</strong>, @Model.Path.BuildingName.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="area-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        @if (Model.IsConflict)
+        {
+            <p class="mb-3"><a asp-page="Edit" asp-route-id="@Model.Id" data-testid="reload">Reload the latest version</a></p>
+        }
+        <input type="hidden" asp-for="RowVersion" />
+        <partial name="_LocationNameFields" for="Input" />
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+            <a asp-page="/Admin/Sites/Areas/Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

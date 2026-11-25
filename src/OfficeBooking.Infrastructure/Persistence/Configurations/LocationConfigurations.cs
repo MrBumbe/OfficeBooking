@@ -45,6 +45,9 @@ internal sealed class FloorConfiguration : IEntityTypeConfiguration<Floor>
         builder.HasSoftDeletableEntityBase();
         builder.Property(e => e.Name).HasMaxLength(Floor.NameMaxLength).IsRequired();
 
+        // Unique per building (case-insensitive duplicates are rejected by the admin service, T11).
+        builder.HasIndex(e => new { e.BuildingId, e.Name }).IsUnique();
+
         builder.HasOne<Building>().WithMany().HasForeignKey(e => e.BuildingId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -55,6 +58,9 @@ internal sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
     {
         builder.HasSoftDeletableEntityBase();
         builder.Property(e => e.Name).HasMaxLength(Area.NameMaxLength).IsRequired();
+
+        // Unique per floor (case-insensitive duplicates are rejected by the admin service, T11).
+        builder.HasIndex(e => new { e.FloorId, e.Name }).IsUnique();
 
         builder.HasOne<Floor>().WithMany().HasForeignKey(e => e.FloorId).OnDelete(DeleteBehavior.Restrict);
     }

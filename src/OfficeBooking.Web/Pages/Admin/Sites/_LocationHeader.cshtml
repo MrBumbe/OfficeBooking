@@ -1,0 +1,36 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.LocationHeader
+@* Header of a location details page; posts go to the current page (LocationChildrenPageModel handlers). *@
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex flex-wrap align-items-center gap-2">
+            <span data-testid="location-name">@Model.Name</span>
+            @if (!Model.IsActive)
+            {
+                <span class="badge text-bg-secondary fs-6" data-testid="location-inactive">Inactive</span>
+            }
+        </h1>
+        <p class="ob-lead">@Model.Lead</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-primary" asp-page="@Model.EditPage" asp-route-id="@Model.Id" data-testid="location-edit">
+            <i class="bi bi-pencil" aria-hidden="true"></i> Edit
+        </a>
+        @if (Model.IsActive)
+        {
+            <form method="post" asp-page-handler="Deactivate" asp-route-id="@Model.Id" data-confirm="Deactivate @Model.Name? @Model.DeactivateHint">
+                <button type="submit" class="btn btn-outline-danger" data-testid="location-deactivate">
+                    <i class="bi bi-slash-circle" aria-hidden="true"></i> Deactivate
+                </button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Reactivate" asp-route-id="@Model.Id">
+                <button type="submit" class="btn btn-outline-success" data-testid="location-reactivate">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reactivate
+                </button>
+            </form>
+        }
+    </div>
+</div>

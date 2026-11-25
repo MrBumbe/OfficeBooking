@@ -142,10 +142,17 @@
     floors link); T14/T15 must treat inactive site/building/floor/area as not bookable; hard delete of unreferenced
     locations (ADR-011) not offered yet – decide in T11; lab site `LAB-A` (inserted by SQL in T08b) can now be managed in the GUI.
 
-- [ ] **T11 – Admin: Floors, Areas, Desks** *(deps: T10)*
+- [x] **T11 – Admin: Floors, Areas, Desks** *(deps: T10)*
   - Hierarchical navigation (breadcrumbs), CRUD + deactivate, sort order, desk bookable toggle,
     bulk-add desks (e.g. "A01–A20").
   - **Done when:** GUI tested; cannot hard-delete referenced items; audit entries created.
+  - Done 2026-11-25 (ADR-030): `LocationAdminService.Hierarchy.cs`, `DeskCodeRange`, pages Buildings/Floors/Areas details +
+    Floors/Areas/Desks create/edit + desk bulk-add; delete of unreferenced buildings/floors/areas/desks (FK violations
+    translated to `ReferenceConstraintViolationException`); migration `FloorAreaUniqueNames`; admin start page merges
+    "Sites & buildings" + "Floors, areas & desks" into "Locations". `site.js` fix: a submit click right after a field
+    with a server-side error was lost (blur re-validation moved the button) – affected T10 forms too.
+  - Follow-ups found: T14/T15 must check `desks.is_bookable` plus every ancestor's `is_active`; desk resource type /
+    capacity editing when meeting rooms arrive; natural sort of desk codes (A2 before A10) only matters for unpadded codes.
 
 - [ ] **T12 – Admin: Booking policies** *(deps: T10, T03)*
   - Global default + per-site override editor (modes full/half/custom, workday hours, max days ahead,

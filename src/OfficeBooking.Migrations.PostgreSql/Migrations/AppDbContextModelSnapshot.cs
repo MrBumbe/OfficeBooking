@@ -290,8 +290,9 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                     b.HasKey("Id")
                         .HasName("pk_areas");
 
-                    b.HasIndex("FloorId")
-                        .HasDatabaseName("ix_areas_floor_id");
+                    b.HasIndex("FloorId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_areas_floor_id_name");
 
                     b.ToTable("areas", (string)null);
                 });
@@ -514,8 +515,9 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                     b.HasKey("Id")
                         .HasName("pk_floors");
 
-                    b.HasIndex("BuildingId")
-                        .HasDatabaseName("ix_floors_building_id");
+                    b.HasIndex("BuildingId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_floors_building_id_name");
 
                     b.ToTable("floors", (string)null);
                 });

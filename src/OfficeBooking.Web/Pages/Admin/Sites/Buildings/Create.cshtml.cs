@@ -9,7 +9,7 @@ namespace OfficeBooking.Web.Pages.Admin.Sites.Buildings;
 public class CreateModel(ILocationAdminService service) : PageModel
 {
     [BindProperty]
-    public BuildingForm Input { get; set; } = new();
+    public LocationNameForm Input { get; set; } = new();
 
     private SiteDetails? _site;
 

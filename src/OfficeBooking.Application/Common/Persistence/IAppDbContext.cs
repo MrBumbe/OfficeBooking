@@ -16,7 +16,8 @@ namespace OfficeBooking.Application.Common.Persistence;
 /// </summary>
 /// <remarks>
 /// <see cref="SaveChangesAsync"/> translates database errors: overlapping active bookings →
-/// <see cref="BookingConflictException"/>, unique index violations → <see cref="UniqueConstraintViolationException"/>,
+/// <see cref="BookingConflictException"/>, unique index violations → <see cref="UniqueConstraintViolationException"/>, foreign key violations →
+/// <see cref="ReferenceConstraintViolationException"/>,
 /// stale row versions → <see cref="DbUpdateConcurrencyException"/>.
 /// </remarks>
 public interface IAppDbContext

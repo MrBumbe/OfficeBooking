@@ -1,0 +1,31 @@
+@page "/Admin/Sites/Floors/{floorId:guid}/Areas/Create"
+@model OfficeBooking.Web.Pages.Admin.Sites.Areas.CreateModel
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    ViewData["Title"] = "Add area";
+    var crumb = new LocationBreadcrumb(Model.Path, "Add area");
+}
+
+<partial name="_LocationBreadcrumb" model="crumb" />
+
+<div class="ob-page-header">
+    <div>
+        <h1>Add area</h1>
+        <p class="ob-lead">New area (zone) on <strong>@Model.Path.FloorName</strong>, @Model.Path.BuildingName. Desks are added to it next.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="area-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        <partial name="_LocationNameFields" for="Input" />
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Add area</button>
+            <a asp-page="/Admin/Sites/Floors/Details" asp-route-id="@Model.Path.FloorId" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

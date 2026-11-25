@@ -1,0 +1,48 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Sites.Desks.EditModel
+@using OfficeBooking.Web.Pages.Admin.Sites
+@{
+    ViewData["Title"] = $"Edit desk {Model.DeskCode}";
+    var crumb = new LocationBreadcrumb(Model.Path, Model.DeskCode);
+}
+
+<partial name="_LocationBreadcrumb" model="crumb" />
+
+<div class="ob-page-header">
+    <div>
+        <h1 class="d-flex flex-wrap align-items-center gap-2">
+            <span>Edit desk <code class="text-reset">@Model.DeskCode</code></span>
+            @if (!Model.IsActive)
+            {
+                <span class="badge text-bg-secondary fs-6">Inactive</span>
+            }
+        </h1>
+        <p class="ob-lead">Desk in <strong>@Model.Path.AreaName</strong>, @Model.Path.FloorName, @Model.Path.BuildingName.</p>
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="desk-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        @if (Model.IsConflict)
+        {
+            <p class="mb-3"><a asp-page="Edit" asp-route-id="@Model.Id" data-testid="reload">Reload the latest version</a></p>
+        }
+        <input type="hidden" asp-for="RowVersion" />
+        <partial name="_DeskFields" for="Input" />
+        <div class="mt-3">
+            <label asp-for="Input.AreaId" class="form-label"></label>
+            <select asp-for="Input.AreaId" asp-items="Model.AreaOptions" class="form-select" aria-describedby="area-help"></select>
+            <div id="area-help" class="form-text">Move the desk to another area on this site. Its bookings move with it.</div>
+            <span asp-validation-for="Input.AreaId" class="invalid-feedback d-block"></span>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+            <a asp-page="/Admin/Sites/Areas/Details" asp-route-id="@Model.Path.AreaId" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

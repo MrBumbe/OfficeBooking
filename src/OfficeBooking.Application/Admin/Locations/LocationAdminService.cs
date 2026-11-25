@@ -9,11 +9,13 @@ using OfficeBooking.Domain.Locations;
 namespace OfficeBooking.Application.Admin.Locations;
 
 /// <summary>
-/// Administration of sites and buildings (T10). Every operation is checked against <see cref="IAccessScope"/> with the
+/// Administration of the location hierarchy: sites and buildings (T10), floors, areas and desks (T11, partial file
+/// <c>LocationAdminService.Hierarchy.cs</c>). Every operation is checked against <see cref="IAccessScope"/> with the
 /// site id read from the database: Global Admins manage every site and alone may create sites; Site Admins manage
-/// their own sites and the buildings on them. Entities are deactivated, never deleted (ADR-011).
+/// their own sites and everything on them. Sites are only deactivated; buildings, floors, areas and desks may be
+/// deleted while nothing references them (no children, desks never booked), otherwise deactivated (ADR-011, ADR-030).
 /// </summary>
-public interface ILocationAdminService
+public partial interface ILocationAdminService
 {
     /// <summary>Sites in scope, ordered by name. Inactive sites only when <paramref name="includeInactive"/>.</summary>
     Task<IReadOnlyList<SiteListItem>> ListSitesAsync(bool includeInactive, CancellationToken cancellationToken = default);
@@ -31,12 +33,15 @@ public interface ILocationAdminService
     Task<AdminResult<BuildingDetails>> GetBuildingAsync(Guid buildingId, CancellationToken cancellationToken = default);
 
     /// <summary>Adds a building to <paramref name="siteId"/>. Returns the new building's id.</summary>
-    Task<AdminResult<Guid>> CreateBuildingAsync(Guid siteId, BuildingInput input, CancellationToken cancellationToken = default);
+    Task<AdminResult<Guid>> CreateBuildingAsync(Guid siteId, LocationNameInput input, CancellationToken cancellationToken = default);
 
-    Task<AdminResult> UpdateBuildingAsync(Guid buildingId, BuildingInput input, string? rowVersion, CancellationToken cancellationToken = default);
+    Task<AdminResult> UpdateBuildingAsync(Guid buildingId, LocationNameInput input, string? rowVersion, CancellationToken cancellationToken = default);
 
     /// <summary>Deactivates or reactivates a building. Idempotent.</summary>
     Task<AdminResult> SetBuildingActiveAsync(Guid buildingId, bool active, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a building that has no floors; otherwise <see cref="AdminOutcome.Invalid"/> (deactivate it instead).</summary>
+    Task<AdminResult> DeleteBuildingAsync(Guid buildingId, CancellationToken cancellationToken = default);
 }
 
 /// <inheritdoc cref="ILocationAdminService"/>
@@ -79,7 +84,8 @@ public sealed partial class LocationAdminService(
             .OrderBy(b => b.SortOrder).ThenBy(b => b.Name)
             .Select(b => new BuildingListItem(
                 b.Id, b.Name, b.SortOrder, b.IsActive,
-                db.Floors.Count(f => f.BuildingId == b.Id && f.IsActive)))
+                db.Floors.Count(f => f.BuildingId == b.Id && f.IsActive),
+                !db.Floors.Any(f => f.BuildingId == b.Id)))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -208,18 +214,24 @@ public sealed partial class LocationAdminService(
             return AdminResult<BuildingDetails>.From(access);
         }
 
-        var siteName = await db.Sites.AsNoTracking()
-            .Where(s => s.Id == building!.SiteId)
-            .Select(s => s.Name)
-            .FirstAsync(cancellationToken)
+        var path = await PathToSiteAsync(building!.SiteId, cancellationToken).ConfigureAwait(false);
+        var floors = await db.Floors.AsNoTracking()
+            .Where(f => f.BuildingId == buildingId)
+            .OrderBy(f => f.SortOrder).ThenBy(f => f.Name)
+            .Select(f => new FloorListItem(
+                f.Id, f.Name, f.SortOrder, f.IsActive,
+                db.Areas.Count(a => a.FloorId == f.Id && a.IsActive),
+                db.Desks.Count(d => d.IsActive && db.Areas.Any(a => a.Id == d.AreaId && a.FloorId == f.Id)),
+                !db.Areas.Any(a => a.FloorId == f.Id)))
+            .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
         return AdminResult<BuildingDetails>.Ok(new BuildingDetails(
-            building!.Id, building.SiteId, siteName, building.Name, building.SortOrder, building.IsActive,
-            RowVersions.Get(db.Buildings.Entry(building))));
+            building.Id, building.SiteId, path.SiteName, building.Name, building.SortOrder, building.IsActive,
+            RowVersions.Get(db.Buildings.Entry(building)), path, floors));
     }
 
-    public async Task<AdminResult<Guid>> CreateBuildingAsync(Guid siteId, BuildingInput input, CancellationToken cancellationToken = default)
+    public async Task<AdminResult<Guid>> CreateBuildingAsync(Guid siteId, LocationNameInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         using var _ = logger.BeginOperation(Module, "CreateBuilding", siteId);
@@ -264,7 +276,7 @@ public sealed partial class LocationAdminService(
         return AdminResult<Guid>.Ok(building.Id);
     }
 
-    public async Task<AdminResult> UpdateBuildingAsync(Guid buildingId, BuildingInput input, string? rowVersion, CancellationToken cancellationToken = default)
+    public async Task<AdminResult> UpdateBuildingAsync(Guid buildingId, LocationNameInput input, string? rowVersion, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         var building = await db.Buildings.FirstOrDefaultAsync(b => b.Id == buildingId, cancellationToken).ConfigureAwait(false);
@@ -343,6 +355,26 @@ public sealed partial class LocationAdminService(
         return saved.Outcome == AdminOutcome.Conflict ? Conflict(action, buildingId) : saved;
     }
 
+    public async Task<AdminResult> DeleteBuildingAsync(Guid buildingId, CancellationToken cancellationToken = default)
+    {
+        var building = await db.Buildings.FirstOrDefaultAsync(b => b.Id == buildingId, cancellationToken).ConfigureAwait(false);
+        using var _ = logger.BeginOperation(Module, "DeleteBuilding", building?.SiteId);
+
+        var access = CheckBuilding(building, "DeleteBuilding");
+        if (!access.Succeeded)
+        {
+            return access;
+        }
+
+        if (await db.Floors.AnyAsync(f => f.BuildingId == buildingId, cancellationToken).ConfigureAwait(false))
+        {
+            return InUse("DeleteBuilding", buildingId, "The building has floors. Delete them first, or deactivate the building instead.");
+        }
+
+        db.Buildings.Remove(building!);
+        return await DeleteSavedAsync("Building", buildingId, cancellationToken).ConfigureAwait(false);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private AdminResult CheckSite(Site? site, string? action = null)
@@ -416,12 +448,12 @@ public sealed partial class LocationAdminService(
             .AnyAsync(b => b.Id != building.Id && b.SiteId == building.SiteId && b.Name.ToLower() == name, cancellationToken)
             .ConfigureAwait(false);
 #pragma warning restore CA1304, CA1311, CA1862
-        return exists ? Duplicate(nameof(BuildingInput.Name), "Another building on this site already has this name.") : null;
+        return exists ? Duplicate(nameof(LocationNameInput.Name), "Another building on this site already has this name.") : null;
     }
 
     private static AdminResult? CheckSortOrder(int sortOrder) =>
         sortOrder is < LocationSortOrder.Min or > LocationSortOrder.Max
-            ? AdminResult.Invalid(nameof(BuildingInput.SortOrder), $"Sort order must be between {LocationSortOrder.Min} and {LocationSortOrder.Max}.")
+            ? AdminResult.Invalid(nameof(LocationNameInput.SortOrder), $"Sort order must be between {LocationSortOrder.Min} and {LocationSortOrder.Max}.")
             : null;
 
     private async Task<AdminResult> SaveAsync(Func<string?, (string Field, string Message)> uniqueField, CancellationToken cancellationToken)
@@ -440,6 +472,47 @@ public sealed partial class LocationAdminService(
             var (field, message) = uniqueField(ex.ConstraintName);
             return Duplicate(field, message);
         }
+        catch (ReferenceConstraintViolationException)
+        {
+            // A child or booking was added between the pre-check and the delete.
+            LogInUse(null, "Referenced by data added concurrently");
+            return AdminResult.Invalid(string.Empty, "It is in use now (something was added to it meanwhile). Deactivate it instead.");
+        }
+    }
+
+    /// <summary>Saves a removal (no unique indexes involved) and logs it.</summary>
+    private async Task<AdminResult> DeleteSavedAsync(string entityType, Guid id, CancellationToken cancellationToken)
+    {
+        var saved = await SaveAsync(_ => (string.Empty, string.Empty), cancellationToken).ConfigureAwait(false);
+        if (saved.Succeeded)
+        {
+            LogDeleted(entityType, id);
+        }
+
+        return saved;
+    }
+
+    private AdminResult InUse(string action, Guid id, string message)
+    {
+        LogInUse(id, action);
+        return AdminResult.Invalid(string.Empty, message);
+    }
+
+    /// <summary>Scope check for a location whose site was read from the database (<c>null</c> = location not found).</summary>
+    private AdminResult CheckSiteId(Guid? siteId, string action)
+    {
+        if (siteId is null)
+        {
+            return AdminResult.NotFound();
+        }
+
+        if (!scope.CanAdministerSite(siteId.Value))
+        {
+            LogForbidden(action, siteId);
+            return AdminResult.Forbidden();
+        }
+
+        return AdminResult.Ok();
     }
 
     private static (string Field, string Message) SiteFieldForConstraint(string? constraint) =>
@@ -448,7 +521,7 @@ public sealed partial class LocationAdminService(
             : (nameof(SiteInput.Name), "Another site already has this name.");
 
     private static (string Field, string Message) BuildingFieldForConstraint(string? constraint) =>
-        (nameof(BuildingInput.Name), "Another building on this site already has this name.");
+        (nameof(LocationNameInput.Name), "Another building on this site already has this name.");
 
     private AdminResult Invalid(DomainValidationException ex)
     {
@@ -484,6 +557,12 @@ public sealed partial class LocationAdminService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{EntityType} {EntityId} active set to {IsActive}")]
     private partial void LogActiveChanged(string entityType, Guid entityId, bool isActive);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{EntityType} {EntityId} deleted")]
+    private partial void LogDeleted(string entityType, Guid entityId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Delete of {EntityId} rejected ({Reason}): still referenced")]
+    private partial void LogInUse(Guid? entityId, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Admin action {AdminAction} denied for site {TargetSiteId}: outside the user's scope")]
     private partial void LogForbidden(string adminAction, Guid? targetSiteId);

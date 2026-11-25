@@ -10,7 +10,7 @@ namespace OfficeBooking.Web.Pages.Admin.Sites.Buildings;
 public class EditModel(ILocationAdminService service) : PageModel
 {
     [BindProperty]
-    public BuildingForm Input { get; set; } = new();
+    public LocationNameForm Input { get; set; } = new();
 
     [BindProperty]
     public string? RowVersion { get; set; }
@@ -67,7 +67,7 @@ public class EditModel(ILocationAdminService service) : PageModel
         }
 
         TempData.AddStatusMessage(StatusLevel.Success, "Building saved.");
-        return RedirectToPage("/Admin/Sites/Details", new { id = SiteId });
+        return RedirectToPage("/Admin/Sites/Buildings/Details", new { id });
     }
 
     /// <summary>Loads the stored building (authorizing the request) and fills the form from it.</summary>
@@ -85,7 +85,7 @@ public class EditModel(ILocationAdminService service) : PageModel
         SiteName = building.SiteName;
         BuildingName = building.Name;
         RowVersion = building.RowVersion;
-        Input = new BuildingForm { Name = building.Name, SortOrder = building.SortOrder };
+        Input = new LocationNameForm { Name = building.Name, SortOrder = building.SortOrder };
         return null;
     }
 }

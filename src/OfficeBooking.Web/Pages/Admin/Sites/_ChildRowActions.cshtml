@@ -1,0 +1,51 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.ChildRowActions
+@* Row buttons of a child location; posts go to the current page (LocationChildrenPageModel handlers). *@
+
+<div class="d-flex flex-wrap gap-2" data-testid="row-actions">
+    <a class="btn btn-sm btn-outline-primary" asp-page="@Model.EditPage" asp-route-id="@Model.ChildId" aria-label="Edit @Model.Name" title="Edit">
+        <i class="bi bi-pencil" aria-hidden="true"></i><span class="d-none d-md-inline"> Edit</span>
+    </a>
+    @if (Model.IsBookable is { } bookable && Model.IsActive)
+    {
+        <form method="post" asp-page-handler="SetBookable" asp-route-id="@Model.ParentId" asp-route-childId="@Model.ChildId" asp-route-bookable="@(!bookable)">
+            @if (bookable)
+            {
+                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Block bookings of @Model.Name" title="Block new bookings">
+                    <i class="bi bi-lock" aria-hidden="true"></i><span class="d-none d-md-inline"> Block</span>
+                </button>
+            }
+            else
+            {
+                <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Allow bookings of @Model.Name" title="Allow bookings">
+                    <i class="bi bi-unlock" aria-hidden="true"></i><span class="d-none d-md-inline"> Allow</span>
+                </button>
+            }
+        </form>
+    }
+    @if (Model.IsActive)
+    {
+        <form method="post" asp-page-handler="DeactivateChild" asp-route-id="@Model.ParentId" asp-route-childId="@Model.ChildId"
+              data-confirm="Deactivate @Model.Name? @Model.DeactivateHint">
+            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Deactivate @Model.Name" title="Deactivate">
+                <i class="bi bi-slash-circle" aria-hidden="true"></i><span class="d-none d-md-inline"> Deactivate</span>
+            </button>
+        </form>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="ReactivateChild" asp-route-id="@Model.ParentId" asp-route-childId="@Model.ChildId">
+            <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Reactivate @Model.Name" title="Reactivate">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-md-inline"> Reactivate</span>
+            </button>
+        </form>
+    }
+    @if (Model.CanDelete)
+    {
+        <form method="post" asp-page-handler="DeleteChild" asp-route-id="@Model.ParentId" asp-route-childId="@Model.ChildId"
+              data-confirm="Delete @Model.Name permanently? This cannot be undone.">
+            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete @Model.Name" title="Delete">
+                <i class="bi bi-trash" aria-hidden="true"></i>
+            </button>
+        </form>
+    }
+</div>
