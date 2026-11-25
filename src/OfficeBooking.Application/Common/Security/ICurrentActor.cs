@@ -1,8 +1,8 @@
 namespace OfficeBooking.Application.Common.Security;
 
 /// <summary>
-/// Who is performing the current change – used for <c>CreatedBy</c>/<c>ModifiedBy</c> stamps (and audit, T09).
-/// The default implementation reports <see cref="SystemName"/>; T06 replaces it with the signed-in user.
+/// Who is performing the current change – used for <c>CreatedBy</c>/<c>ModifiedBy</c> stamps and audit entries.
+/// The Infrastructure default reports <see cref="SystemName"/>; the web host registers the signed-in user.
 /// </summary>
 public interface ICurrentActor
 {

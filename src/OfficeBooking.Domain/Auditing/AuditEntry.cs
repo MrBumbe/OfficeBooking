@@ -41,10 +41,22 @@ public sealed class AuditEntry
     public string? CorrelationId { get; init; }
 }
 
-/// <summary>Generic audit actions. Domain-specific names (e.g. <c>BookingCancelled</c>) are added by the interceptor.</summary>
+/// <summary>Values of <see cref="AuditEntry.Action"/>: generic actions plus domain-specific names chosen by the interceptor.</summary>
 public static class AuditActions
 {
     public const string Created = "Created";
     public const string Modified = "Modified";
     public const string Deleted = "Deleted";
+
+    /// <summary>A soft-deletable entity was deactivated (<c>IsActive</c> true → false).</summary>
+    public const string Deactivated = "Deactivated";
+
+    /// <summary>A soft-deletable entity was reactivated (<c>IsActive</c> false → true).</summary>
+    public const string Reactivated = "Reactivated";
+
+    /// <summary>A booking's status changed to cancelled.</summary>
+    public const string BookingCancelled = "BookingCancelled";
+
+    /// <summary>A booking moved to another desk and/or interval.</summary>
+    public const string BookingRescheduled = "BookingRescheduled";
 }

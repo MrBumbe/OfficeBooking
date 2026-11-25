@@ -15,7 +15,9 @@
 | Concurrency | Every mutable table uses the PostgreSQL system column `xmin` as optimistic concurrency token (EF shadow property `RowVersion`; no real column). Stale updates throw `DbUpdateConcurrencyException`. Not on `audit_entries`/`system_logs`. |
 | Case-insensitive lookups | Never rely on collation. Codes (`sites.code`, `desks.code`) are stored upper case by the domain; usernames and setting keys have a `normalized_*` column (upper-case invariant) used for lookups and unique indexes. |
 | Deletes | All FKs `ON DELETE RESTRICT`. Location entities are deactivated (`is_active`, `deactivated_at`); bookings are never deleted. |
-| Stamps | `created_at/created_by`, `modified_at/modified_by` set by `AuditableEntityStampInterceptor` (actor = `system` until T06). |
+| Stamps | `created_at/created_by`, `modified_at/modified_by` set by `AuditableEntityStampInterceptor` (signed-in `DOMAIN
+ame`, `system` outside requests). |
+| Audit | `audit_entries` rows are added by `AuditSaveChangesInterceptor` in the same transaction as the change (ADR-010/027). `entity_type` = CLR name (`Desk`), `entity_id` = key as text, `action` = `Created`/`Modified`/`Deleted`/`Deactivated`/`Reactivated`/`BookingCancelled`/`BookingRescheduled`, `old_values`/`new_values` = JSON object of property name → value (CLR names, enums as text; updates: changed properties only), `site_id` resolved through the hierarchy (`null` for global rows). |
 | Migrations | Assembly `OfficeBooking.Migrations.PostgreSql`, history table `__ef_migrations_history`. |
 
 ## 2. Entity relationship diagram

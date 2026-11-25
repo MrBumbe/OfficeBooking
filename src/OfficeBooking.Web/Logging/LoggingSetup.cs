@@ -27,6 +27,8 @@ public static class LoggingSetup
 
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton<ILogEventEnricher, HttpContextLogEnricher>();
+        // Before AddInfrastructure (which only TryAdds a "no correlation id" default): audit entries get the request id.
+        builder.Services.AddSingleton<ICorrelationContext, HttpContextCorrelationContext>();
         builder.Services.AddProblemDetails();
         builder.Services.AddExceptionHandler<UnhandledExceptionHandler>();
 

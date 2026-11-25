@@ -102,10 +102,13 @@
     T14); System Logs portal (T18) can rely on `Module` `Http`/`Web`/`Security`/`Identity`/`Database` and level names
     Trace…Critical (ADR-026).
 
-- [ ] **T09 – Audit trail** *(deps: T04, T06)*
+- [x] **T09 – Audit trail** *(deps: T04, T06)*
   - `AuditSaveChangesInterceptor` for `IAudited` entities: Created/Modified/Deleted (+ domain-specific
     action names e.g. `BookingCancelled`), old/new JSON (changed properties only for updates), user, site, correlation id.
   - **Done when:** integration tests cover desk create/modify/delete and booking create/modify/cancel.
+  - Follow-ups found: new audited entity types with a site (e.g. T13 Site Admin group mappings, Global Admin DB groups,
+    T17b floor plans) must be added to `AuditSiteResolver`; the audit viewer (T19) can join `audit_entries.correlation_id`
+    to `system_logs.correlation_id`; retention of audit rows (personal data: usernames) is T20.
 
 - [ ] **T08b – First lab deployment (IIS + real Active Directory)** *(deps: T07, T08)*
   - Execute the isolation plan in `.local/LAB.md` on the shared lab host (own IIS site with SNI host binding,

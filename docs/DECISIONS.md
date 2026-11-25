@@ -334,6 +334,27 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   and gives the app pool write access (T08b/T24). Events logged before the schema exists (migrate at startup on an empty
   database) reach `system_logs` only after a retry. Background jobs must log their own exceptions.
 
+## ADR-027 – Audit entry content and site resolution (T09)
+- **Date:** 2026-11-25 · **Status:** Accepted
+- **Context:** ADR-010 decides *where* audit is captured; the viewer (T19) and site scoping need a fixed format.
+- **Decision:**
+  - One `audit_entries` row per changed `IAudited` entity per SaveChanges, added to the same context before EF saves
+    (same transaction). A failed or cancelled save detaches the unsaved audit rows, so a retry does not duplicate them.
+  - Values: JSON object, CLR property names, enums as text. Created → all values in `new_values`; Deleted → all values in
+    `old_values`; updates → only properties whose value really changed (both columns). An update with no real change
+    writes nothing. Not recorded: the key (`entity_id`), shadow properties (row version), `Created*/Modified*` stamps.
+  - Actions: `Created`, `Modified`, `Deleted`; `Deactivated`/`Reactivated` when `IsActive` changes; `BookingCancelled`
+    when a booking's status becomes Cancelled; `BookingRescheduled` when desk/start/end change. Named in `AuditActions`.
+  - Who/when: `ICurrentActor` (user id + `DOMAIN
+ame`, `system` outside requests), one `IClock` reading per save,
+    correlation id from the new Application port `ICorrelationContext` (Web: `HttpContext.TraceIdentifier`, same value as
+    `system_logs.correlation_id`; default: none).
+  - Site: own id for sites, `site_id` for buildings/desks/role assignments/policies, walked for floors (building) and
+    areas (floor → building) and bookings (desk). Tracked entities are used first (also those added in the same save),
+    missing parents are fetched with one no-tracking query per level. App settings and the global default policy: `null`.
+- **Consequences:** Saves of floors/areas/bookings whose parents are not tracked cost one extra small query per level.
+  New audited entity types with a site must be added to `AuditSiteResolver`. Dev seeding produces audit rows (user `system`).
+
 ---
 
 ## Open questions (to clarify with product owner)

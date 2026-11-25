@@ -3,9 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Domain.Common;
+using OfficeBooking.Infrastructure.Logging;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Infrastructure.Persistence.Interceptors;
 using OfficeBooking.Infrastructure.Persistence.PostgreSql;
@@ -38,7 +40,9 @@ public static class DependencyInjection
         services.AddOptions<DatabaseOptions>().Bind(configuration.GetSection(DatabaseOptions.SectionName));
         services.AddSingleton<IClock, SystemClock>();
         services.TryAddScoped<ICurrentActor, SystemActor>();
+        services.TryAddSingleton<ICorrelationContext, NoCorrelationContext>();
         services.AddScoped<AuditableEntityStampInterceptor>();
+        services.AddScoped<AuditSaveChangesInterceptor>();
         AddDirectory(services, configuration, environment);
 
         // Only PostgreSQL is implemented (ADR-019); ValidateDatabaseOptions rejects anything else.

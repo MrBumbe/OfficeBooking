@@ -17,7 +17,9 @@ internal static class PostgreSqlPersistence
     {
         services.AddSingleton<IDbExceptionTranslator, PostgreSqlExceptionTranslator>();
         services.AddDbContext<AppDbContext>((sp, options) => Configure(options, connectionString)
-            .AddInterceptors(sp.GetRequiredService<AuditableEntityStampInterceptor>()));
+            .AddInterceptors(
+                sp.GetRequiredService<AuditableEntityStampInterceptor>(),
+                sp.GetRequiredService<AuditSaveChangesInterceptor>()));
         return services;
     }
 

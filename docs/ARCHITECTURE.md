@@ -105,7 +105,12 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   only in `Persistence/PostgreSql/` and `OfficeBooking.Migrations.PostgreSql`, selected by `Database:Provider`.
   Application code and shared entity configurations must stay provider-neutral (no `EF.Functions.*`, no JSON
   operators, no provider error codes) so SQL Server Standard can be added later.
-- `AuditSaveChangesInterceptor` – writes `audit_entries` with old/new JSON in same transaction.
+- `Persistence/Interceptors/AuditSaveChangesInterceptor` (T09, ADR-027) – adds an `AuditEntry` per added/modified/deleted
+  `IAudited` entity to the same SaveChanges (same transaction): old/new values as JSON (changed properties only for
+  updates; no key, row version or stamps), actions `Created`/`Modified`/`Deleted` + `Deactivated`/`Reactivated`/
+  `BookingCancelled`/`BookingRescheduled`, user from `ICurrentActor`, correlation id from `ICorrelationContext`
+  (Web: `HttpContextCorrelationContext` = `TraceIdentifier`, as in the logs), site via `AuditSiteResolver` (tracked
+  entities first, then one query per hierarchy level). A failed save discards its unsaved audit entries.
 - `Security/Directory/`: `IDirectoryService` (Application port) implemented by `ActiveDirectoryDirectoryService`
   (System.DirectoryServices.AccountManagement, Windows only; display name, mail, `physicalDeliveryOfficeName`, nested
   groups; returns nothing and backs off 5 min when the machine is not domain-joined or no DC answers) and
@@ -254,6 +259,9 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   (AppSetting, default 90) and audit older than `Audit:RetentionDays` (default 730).
 - Admin "System Logs" page: filter by user, date range, level, site, module, free text; detail view
   shows exception + stack trace.
+- **Audit trail** (ADR-010, ADR-027): `audit_entries` is written only by `AuditSaveChangesInterceptor`, never by services.
+  `audit_entries.correlation_id` = `system_logs.correlation_id` of the same request, so the audit viewer (T19) can link
+  to the logs. Seeding and background jobs are audited as user `system` without correlation id.
 
 ## 7. Future integrations – preparation
 
