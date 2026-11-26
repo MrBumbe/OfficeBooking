@@ -1,0 +1,141 @@
+@page "{id:long}"
+@using OfficeBooking.Web.Ui
+@model OfficeBooking.Web.Pages.Admin.Logs.DetailsModel
+@{
+    var entry = Model.Entry;
+    ViewData["Title"] = "Log entry " + entry.Id;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a href="@Model.BackUrl" data-testid="back-to-list">System logs</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Entry @entry.Id</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="@LogDisplay.LevelClass(entry.Level)" data-testid="log-level">@entry.Level</span>
+            <span>Log entry @entry.Id</span>
+        </h1>
+        <p class="ob-lead mb-0">@LogDisplay.FormatTimestampPrecise(entry.Timestamp)</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="@Model.BackUrl"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to list</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h6 text-body-secondary mb-2">Message</h2>
+        <p class="ob-log-text mb-0" data-testid="log-message">@entry.Message</p>
+        @if (entry.MessageTemplate is not null && entry.MessageTemplate != entry.Message)
+        {
+            <p class="small text-body-secondary mt-2 mb-0 text-break">Template: <code>@entry.MessageTemplate</code></p>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0 ob-log-fields">
+            <dt class="col-sm-4 col-lg-3">Module / action</dt>
+            <dd class="col-sm-8 col-lg-9">@(entry.Module ?? "–")@(entry.Action is null ? "" : " / " + entry.Action)</dd>
+
+            <dt class="col-sm-4 col-lg-3">User</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">@(entry.Username ?? "–")</dd>
+
+            <dt class="col-sm-4 col-lg-3">Site</dt>
+            <dd class="col-sm-8 col-lg-9">@(entry.SiteName ?? (entry.SiteId is null ? "– (global)" : "Unknown site"))</dd>
+
+            <dt class="col-sm-4 col-lg-3">Request path</dt>
+            <dd class="col-sm-8 col-lg-9 text-break font-monospace small">@(entry.RequestPath ?? "–")</dd>
+
+            <dt class="col-sm-4 col-lg-3">Correlation id</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">
+                @if (entry.CorrelationId is null)
+                {
+                    <span>–</span>
+                }
+                else
+                {
+                    <a class="font-monospace small" asp-page="Index" asp-route-cid="@entry.CorrelationId" data-testid="correlation-link">@entry.CorrelationId</a>
+                }
+            </dd>
+        </dl>
+    </div>
+</div>
+
+@if (entry.Exception is not null || entry.StackTrace is not null)
+{
+    <div class="card mb-3 border-danger-subtle" data-testid="log-exception">
+        <div class="card-body">
+            <h2 class="h6 text-danger-emphasis mb-2"><i class="bi bi-bug" aria-hidden="true"></i> Exception</h2>
+            @if (entry.Exception is not null)
+            {
+                <p class="ob-log-text fw-medium mb-2">@entry.Exception</p>
+            }
+            @if (entry.StackTrace is not null)
+            {
+                <pre class="ob-log-pre mb-0" data-testid="log-stacktrace">@entry.StackTrace</pre>
+            }
+        </div>
+    </div>
+}
+
+@if (entry.Properties is not null)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6 text-body-secondary mb-2">Properties</h2>
+            <pre class="ob-log-pre mb-0" data-testid="log-properties">@entry.Properties</pre>
+        </div>
+    </div>
+}
+
+@if (entry.CorrelationId is not null)
+{
+    <div class="card" data-testid="related-entries">
+        <div class="card-body pb-0">
+            <h2 class="h6 mb-1">Same request</h2>
+            <p class="small text-body-secondary mb-2">
+                @entry.RelatedTotal @(entry.RelatedTotal == 1 ? "entry" : "entries") with this correlation id@(entry.RelatedTotal > entry.Related.Count ? $" (first {entry.Related.Count} shown)" : "").
+                <a asp-page="Index" asp-route-cid="@entry.CorrelationId">Show in list</a>
+            </p>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 ob-log-table">
+                <thead>
+                    <tr>
+                        <th scope="col" class="text-nowrap ps-3 d-none d-md-table-cell">Time (UTC)</th>
+                        <th scope="col" class="ps-3 ps-md-2">Level</th>
+                        <th scope="col">Message</th>
+                        <th scope="col" class="d-none d-md-table-cell">Module</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var related in entry.Related)
+                    {
+                        var isCurrent = related.Id == entry.Id;
+                        <tr class="@(isCurrent ? "table-active" : "")" data-testid="related-row">
+                            <td class="text-nowrap small text-body-secondary ps-3 d-none d-md-table-cell">@LogDisplay.FormatTimestamp(related.Timestamp)</td>
+                            <td class="ps-3 ps-md-2"><span class="@LogDisplay.LevelClass(related.Level)">@LogDisplay.LevelLabel(related.Level)</span></td>
+                            <td class="ob-log-message">
+                                @if (isCurrent)
+                                {
+                                    <span class="text-break" aria-current="true">@related.Message</span>
+                                }
+                                else
+                                {
+                                    <a class="text-break" asp-page="Details" asp-route-id="@related.Id" asp-route-back="@Model.Back">@related.Message</a>
+                                }
+                                <div class="small text-body-secondary d-md-none">@LogDisplay.FormatTimestamp(related.Timestamp)</div>
+                            </td>
+                            <td class="d-none d-md-table-cell small">@(related.Module ?? "–")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

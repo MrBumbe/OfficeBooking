@@ -591,6 +591,33 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** the admin dashboard (T21) and Power BI views can reuse the counting rules (`Occupancy`). A per-slot
   (AM/PM) or hourly occupancy breakdown is not part of v1.
 
+## ADR-037 – System Logs portal (T18)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Decision:**
+  - **Who:** Global Admins and Site Admins (folder policy `RequireSiteOrGlobalAdmin` on `/Admin/Logs` + check in
+    `SystemLogQueries`). Site Managers have no access – logs contain usernames and technical details beyond location
+    management (ADR-032). Global Admins see every entry; Site Admins only entries whose `site_id` is a site they
+    administer. Entries **without a site** (HTTP summaries, unhandled exceptions, startup, identity) are global and
+    visible to Global Admins only – a Site Admin could otherwise read other sites' errors. A detail page outside the
+    scope answers 403 (decided from the stored `site_id`, never from the request); related entries of the same request
+    are filtered by the same scope.
+  - **Filters** (GET query, combined with AND): free text (`q`, case-insensitive substring of message, exception or
+    request path), user (substring of `DOMAIN\name`), level = **minimum** level (`Warning` = Warning, Error, Critical),
+    site (or "no site" for Global Admins), module (exact, case-insensitive; suggestions from a fixed list), UTC date
+    range (inclusive days), correlation id (exact). Unusable values (bad dates, unknown level/site) are ignored; an end
+    date before the start date shows a form error. Criteria are capped at 200 characters.
+  - **Portability (ADR-019):** text filters use `ToLower()/ToUpper().Contains()` (LINQ, parameterized; `%`/`_` are not
+    wildcards) instead of PostgreSQL `ILIKE`/`EF.Functions`. No index supports substring search – acceptable for the
+    retention-bounded table; date and level filters use the existing `timestamp` / `(level, timestamp)` indexes.
+  - **Paging:** offset paging, 50 per page, newest first (`timestamp DESC, id DESC`), page clamped to the last page;
+    the list shows the first 300 characters of the message. Detail view: all columns, exception + stack trace,
+    `properties` pretty-printed (empty `{}` hidden) and up to 100 entries with the same correlation id.
+  - **Time:** shown and filtered in **UTC** (entries span sites and time zones; many have no site) – an exception to
+    the "site time zone in the UI" rule, labelled "(UTC)" everywhere.
+  - Viewing logs is not itself logged or audited (read-only); denied access is logged as a Warning (module `Admin`).
+- **Consequences:** the audit viewer (T19) can link to `/Admin/Logs?cid=<correlation id>`. If the table grows beyond
+  what the retention job (T20) keeps small, `COUNT(*)` for the page total is the first thing to revisit (T25).
+
 ---
 
 ## Open questions (to clarify with product owner)

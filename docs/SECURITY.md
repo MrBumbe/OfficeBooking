@@ -52,7 +52,8 @@
 - Server-side validation for all input; client-side validation is a convenience only.
 - Razor encoding by default; never use `Html.Raw` with user-controlled data.
 - No raw SQL with string interpolation of user input; use `FromSql` with parameters if raw SQL is needed.
-- Free-text log search uses parameterized `ILIKE` with escaped wildcards.
+- Free-text log search is parameterized (LINQ `ToLower().Contains()`, no wildcards from user input); the System Logs
+  portal shows Site Admins only entries of their own sites, global entries only to Global Admins (ADR-037).
 
 ## 5. HTTP hardening (task T22)
 

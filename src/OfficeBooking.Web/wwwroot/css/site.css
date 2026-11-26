@@ -751,3 +751,48 @@ body {
     flex: 1 1 0;
   }
 }
+
+/* System logs (T18) */
+.ob-level {
+  display: inline-block;
+  min-width: 4.25rem;
+  padding: .2rem .45rem;
+  border-radius: .375rem;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ob-level-critical { background: #7a1a12; color: #fff; }
+.ob-level-error { background: #fdecec; color: #b42318; }
+.ob-level-warning { background: #fff4e5; color: #93370d; }
+.ob-level-info { background: var(--ob-primary-subtle); color: var(--ob-primary-active); }
+.ob-level-debug { background: #eef0f3; color: var(--ob-text-muted); }
+
+.ob-log-table .ob-log-message {
+  max-width: 40rem;
+}
+
+@media (min-width: 768px) {
+  .ob-log-table .ob-log-message {
+    min-width: 16rem;
+  }
+}
+
+.ob-log-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ob-log-pre {
+  max-height: 28rem;
+  padding: .75rem;
+  overflow: auto;
+  background: #f6f7f9;
+  border: 1px solid var(--ob-border);
+  border-radius: .5rem;
+  font-size: .8rem;
+  white-space: pre;
+}

@@ -25,7 +25,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", AdminLevel.SiteManager, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
         new("People & operations", "bi-people", "Users & roles", "Find users, assign site admins and managers, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),
-        new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", AdminLevel.SiteAdmin),
+        new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", AdminLevel.SiteAdmin, Page: "/Admin/Logs/Index"),
         new("People & operations", "bi-clock-history", "Audit log", "Who changed what, and when.", AdminLevel.SiteAdmin),
         new("People & operations", "bi-gear-wide-connected", "System settings", "Retention and application-wide settings.", AdminLevel.GlobalAdmin, Page: "/Admin/Settings/Index"),
     ];

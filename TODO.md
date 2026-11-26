@@ -273,10 +273,16 @@
 
 ## Phase 4 – Operations
 
-- [ ] **T18 – System Logs portal** *(deps: T08, T07)*
+- [x] **T18 – System Logs portal** *(deps: T08, T07)*
   - Admin page: filters (user, date range, severity, site, module, text), server-side paging, detail view
     with exception + stack trace, correlation-id link to related entries. SiteAdmin sees only own site.
   - **Done when:** GUI tested with generated log data; filters covered by integration tests.
+  - Done 2026-11-26 (ADR-037): `ISystemLogQueries` (Application/Admin/Logs), `/Admin/Logs` (filters user, UTC dates, minimum
+    level, site / no site, module, text, correlation id; 50 per page) + `/Admin/Logs/Details/{id}` (exception, stack trace,
+    properties, same-request entries). Site Admins see only their sites' entries; Site Managers no access.
+    Tests: 97 domain, 109 application, 317 integration. GUI driven desktop + mobile with generated log rows.
+  - Follow-ups: T19 can link audit entries to `/Admin/Logs?cid=…`; revisit `COUNT(*)` paging on very large tables (T25);
+    the filter form submits empty fields (long URLs) – cosmetic.
 
 - [ ] **T19 – Audit log viewer** *(deps: T09, T07)*
   - Filter by entity type, user, date, site; diff view old/new values; link from desk/booking detail.

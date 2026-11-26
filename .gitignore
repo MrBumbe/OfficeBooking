@@ -32,6 +32,9 @@ artifacts/
 
 # ---- Logs ----
 logs/
+# Source folders named "Logs" (git matches case-insensitively on Windows) - T18
+!src/OfficeBooking.Application/Admin/Logs/
+!src/OfficeBooking.Web/Pages/Admin/Logs/
 *.log
 
 # ---- Playwright / E2E ----

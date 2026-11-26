@@ -19,6 +19,7 @@ builder.Services.AddRazorPages(o =>
     // Not for Site Managers (ADR-032); the services check the site scope as well.
     o.Conventions.AuthorizeFolder("/Admin/Users", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Policies", AppPolicies.RequireSiteOrGlobalAdmin);
+    o.Conventions.AuthorizeFolder("/Admin/Logs", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizePage("/Admin/Sites/Access", AppPolicies.RequireSiteOrGlobalAdmin);
 });
 builder.Services.AddHealthChecks();
