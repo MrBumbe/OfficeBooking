@@ -16,6 +16,10 @@
         <a class="btn btn-outline-primary" asp-page="@Model.EditPage" asp-route-id="@Model.Id" data-testid="location-edit">
             <i class="bi bi-pencil" aria-hidden="true"></i> Edit
         </a>
+        @if (Model.AuditEntityType is not null && Model.SiteId is { } siteId)
+        {
+            <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(Model.AuditEntityType, Model.Id, siteId)" />
+        }
         @if (Model.IsActive)
         {
             <form method="post" asp-page-handler="Deactivate" asp-route-id="@Model.Id" data-confirm="Deactivate @Model.Name? @Model.DeactivateHint">

@@ -292,8 +292,16 @@
   - Follow-ups: T19 can link audit entries to `/Admin/Logs?cid=…`; revisit `COUNT(*)` paging on very large tables (T25);
     the filter form submits empty fields (long URLs) – cosmetic.
 
-- [ ] **T19 – Audit log viewer** *(deps: T09, T07)*
+- [x] **T19 – Audit log viewer** *(deps: T09, T07)*
   - Filter by entity type, user, date, site; diff view old/new values; link from desk/booking detail.
+  - Done 2026-11-26 (ADR-039): `IAuditQueries` (Application/Admin/Audit, `AuditValues` diff), `/Admin/Audit` (filters type,
+    entity id, action, user, site / no site, UTC dates, correlation id; 50 per page) + `/Admin/Audit/Details/{id}` (before/after
+    table, same-request changes, link to system logs). "History" links (`_AuditHistoryLink`) on site/building/floor/area/desk
+    pages and per booking in the occupancy view (Site/Global Admins only; Site Managers no access).
+    Tests: 116 domain, 153 application, 373 integration. GUI driven desktop + mobile on the dev data.
+  - Follow-ups: no booking detail page exists – booking history is reached from occupancy or the audit list; maybe let
+    Site Managers see location/booking history of their sites (owner decision); jsonb reorders keys (diff rows not in
+    entity property order) – cosmetic.
 
 - [ ] **T20 – Retention & system settings** *(deps: T08, T09)*
   - `app_settings` editor (GlobalAdmin): log retention days, audit retention days, file log retention.

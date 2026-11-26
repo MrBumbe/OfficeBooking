@@ -8,7 +8,7 @@
     const string deskHint = "It can no longer be booked. Existing bookings are kept.";
     const string deskEditPage = "/Admin/Sites/Desks/Edit";
     var crumb = new LocationBreadcrumb(area.Path, area.Name, ShowInactiveNotice: true);
-    var header = new LocationHeader(area.Name, $"Area on {area.Path.FloorName}, {area.Path.BuildingName}", "/Admin/Sites/Areas/Edit", area.Id, area.IsActive, areaHint);
+    var header = new LocationHeader(area.Name, $"Area on {area.Path.FloorName}, {area.Path.BuildingName}", "/Admin/Sites/Areas/Edit", area.Id, area.IsActive, areaHint, nameof(OfficeBooking.Domain.Locations.Area), area.Path.SiteId);
     var bookableCount = area.Desks.Count(d => d.IsActive && d.IsBookable);
 }
 

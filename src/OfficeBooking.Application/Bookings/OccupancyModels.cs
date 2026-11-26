@@ -107,6 +107,6 @@ public sealed record DeskOccupancy(Guid Id, string Code, string? Name, bool IsBo
 
 /// <summary>
 /// A booking in the occupancy view, times in site local time. <c>BookedBy</c> is <c>null</c> when the viewer may not see
-/// who booked (privacy setting); <c>IsMine</c> marks the viewer's own booking.
+/// who booked (privacy setting); <c>IsMine</c> marks the viewer's own booking. <c>Id</c> links site admins to its history (T19).
 /// </summary>
-public sealed record OccupancyBooking(DateTime StartLocal, DateTime EndLocal, bool IsMine, string? BookedBy);
+public sealed record OccupancyBooking(Guid Id, DateTime StartLocal, DateTime EndLocal, bool IsMine, string? BookedBy);

@@ -134,7 +134,7 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
                 join u in db.Users on b.UserId equals u.Id
                 where a.FloorId == floorId && b.Status != BookingStatus.Cancelled && b.StartUtc < endUtc && startUtc < b.EndUtc
                 orderby b.StartUtc, b.EndUtc
-                select new { b.DeskId, b.UserId, b.StartUtc, b.EndUtc, Name = showNames ? u.DisplayName : null })
+                select new { b.Id, b.DeskId, b.UserId, b.StartUtc, b.EndUtc, Name = showNames ? u.DisplayName : null })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -143,6 +143,7 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
             .ToDictionary(
                 g => g.Key,
                 g => (IReadOnlyList<OccupancyBooking>)[.. g.Select(b => new OccupancyBooking(
+                    b.Id,
                     TimeZoneInfo.ConvertTime(b.StartUtc, zone).DateTime,
                     TimeZoneInfo.ConvertTime(b.EndUtc, zone).DateTime,
                     b.UserId == userId,

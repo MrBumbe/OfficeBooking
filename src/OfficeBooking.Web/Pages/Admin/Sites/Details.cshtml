@@ -36,6 +36,7 @@
         <a class="btn btn-outline-secondary" asp-page="Access" asp-route-siteId="@site.Id" data-testid="site-access">
             <i class="bi bi-people" aria-hidden="true"></i> Admins &amp; managers
         </a>
+        <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(nameof(OfficeBooking.Domain.Locations.Site), site.Id, site.Id)" />
         @if (site.IsActive)
         {
             <form method="post" asp-page-handler="Deactivate" asp-route-id="@site.Id"

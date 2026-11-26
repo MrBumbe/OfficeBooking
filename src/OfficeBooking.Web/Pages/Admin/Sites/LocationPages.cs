@@ -88,8 +88,12 @@ public abstract class LocationChildrenPageModel : PageModel
     }
 }
 
-/// <summary>Model of the <c>_LocationHeader</c> partial: title, inactive badge, edit and deactivate/reactivate buttons.</summary>
-public sealed record LocationHeader(string Name, string Lead, string EditPage, Guid Id, bool IsActive, string DeactivateHint);
+/// <summary>
+/// Model of the <c>_LocationHeader</c> partial: title, inactive badge, edit and deactivate/reactivate buttons, and a
+/// "History" link (T19) when <c>AuditEntityType</c> (e.g. <c>Floor</c>) and <c>SiteId</c> are given.
+/// </summary>
+public sealed record LocationHeader(
+    string Name, string Lead, string EditPage, Guid Id, bool IsActive, string DeactivateHint, string? AuditEntityType = null, Guid? SiteId = null);
 
 /// <summary>Extends a <see cref="LocationPath"/> by one level (e.g. the breadcrumb of a floor's child pages).</summary>
 public static class LocationPathExtensions

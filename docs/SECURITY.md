@@ -53,7 +53,7 @@
 - Razor encoding by default; never use `Html.Raw` with user-controlled data.
 - No raw SQL with string interpolation of user input; use `FromSql` with parameters if raw SQL is needed.
 - Free-text log search is parameterized (LINQ `ToLower().Contains()`, no wildcards from user input); the System Logs
-  portal shows Site Admins only entries of their own sites, global entries only to Global Admins (ADR-037).
+  portal shows Site Admins only entries of their own sites, global entries only to Global Admins (ADR-037). The audit viewer uses the same scope rule (ADR-039).
 - **File uploads** (floor plans, ADR-038): size limit on the request and the file; the type is detected from the file
   header (PNG/JPEG/WebP only – never trust the browser's content type or extension; no SVG); stored in the database,
   never on disk under the web root; served with the detected type, `nosniff` and a sandboxing CSP.

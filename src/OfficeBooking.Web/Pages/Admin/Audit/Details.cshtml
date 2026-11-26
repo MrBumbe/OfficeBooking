@@ -1,0 +1,158 @@
+@page "{id:long}"
+@using OfficeBooking.Web.Ui
+@model OfficeBooking.Web.Pages.Admin.Audit.DetailsModel
+@{
+    var entry = Model.Entry;
+    var entityLabel = AuditDisplay.EntityLabel(entry.EntityLabel, entry.EntityId);
+    var typeLabel = AuditDisplay.EntityTypeLabel(entry.EntityType);
+    ViewData["Title"] = $"{AuditDisplay.ActionLabel(entry.Action)}: {typeLabel} {entityLabel}";
+    var isUpdate = entry.Changes.Any(c => c.HasOld) && entry.Changes.Any(c => c.HasNew);
+    var onlyNew = !entry.Changes.Any(c => c.HasOld);
+    var onlyOld = !entry.Changes.Any(c => c.HasNew);
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a href="@Model.BackUrl" data-testid="back-to-list">Audit log</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Change @entry.Id</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="@AuditDisplay.ActionClass(entry.Action)" data-testid="audit-action">@AuditDisplay.ActionLabel(entry.Action)</span>
+            <span class="text-break"><span class="text-body-secondary fw-normal">@typeLabel</span> <span data-testid="audit-entity">@entityLabel</span></span>
+        </h1>
+        <p class="ob-lead mb-0">@LogDisplay.FormatTimestampPrecise(entry.Timestamp) · by <span class="text-break">@entry.Username</span></p>
+    </div>
+    <a class="btn btn-outline-secondary" href="@Model.BackUrl"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to list</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0 ob-log-fields">
+            <dt class="col-sm-4 col-lg-3">Entity</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">
+                @typeLabel · <span class="font-monospace small">@entry.EntityId</span>
+                <div><a asp-page="Index" asp-route-type="@entry.EntityType" asp-route-id="@entry.EntityId" data-testid="entity-history-link"><i class="bi bi-clock-history" aria-hidden="true"></i> Full history of this @typeLabel.ToLowerInvariant()</a></div>
+            </dd>
+
+            <dt class="col-sm-4 col-lg-3">Changed by</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">@entry.Username</dd>
+
+            <dt class="col-sm-4 col-lg-3">Site</dt>
+            <dd class="col-sm-8 col-lg-9">@(entry.SiteName ?? (entry.SiteId is null ? "– (global)" : "Unknown site"))</dd>
+
+            <dt class="col-sm-4 col-lg-3">Correlation id</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">
+                @if (entry.CorrelationId is null)
+                {
+                    <span>– (not made in a web request)</span>
+                }
+                else
+                {
+                    <span class="font-monospace small">@entry.CorrelationId</span>
+                    <div class="d-flex flex-wrap gap-3">
+                        <a asp-page="Index" asp-route-cid="@entry.CorrelationId" data-testid="correlation-link">Changes in the same request</a>
+                        <a asp-page="/Admin/Logs/Index" asp-route-cid="@entry.CorrelationId" data-testid="logs-link"><i class="bi bi-journal-text" aria-hidden="true"></i> System log entries</a>
+                    </div>
+                }
+            </dd>
+        </dl>
+    </div>
+</div>
+
+<div class="card mb-3" data-testid="audit-values">
+    <div class="card-body pb-0">
+        <h2 class="h6 mb-1">@(onlyNew ? "Values when created" : onlyOld ? "Values before " + AuditDisplay.ActionLabel(entry.Action).ToLowerInvariant() : "Changed values")</h2>
+        @if (entry.Changes.Count == 0)
+        {
+            <p class="small text-body-secondary mb-3" data-testid="audit-no-values">No values were recorded for this change.</p>
+        }
+    </div>
+    @if (entry.Changes.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 ob-audit-diff" data-testid="audit-diff">
+                <thead>
+                    <tr>
+                        <th scope="col" class="ps-3 ob-audit-property">Property</th>
+                        @if (!onlyNew)
+                        {
+                            <th scope="col">@(isUpdate ? "Before" : "Value")</th>
+                        }
+                        @if (!onlyOld)
+                        {
+                            <th scope="col" class="pe-3">@(isUpdate ? "After" : "Value")</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var change in entry.Changes)
+                    {
+                        var rowClass = isUpdate && !change.IsChanged ? "ob-audit-unchanged" : "";
+                        <tr class="@rowClass" data-testid="audit-diff-row" data-property="@change.Property">
+                            <th scope="row" class="ps-3 fw-medium ob-audit-property">@change.Property</th>
+                            @if (!onlyNew)
+                            {
+                                <td class="ob-audit-value@(isUpdate ? " ob-audit-old" : "")" data-testid="audit-old">@(change.HasOld ? AuditDisplay.FormatValue(change.OldValue) : "–")</td>
+                            }
+                            @if (!onlyOld)
+                            {
+                                <td class="ob-audit-value pe-3@(isUpdate ? " ob-audit-new" : "")" data-testid="audit-new">@(change.HasNew ? AuditDisplay.FormatValue(change.NewValue) : "–")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (entry.CorrelationId is not null && entry.RelatedTotal > 1)
+{
+    <div class="card" data-testid="related-entries">
+        <div class="card-body pb-0">
+            <h2 class="h6 mb-1">Same request</h2>
+            <p class="small text-body-secondary mb-2">
+                @entry.RelatedTotal changes were saved together@(entry.RelatedTotal > entry.Related.Count ? $" (first {entry.Related.Count} shown)" : "").
+            </p>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 ob-log-table">
+                <thead>
+                    <tr>
+                        <th scope="col" class="ps-3">Action</th>
+                        <th scope="col">What</th>
+                        <th scope="col" class="d-none d-md-table-cell pe-3">Changed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var related in entry.Related)
+                    {
+                        var isCurrent = related.Id == entry.Id;
+                        <tr class="@(isCurrent ? "table-active" : "")" data-testid="related-row">
+                            <td class="ps-3"><span class="@AuditDisplay.ActionClass(related.Action)">@AuditDisplay.ActionLabel(related.Action)</span></td>
+                            <td class="ob-log-message">
+                                @{
+                                    var label = AuditDisplay.EntityTypeLabel(related.EntityType) + " " + AuditDisplay.EntityLabel(related.EntityLabel, related.EntityId);
+                                }
+                                @if (isCurrent)
+                                {
+                                    <span class="text-break" aria-current="true">@label</span>
+                                }
+                                else
+                                {
+                                    <a class="text-break" asp-page="Details" asp-route-id="@related.Id" asp-route-back="@Model.ValidBack">@label</a>
+                                }
+                            </td>
+                            <td class="d-none d-md-table-cell small text-body-secondary text-break pe-3">@AuditDisplay.PropertySummary(related.ChangedProperties)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

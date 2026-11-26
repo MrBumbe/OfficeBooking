@@ -21,6 +21,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/Admin/Users", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Policies", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Logs", AppPolicies.RequireSiteOrGlobalAdmin);
+    o.Conventions.AuthorizeFolder("/Admin/Audit", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizePage("/Admin/Sites/Access", AppPolicies.RequireSiteOrGlobalAdmin);
 });
 builder.Services.AddHealthChecks();

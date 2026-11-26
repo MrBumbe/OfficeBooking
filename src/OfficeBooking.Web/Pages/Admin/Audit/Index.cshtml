@@ -1,0 +1,190 @@
+@page
+@using OfficeBooking.Application.Admin.Audit
+@using OfficeBooking.Web.Ui
+@model OfficeBooking.Web.Pages.Admin.Audit.IndexModel
+@{
+    ViewData["Title"] = Model.HistoryLabel is null ? "Audit log" : "History of " + Model.HistoryLabel;
+    var result = Model.Result;
+    var back = Request.QueryString.HasValue ? Request.QueryString.Value : null;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        @if (Model.IsEntityHistory)
+        {
+            <li class="breadcrumb-item"><a asp-page="Index">Audit log</a></li>
+            <li class="breadcrumb-item active" aria-current="page">History</li>
+        }
+        else
+        {
+            <li class="breadcrumb-item active" aria-current="page">Audit log</li>
+        }
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="text-break" data-testid="audit-title">@(Model.HistoryLabel is null ? (Model.IsEntityHistory ? "History" : "Audit log") : "History of " + Model.HistoryLabel)</h1>
+        <p class="ob-lead">
+            Who changed what, and when – newest first. Times are UTC.
+            @if (!Model.IsGlobalAdmin)
+            {
+                <span>You see changes on the sites you administer.</span>
+            }
+        </p>
+    </div>
+</div>
+
+<form method="get" class="card card-body mb-3" role="search" data-testid="audit-filter">
+    @if (Model.IsEntityHistory)
+    {
+        <input type="hidden" name="id" value="@Model.EntityId" />
+    }
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-4 col-lg-3">
+            <label for="type" class="form-label small mb-1">What</label>
+            <select id="type" name="type" class="form-select">
+                <option value="">All types</option>
+                @foreach (var type in AuditEntityTypes.All)
+                {
+                    <option value="@type" selected="@(type == Model.EntityType)">@AuditDisplay.EntityTypeLabel(type)</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+            <label for="act" class="form-label small mb-1">Action</label>
+            <select id="act" name="act" class="form-select">
+                <option value="">All actions</option>
+                @foreach (var action in AuditActionNames.All)
+                {
+                    <option value="@action" selected="@(action == Model.ActionFilter)">@AuditDisplay.ActionLabel(action)</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-4 col-lg-3">
+            <label for="site" class="form-label small mb-1">Site</label>
+            <select id="site" name="site" class="form-select">
+                <option value="">All @(Model.IsGlobalAdmin ? "entries" : "my sites")</option>
+                @if (Model.IsGlobalAdmin)
+                {
+                    <option value="@IndexModel.NoSiteValue" selected="@(Model.Site == IndexModel.NoSiteValue)">No site (global)</option>
+                }
+                @foreach (var site in Model.Sites)
+                {
+                    <option value="@site.Id" selected="@(string.Equals(Model.Site, site.Id.ToString(), StringComparison.OrdinalIgnoreCase))">@site.Name@(site.IsActive ? "" : " (inactive)")</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-4 col-lg-3">
+            <label for="user" class="form-label small mb-1">Changed by</label>
+            <input id="user" name="user" class="form-control" value="@Model.UserFilter" maxlength="@AuditQueries.MaxCriterionLength"
+                   placeholder="DOMAIN\name" autocomplete="off" />
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label for="from" class="form-label small mb-1">From (UTC)</label>
+            <input id="from" name="from" type="date" class="form-control" value="@Model.From?.ToString("yyyy-MM-dd", inv)" />
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label for="to" class="form-label small mb-1">To (UTC)</label>
+            <input id="to" name="to" type="date" class="form-control@(ViewData.ModelState["to"]?.Errors.Count > 0 ? " is-invalid" : "")"
+                   value="@Model.To?.ToString("yyyy-MM-dd", inv)" aria-describedby="to-error" />
+        </div>
+        <div class="col-12 col-md-8 col-lg-4">
+            <label for="cid" class="form-label small mb-1">Correlation id</label>
+            <input id="cid" name="cid" class="form-control font-monospace" value="@Model.CorrelationId" maxlength="128" autocomplete="off" />
+        </div>
+        <div class="col-12 col-lg-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-search" aria-hidden="true"></i> Filter</button>
+            @if (Model.IsFiltered)
+            {
+                <a class="btn btn-outline-secondary" asp-page="Index" title="Clear filters" data-testid="clear-filters">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i><span class="visually-hidden">Clear filters</span>
+                </a>
+            }
+        </div>
+    </div>
+    @if (Model.IsEntityHistory)
+    {
+        <p class="small text-body-secondary mt-2 mb-0" data-testid="entity-filter">
+            Showing the history of one entity (<span class="font-monospace">@Model.EntityId</span>).
+            <a asp-page="Index">Show all changes</a>
+        </p>
+    }
+    @if (ViewData.ModelState["to"]?.Errors.Count > 0)
+    {
+        <div id="to-error" class="text-danger small mt-2" data-testid="filter-error">@ViewData.ModelState["to"]!.Errors[0].ErrorMessage</div>
+    }
+</form>
+
+@if (result.TotalCount == 0)
+{
+    <div class="ob-state" data-testid="audit-empty">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></div>
+        <h1>No changes</h1>
+        <p class="mb-0">@(Model.IsFiltered ? "Nothing matches these filters. Widen the date range or clear a filter." : "Nothing has been changed here yet.")</p>
+    </div>
+}
+else
+{
+    <p class="small text-body-secondary mb-2" data-testid="audit-count">
+        @result.TotalCount.ToString("N0", inv) @(result.TotalCount == 1 ? "change" : "changes")@(result.TotalPages > 1 ? $" · page {result.Page} of {result.TotalPages}" : "")
+    </p>
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 ob-log-table" data-testid="audit-list">
+                <thead>
+                    <tr>
+                        <th scope="col" class="text-nowrap d-none d-md-table-cell">Time (UTC)</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">What</th>
+                        <th scope="col" class="d-none d-lg-table-cell">Changed</th>
+                        <th scope="col" class="d-none d-md-table-cell">By</th>
+                        <th scope="col" class="d-none d-xl-table-cell">Site</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in result.Items)
+                    {
+                        <tr data-testid="audit-row">
+                            <td class="text-nowrap small text-body-secondary d-none d-md-table-cell">@LogDisplay.FormatTimestamp(entry.Timestamp)</td>
+                            <td><span class="@AuditDisplay.ActionClass(entry.Action)" data-testid="audit-action">@AuditDisplay.ActionLabel(entry.Action)</span></td>
+                            <td class="ob-log-message">
+                                <a class="text-break" asp-page="Details" asp-route-id="@entry.Id" asp-route-back="@back" data-testid="audit-link">
+                                    <span class="text-body-secondary">@AuditDisplay.EntityTypeLabel(entry.EntityType)</span>
+                                    <span class="fw-medium" title="@entry.EntityId">@AuditDisplay.EntityLabel(entry.EntityLabel, entry.EntityId)</span>
+                                </a>
+                                <div class="small text-body-secondary d-md-none text-break">
+                                    @LogDisplay.FormatTimestamp(entry.Timestamp) · @entry.Username
+                                </div>
+                                @if (entry.ChangedProperties.Count > 0)
+                                {
+                                    <div class="small text-body-secondary d-lg-none text-break">@AuditDisplay.PropertySummary(entry.ChangedProperties)</div>
+                                }
+                            </td>
+                            <td class="d-none d-lg-table-cell small text-body-secondary text-break" data-testid="audit-properties">@AuditDisplay.PropertySummary(entry.ChangedProperties)</td>
+                            <td class="d-none d-md-table-cell small text-break">@entry.Username</td>
+                            <td class="d-none d-xl-table-cell small">@(entry.SiteName ?? (entry.SiteId is null ? "–" : "Unknown site"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (result.TotalPages > 1)
+    {
+        <nav aria-label="Audit pages" class="mt-3">
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                <li class="page-item@(result.Page <= 1 ? " disabled" : "")">
+                    <a class="page-link" asp-page="Index" asp-all-route-data="@Model.RouteValues(result.Page - 1)" data-testid="previous-page">Previous</a>
+                </li>
+                <li class="page-item active" aria-current="page"><span class="page-link">@result.Page / @result.TotalPages</span></li>
+                <li class="page-item@(result.Page >= result.TotalPages ? " disabled" : "")">
+                    <a class="page-link" asp-page="Index" asp-all-route-data="@Model.RouteValues(result.Page + 1)" data-testid="next-page">Next</a>
+                </li>
+            </ul>
+        </nav>
+    }
+}

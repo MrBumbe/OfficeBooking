@@ -981,3 +981,51 @@ body {
     max-height: 50vh;
   }
 }
+
+/* Audit log (T19): action badges reuse the .ob-level shape; diff table marks old/new values. */
+.ob-action-created { background: #e7f5ec; color: #146c3a; }
+.ob-action-modified { background: var(--ob-primary-subtle); color: var(--ob-primary-active); }
+.ob-action-deleted { background: #fdecec; color: #b42318; }
+.ob-action-deactivated { background: #eef0f3; color: var(--ob-text-muted); }
+.ob-action-reactivated { background: #e6f4f8; color: #0b5d75; }
+.ob-action-cancelled { background: #fff4e5; color: #93370d; }
+
+.ob-audit-diff td,
+.ob-audit-diff th {
+  overflow-wrap: anywhere;
+}
+
+.ob-audit-diff .ob-audit-property {
+  width: 22%;
+  min-width: 8rem;
+}
+
+.ob-audit-diff .ob-audit-old {
+  background: #fdf3f2;
+}
+
+.ob-audit-diff .ob-audit-new {
+  background: #f0f8f3;
+}
+
+.ob-audit-diff .ob-audit-value {
+  font-family: var(--bs-font-monospace);
+  font-size: .8125rem;
+  white-space: pre-wrap;
+}
+
+.ob-audit-diff tr.ob-audit-unchanged td {
+  background: transparent;
+  color: var(--ob-text-muted);
+}
+
+.ob-history-link {
+  margin-left: .35rem;
+  color: var(--ob-text-muted);
+  text-decoration: none;
+}
+
+.ob-history-link:hover,
+.ob-history-link:focus-visible {
+  color: var(--ob-primary);
+}

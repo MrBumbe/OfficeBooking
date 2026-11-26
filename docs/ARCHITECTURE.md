@@ -86,6 +86,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `SystemLogQueries`, …) behind interfaces; thin page models call these.
 - System logs (T18, ADR-037): `Admin/Logs/SystemLogQueries` (`ISystemLogQueries`) – scoped search with paging, detail with
   related entries (same correlation id), sites for the filter; `SystemLogLevels` (minimum-level filter).
+- Audit viewer (T19, ADR-039): `Admin/Audit/AuditQueries` (`IAuditQueries`) – scoped search with paging, entity labels
+  (one query per entity type on the page, fallback to a name stored in the entry), detail with old/new values
+  (`AuditValues`) and related entries; `AuditEntityTypes` (all `IAudited` domain classes) and `AuditActionNames`.
 - Input validation (FluentValidation or hand-written validators – see DECISIONS).
 - Admin use cases (T10, ADR-029) return `AdminResult`/`AdminResult<T>` (`Success`/`NotFound`/`Forbidden`/`Invalid`/`Conflict`);
   `Web/Ui/AdminResults` maps them to 404/403/ModelState. `Admin/Locations/LocationAdminService` (sites + buildings T10; floors,
@@ -181,7 +184,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
 - Razor Pages, areas: `/` (booking – T15: filter site/building/floor/date/slot as GET query `site`,`building`,`floor`,`date`,`slot`,`start`,`end`; last floor in cookie `ob.lastFloor`; grid per area; `OnPostBook` → `IBookingService.CreateAsync` → PRG + toast; confirmation dialog in `wwwroot/js/booking.js`, `?desk=` inline confirmation without JavaScript; grid/slot fields shared as partials `_DeskGrid`/`_SlotPicker`), `/MyBookings` (T16: tabs `?tab=History`, `?p=` paging, `OnPostCancel` + dialog `wwwroot/js/my-bookings.js`, `?cancel=` inline confirmation), `/MyBookings/Reschedule/{id}` (own bookings only, `OnPostMove` → `RescheduleAsync`), `/Occupancy` (T17: GET `site`,`floor`,`date`; site summary table + floor detail per area; reads `ob.lastFloor`; `wwwroot/js/occupancy.js` submits on change; read only, links to `/` for booking), `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,
-  `/Admin/Users/GlobalAdmins` (Global Admin), `/Admin/Sites/{siteId}/Access` (admins & managers of a site) – T13, ADR-032; `/Admin/Logs` + `/Admin/Logs/Details/{id}` (Site/Global Admin, `Ui/LogDisplay`, `?back=` keeps the list filter) – T18, ADR-037;
+  `/Admin/Users/GlobalAdmins` (Global Admin), `/Admin/Sites/{siteId}/Access` (admins & managers of a site) – T13, ADR-032; `/Admin/Logs` + `/Admin/Logs/Details/{id}` (Site/Global Admin, `Ui/LogDisplay`, `?back=` keeps the list filter) – T18, ADR-037; `/Admin/Audit` (`?type=&id=` = history of one entity) + `/Admin/Audit/Details/{id}` (Site/Global Admin, `Ui/AuditDisplay`, partial `_AuditHistoryLink` on site/building/floor/area/desk pages and occupancy bookings) – T19, ADR-039;
   `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to
   **Negotiate** (Kestrel; forwards to IIS Windows Auth when hosted in IIS) or – only when registered – to
@@ -312,8 +315,8 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   free text and correlation id (GET query, 50 per page); `/Admin/Logs/Details/{id}` shows exception, stack trace,
   properties and the other entries of the same request. Global Admins see everything, Site Admins only their sites.
 - **Audit trail** (ADR-010, ADR-027): `audit_entries` is written only by `AuditSaveChangesInterceptor`, never by services.
-  `audit_entries.correlation_id` = `system_logs.correlation_id` of the same request, so the audit viewer (T19) can link
-  to the logs. Seeding and background jobs are audited as user `system` without correlation id.
+  `audit_entries.correlation_id` = `system_logs.correlation_id` of the same request, so the audit viewer (T19) links
+  to the logs (`/Admin/Logs?cid=`). Seeding and background jobs are audited as user `system` without correlation id.
 
 ## 7. Future integrations – preparation
 

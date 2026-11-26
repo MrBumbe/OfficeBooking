@@ -1,0 +1,18 @@
+@using OfficeBooking.Application.Common.Security
+@using OfficeBooking.Web.Ui
+@model AuditHistoryLink
+@inject IAccessScope Scope
+@* "History" link to the audit viewer (T19) – only for those who may view the entity's audit entries. *@
+@if (Scope.CanAdministerSite(Model.SiteId))
+{
+    if (Model.Compact)
+    {
+        <a class="ob-history-link" asp-page="/Admin/Audit/Index" asp-route-type="@Model.EntityType" asp-route-id="@Model.EntityId"
+           title="Change history" data-testid="history-link"><i class="bi bi-clock-history" aria-hidden="true"></i><span class="visually-hidden">Change history</span></a>
+    }
+    else
+    {
+        <a class="btn btn-outline-secondary" asp-page="/Admin/Audit/Index" asp-route-type="@Model.EntityType" asp-route-id="@Model.EntityId"
+           data-testid="history-link"><i class="bi bi-clock-history" aria-hidden="true"></i> History</a>
+    }
+}

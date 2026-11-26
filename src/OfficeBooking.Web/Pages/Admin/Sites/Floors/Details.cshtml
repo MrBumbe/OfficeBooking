@@ -7,7 +7,7 @@
     const string hint = "Its desks can no longer be booked. Existing bookings are kept.";
     const string areaEditPage = "/Admin/Sites/Areas/Edit";
     var crumb = new LocationBreadcrumb(floor.Path, floor.Name, ShowInactiveNotice: true);
-    var header = new LocationHeader(floor.Name, $"Floor in {floor.Path.BuildingName}, {floor.Path.SiteName}", "/Admin/Sites/Floors/Edit", floor.Id, floor.IsActive, hint);
+    var header = new LocationHeader(floor.Name, $"Floor in {floor.Path.BuildingName}, {floor.Path.SiteName}", "/Admin/Sites/Floors/Edit", floor.Id, floor.IsActive, hint, nameof(OfficeBooking.Domain.Locations.Floor), floor.Path.SiteId);
 }
 
 <partial name="_LocationBreadcrumb" model="crumb" />

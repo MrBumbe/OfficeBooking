@@ -19,6 +19,9 @@
         </h1>
         <p class="ob-lead">Desk in <strong>@Model.Path.AreaName</strong>, @Model.Path.FloorName, @Model.Path.BuildingName.</p>
     </div>
+    <div class="d-flex flex-wrap gap-2">
+        <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(nameof(OfficeBooking.Domain.Locations.Desk), Model.Id, Model.Path.SiteId)" />
+    </div>
 </div>
 
 <div class="card ob-form-card">

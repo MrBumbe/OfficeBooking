@@ -6,7 +6,7 @@
     ViewData["Title"] = building.Name;
     const string hint = "Its desks can no longer be booked. Existing bookings are kept.";
     const string FloorEditPage = "/Admin/Sites/Floors/Edit";
-    var header = new LocationHeader(building.Name, $"Building on {building.SiteName}", "/Admin/Sites/Buildings/Edit", building.Id, building.IsActive, hint);
+    var header = new LocationHeader(building.Name, $"Building on {building.SiteName}", "/Admin/Sites/Buildings/Edit", building.Id, building.IsActive, hint, nameof(OfficeBooking.Domain.Locations.Building), building.SiteId);
 }
 
 <partial name="_LocationBreadcrumb" model="new LocationBreadcrumb(building.Path, building.Name, ShowInactiveNotice: true)" />

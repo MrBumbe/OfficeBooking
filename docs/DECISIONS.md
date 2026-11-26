@@ -660,6 +660,31 @@ ame`, `system` outside requests), one `IClock` reading per save,
   positions move to a script). Large floors with many desks get small markers on phones (zoom helps). A second plan
   per floor needs: relax the index, a plan picker in the editor and the views.
 
+## ADR-039 – Audit log viewer (T19)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Decision:**
+  - **Who:** Global Admins and Site Admins (folder policy `RequireSiteOrGlobalAdmin` on `/Admin/Audit` + check in
+    `AuditQueries`), same scope rule as the System Logs portal (ADR-037): Site Admins see entries whose `site_id` is a
+    site they administer; entries **without a site** (users, global policy, app settings, Global Admin groups/roles)
+    are Global Admin only; a detail page outside the scope answers 403 (decided from the stored `site_id`). **Site
+    Managers have no access** – the audit shows who booked/changed what (usernames) beyond location management. Can be
+    opened to Site Managers later (own sites, location/booking types only) if the owner wants it.
+  - **Filters** (GET query, AND): entity type (list = every `IAudited` domain class, found by reflection – no hardcoded
+    list), entity id (exact; Guids normalized), action, acting user (substring), site / no site, UTC date range,
+    correlation id. Unknown values are ignored; an end date before the start date is a form error.
+  - **Entity history:** `/Admin/Audit?type=Desk&id=<guid>`; "History" links on site, building, floor, area and desk
+    pages and next to each booking in the occupancy view – rendered only for Global Admins and Site Admins of the site.
+  - **Labels:** the list shows a readable name per entity (desk code, site name, "desk · user" for bookings, …), looked
+    up with one query per entity type on the page; deleted entities fall back to a name in the entry's own values
+    (`Code`, `Name`, `GroupName`, …), else a short id.
+  - **Diff:** created → values when created; deleted → values before; updates → before/after side by side. Strings
+    unquoted, other JSON as stored, ISO timestamps with offset shown as UTC. Values order = jsonb order.
+  - **Time:** UTC (as ADR-037). **Paging:** offset, 50 per page, `timestamp DESC, id DESC`; up to 100 related entries.
+  - Links: "changes in the same request" (`?cid=`) and "system log entries" (`/Admin/Logs?cid=`, filtered by the logs
+    portal's own scope). Viewing the audit is not itself audited; denied access is logged as Warning (module `Admin`).
+- **Consequences:** No new indexes (existing ones on `timestamp`, `(entity_type, entity_id)`, `site_id`); user filter
+  is an unindexed substring search – acceptable for the retention-bounded table (T20, revisit in T25).
+
 ---
 
 ## Open questions (to clarify with product owner)

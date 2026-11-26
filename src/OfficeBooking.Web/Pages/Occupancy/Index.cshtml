@@ -210,7 +210,7 @@
                                     {
                                         var who = booking.IsMine ? "You" : booking.BookedBy;
                                         <li data-testid="occupancy-booking">
-                                            <span class="ob-desk-time">@BookingDisplay.FormatTimes(booking.StartLocal, booking.EndLocal)</span>
+                                            <span class="ob-desk-time">@BookingDisplay.FormatTimes(booking.StartLocal, booking.EndLocal)<partial name="_AuditHistoryLink" model="new AuditHistoryLink(nameof(OfficeBooking.Domain.Bookings.Booking), booking.Id, Model.Floor!.SiteId, Compact: true)" /></span>
                                             @if (!string.IsNullOrEmpty(who))
                                             {
                                                 <span class="ob-desk-person" title="@who" data-testid="occupancy-booked-by">@who</span>
