@@ -201,10 +201,18 @@
   - Follow-ups: T15 maps `BookingResult` outcomes to messages; T16 needs a "my bookings" query (service has commands only);
     T21/T25 may want a DB-level guard for `MaxActiveBookingsPerUser` if the best-effort count proves too weak.
 
-- [ ] **T15 – Booking UI: find & book a desk** *(deps: T14, T06)*
+- [x] **T15 – Booking UI: find & book a desk** *(deps: T14, T06)*
   - Choose site → building → floor (remember last choice), date picker, mode per policy (full/AM/PM/custom).
   - Availability grid per area (free / booked / mine / unavailable), book with confirmation, friendly errors.
   - **Done when:** GUI flow tested desktop + mobile; double-booking attempt shows "Desk already booked".
+  - Done 2026-11-26 (ADR-034): `IDeskAvailabilityQueries` (Application/Bookings) + home page `/` (GET filter, grid per area,
+    confirmation dialog `booking.js` with no-JS fallback, PRG + toasts, last floor in cookie `ob.lastFloor`). Grid never
+    shows who booked (privacy question still open). Found on the way: several simultaneous bookings of one desk could
+    deadlock in chains for ~40 s → new `IBookingWriteLock` (PostgreSQL advisory xact lock per desk + user) in
+    create/reschedule. Tests: 96 domain, 72 application, 254 integration; GUI flow driven desktop + mobile (two users, the
+    second gets "Desk already booked for the selected time.").
+  - Follow-ups: UI for managers to book for another user (service supports it) – T16 or later; T17 decides what the
+    privacy setting reveals.
 
 - [ ] **T16 – My bookings** *(deps: T15)*
   - Upcoming + history tabs, cancel (with cutoff rule), reschedule, empty states.

@@ -1,7 +1,44 @@
 @page
 @model IndexModel
+@using System.Globalization
+@using OfficeBooking.Application.Bookings
+@using OfficeBooking.Domain.Policies
 @{
     ViewData["Title"] = "Book a desk";
+    var a = Model.Availability;
+    var isCustom = a?.Request.Slot == BookingSlot.Custom;
+    var inv = CultureInfo.InvariantCulture;
+
+    string StatusName(DeskStatus status) => status switch
+    {
+        DeskStatus.Free => "free",
+        DeskStatus.Booked => "booked",
+        DeskStatus.Mine => "mine",
+        _ => "unavailable",
+    };
+
+    string StatusText(DeskStatus status) => status switch
+    {
+        DeskStatus.Free => "Free",
+        DeskStatus.Booked => "Booked",
+        DeskStatus.Mine => "Yours",
+        _ => "Not bookable",
+    };
+
+    // Hidden fields shared by the confirmation dialog (JavaScript) and the inline confirmation (no JavaScript).
+    void BookingFields(FloorAvailability availability, Guid? deskId)
+    {
+        var r = availability.Request;
+        <input type="hidden" name="DeskId" value="@deskId" />
+        <input type="hidden" name="FloorId" value="@availability.FloorId" />
+        <input type="hidden" name="Date" value="@r.Date.ToString("yyyy-MM-dd", inv)" />
+        <input type="hidden" name="Slot" value="@r.Slot" />
+        if (r.Slot == BookingSlot.Custom)
+        {
+            <input type="hidden" name="Start" value="@r.Start?.ToString("HH:mm", inv)" />
+            <input type="hidden" name="End" value="@r.End?.ToString("HH:mm", inv)" />
+        }
+    }
 }
 
 <div class="ob-page-header">
@@ -11,5 +48,250 @@
     </div>
 </div>
 
-<partial name="_ComingSoon" model="@(new ComingSoon("bi-calendar-plus", "Desk booking is on its way",
-    "Choosing site, building and floor and booking a desk will be available here soon."))" />
+@if (Model.Site is null || Model.Building is null)
+{
+    <partial name="_ComingSoon" model="@(new ComingSoon("bi-building", "No desks to book yet",
+        "No site has bookable desks yet. Once an administrator has added desks, you can book them here."))" />
+    return;
+}
+
+<form method="get" class="card mb-4" id="booking-filter" data-testid="booking-filter">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="pick-site">Site</label>
+                <select class="form-select" id="pick-site" name="site" data-ob-reset="building,floor">
+                    @foreach (var site in Model.Locations.Sites)
+                    {
+                        <option value="@site.Id" selected="@(site.Id == Model.Site.Id)">@site.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="pick-building">Building</label>
+                <select class="form-select" id="pick-building" name="building" data-ob-reset="floor">
+                    @foreach (var building in Model.Site.Buildings)
+                    {
+                        <option value="@building.Id" selected="@(building.Id == Model.Building.Id)">@building.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="pick-floor">Floor</label>
+                <select class="form-select" id="pick-floor" name="floor">
+                    @foreach (var floor in Model.Building.Floors)
+                    {
+                        <option value="@floor.Id" selected="@(floor.Id == Model.FloorId)">@floor.Name</option>
+                    }
+                </select>
+            </div>
+            @if (a is not null)
+            {
+                var o = a.Options;
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="pick-date">Date</label>
+                    <input class="form-control" type="date" id="pick-date" name="date" required
+                           value="@a.Request.Date.ToString("yyyy-MM-dd", inv)"
+                           min="@o.Today.ToString("yyyy-MM-dd", inv)" max="@o.LastDate.ToString("yyyy-MM-dd", inv)" />
+                    <div class="form-text">
+                        Up to @o.LastDate.ToString("d MMM yyyy", inv)@(o.AllowWeekends ? "" : ", weekdays only").
+                    </div>
+                </div>
+                <div class="col-12 col-md-8">
+                    <fieldset>
+                        <legend class="form-label fs-6 mb-2">Time</legend>
+                        <div class="d-flex flex-wrap gap-2 align-items-center" role="group">
+                            @foreach (var slot in o.Slots)
+                            {
+                                var id = "slot-" + slot;
+                                var hint = slot switch
+                                {
+                                    BookingSlot.FullDay => string.Create(inv, $"{o.WorkdayStart:HH:mm}–{o.WorkdayEnd:HH:mm}"),
+                                    BookingSlot.Morning => string.Create(inv, $"{o.WorkdayStart:HH:mm}–{o.HalfDaySplit:HH:mm}"),
+                                    BookingSlot.Afternoon => string.Create(inv, $"{o.HalfDaySplit:HH:mm}–{o.WorkdayEnd:HH:mm}"),
+                                    _ => "pick times",
+                                };
+                                <input type="radio" class="btn-check" name="slot" id="@id" value="@slot" autocomplete="off" checked="@(a.Request.Slot == slot)" />
+                                <label class="btn btn-outline-primary ob-slot" for="@id">
+                                    @IndexModel.SlotLabel(slot) <span class="ob-slot-hint">@hint</span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                    @if (o.Slots.Contains(BookingSlot.Custom))
+                    {
+                        <div class="row g-2 mt-1@(isCustom ? "" : " d-none")" id="custom-times" data-testid="custom-times">
+                            <div class="col-6 col-sm-4 col-lg-3">
+                                <label class="form-label small mb-1" for="pick-start">From</label>
+                                <input class="form-control" type="time" id="pick-start" name="start" step="900" disabled="@(!isCustom)"
+                                       min="@o.WorkdayStart.ToString("HH:mm", inv)" max="@o.WorkdayEnd.ToString("HH:mm", inv)"
+                                       value="@a.Request.Start?.ToString("HH:mm", inv)" />
+                            </div>
+                            <div class="col-6 col-sm-4 col-lg-3">
+                                <label class="form-label small mb-1" for="pick-end">To</label>
+                                <input class="form-control" type="time" id="pick-end" name="end" step="900" disabled="@(!isCustom)"
+                                       min="@o.WorkdayStart.ToString("HH:mm", inv)" max="@o.WorkdayEnd.ToString("HH:mm", inv)"
+                                       value="@a.Request.End?.ToString("HH:mm", inv)" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        <div class="mt-3">
+            <button type="submit" class="btn btn-outline-primary" data-testid="show-desks">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Show desks
+            </button>
+        </div>
+    </div>
+</form>
+
+@if (a is null)
+{
+    <div class="alert alert-warning" data-testid="floor-unavailable">This floor cannot be booked right now. Pick another floor.</div>
+    return;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+    <div class="min-w-0">
+        <h2 class="h5 mb-1" data-testid="booking-summary">@a.FloorName · @a.BuildingName, @a.SiteName</h2>
+        <div class="text-body-secondary small">
+            @if (a.StartLocal is { } startLocal && a.EndLocal is { } endLocal)
+            {
+                <span data-testid="booking-slot">@IndexModel.FormatSlot(startLocal, endLocal)</span>
+                <span> · times in @a.TimeZoneId · </span>
+                <strong data-testid="free-count">@a.FreeCount</strong><span> of @a.DeskCount desks free</span>
+            }
+        </div>
+    </div>
+    <ul class="ob-legend list-unstyled mb-0" aria-label="Legend">
+        <li><span class="ob-status ob-status-free">Free</span></li>
+        <li><span class="ob-status ob-status-booked">Booked</span></li>
+        <li><span class="ob-status ob-status-mine">Yours</span></li>
+        <li><span class="ob-status ob-status-unavailable">Not bookable</span></li>
+    </ul>
+</div>
+
+@if (a.Violations.Count > 0)
+{
+    <div class="alert alert-warning" role="status" data-testid="booking-violations">
+        <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i> This time cannot be booked</div>
+        <ul class="mb-0 ps-3">
+            @foreach (var violation in a.Violations)
+            {
+                <li>@violation.Message</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (a.OwnOverlappingBooking is { } own)
+{
+    <div class="alert alert-info" role="status" data-testid="own-booking">
+        <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
+        You already have desk <strong>@own.DeskCode</strong> (@own.FloorName, @own.SiteName) booked for
+        @IndexModel.FormatSlot(own.StartLocal, own.EndLocal). You can hold only one desk at a time.
+    </div>
+}
+
+@if (Model.ConfirmDesk is { } confirm)
+{
+    <div class="card border-primary mb-4" id="confirm" data-testid="confirm-inline">
+        <form method="post" asp-page-handler="Book" class="card-body d-flex flex-wrap align-items-center gap-3">
+            @{ BookingFields(a, confirm.Id); }
+            <div class="flex-grow-1">
+                <div class="fw-semibold">Book desk @confirm.Label?</div>
+                <div class="text-body-secondary small">@a.FloorName, @a.BuildingName, @a.SiteName · @IndexModel.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary" asp-page="/Index" asp-all-route-data="Model.RouteFor()">Cancel</a>
+                <button type="submit" class="btn btn-primary" data-testid="confirm-book">Book desk</button>
+            </div>
+        </form>
+    </div>
+}
+
+@if (a.Areas.Count == 0)
+{
+    <div class="card"><div class="card-body text-body-secondary" data-testid="no-desks">This floor has no desks.</div></div>
+}
+
+@foreach (var area in a.Areas)
+{
+    <section class="card mb-3" aria-labelledby="area-@area.Id" data-testid="area">
+        <div class="card-header d-flex justify-content-between align-items-center gap-2">
+            <h3 class="h6 mb-0 fw-semibold" id="area-@area.Id">@area.Name</h3>
+            <span class="text-body-secondary small">@area.Desks.Count(d => d.Status == DeskStatus.Free) of @area.Desks.Count free</span>
+        </div>
+        <div class="card-body">
+            <ul class="ob-desk-grid list-unstyled mb-0">
+                @foreach (var desk in area.Desks)
+                {
+                    var status = StatusName(desk.Status);
+                    var bookable = desk.Status == DeskStatus.Free && a.CanBook;
+                    <li>
+                        @if (bookable)
+                        {
+                            <a class="ob-desk ob-desk-@status is-bookable" asp-page="/Index" asp-all-route-data="Model.RouteFor(desk.Id)" asp-fragment="confirm"
+                               data-ob-book="@desk.Id" data-ob-label="@desk.Label" data-testid="desk" data-desk-code="@desk.Code" data-status="@status"
+                               aria-label="Book desk @desk.Label">
+                                <span class="ob-desk-code">@desk.Code</span>
+                                @if (!string.IsNullOrEmpty(desk.Name))
+                                {
+                                    <span class="ob-desk-name">@desk.Name</span>
+                                }
+                                <span class="ob-desk-state">@StatusText(desk.Status)</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <div class="ob-desk ob-desk-@status" data-testid="desk" data-desk-code="@desk.Code" data-status="@status">
+                                <span class="ob-desk-code">@desk.Code</span>
+                                @if (!string.IsNullOrEmpty(desk.Name))
+                                {
+                                    <span class="ob-desk-name">@desk.Name</span>
+                                }
+                                <span class="ob-desk-state">@StatusText(desk.Status)</span>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+
+@if (a.CanBook)
+{
+    <div class="modal fade" id="book-modal" tabindex="-1" aria-labelledby="book-modal-title" aria-hidden="true" data-testid="book-modal">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" asp-page-handler="Book" class="modal-content">
+                @{ BookingFields(a, null); }
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="book-modal-title">Book desk <span data-ob-desk-label></span>?</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <dl class="ob-details mb-0">
+                        <dt>Desk</dt>
+                        <dd data-ob-desk-label></dd>
+                        <dt>Where</dt>
+                        <dd>@a.FloorName, @a.BuildingName, @a.SiteName</dd>
+                        <dt>When</dt>
+                        <dd>@IndexModel.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value) <span class="text-body-secondary small">(@a.TimeZoneId)</span></dd>
+                    </dl>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" data-testid="modal-book">
+                        <i class="bi bi-calendar-check" aria-hidden="true"></i> Book desk
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/booking.js" asp-append-version="true"></script>
+}

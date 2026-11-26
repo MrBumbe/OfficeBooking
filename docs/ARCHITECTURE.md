@@ -102,8 +102,14 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Bookings (T14, ADR-033): `Bookings/BookingService` (`IBookingService`) – create (for oneself, or for another user by a
   manager of the desk's site), cancel, reschedule. Policy via `IBookingPolicyResolver`, overlap pre-check, ownership via
   `BookingAccess.RoleFor` (owner / manager = `CanManageSite`), outbox messages from `BookingEvents` in the same save,
-  `BookingResult` outcomes, `BookingSummary` with site-local times. Retries a save aborted with
-  `TransientDatabaseException` (deadlock of two simultaneous conflicting inserts).
+  `BookingResult` outcomes, `BookingSummary` with site-local times. Create/reschedule run in a transaction that first takes
+  a desk + user write lock (`Common/Persistence/IBookingWriteLock`, T15) so concurrent requests queue instead of
+  deadlocking at the exclusion constraints; a save aborted with `TransientDatabaseException` is still retried.
+- Booking read side (T15, ADR-034): `Bookings/DeskAvailabilityQueries` (`IDeskAvailabilityQueries`) – location tree of
+  active sites/buildings/floors with active desks, and per floor + slot the status of every active desk
+  (`Free`/`Booked`/`Mine`/`Unavailable`), the policy's form options (`BookingOptions`), violations for the slot and the
+  user's own overlapping booking. Never returns who booked a desk. `Normalize` fills a partial `BookingSelection` with
+  policy defaults (first allowed slot, first bookable day, workday for custom times).
 - Authorization checks expressed via `IAccessScope`: `CanAdministerSite` (Site Admin/Global Admin: settings, policy,
   admins) vs. `CanManageSite` (adds Site Managers: locations); query filters `WhereAdministrable` / `WhereManageable`.
 - Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
@@ -118,7 +124,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `__ef_migrations_history`), `PostgreSqlModelCustomizer` (btree_gist, jsonb, `xmin` row versions, NULLS NOT DISTINCT,
   check constraints), `PostgreSqlExceptionTranslator` (`23P01` → `BookingConflictException`, `23505` →
   `UniqueConstraintViolationException`, `23503` → `ReferenceConstraintViolationException`, `40P01`/`40001` →
-  `TransientDatabaseException`), `PostgreSqlConstraintNames`.
+  `TransientDatabaseException`), `PostgreSqlConstraintNames`, `PostgreSqlBookingWriteLock` (`pg_advisory_xact_lock`,
+  transaction-scoped, keys sorted).
 - `Persistence/DatabaseInitializer` (startup: migrate if `Database:MigrateAtStartup`, seed if `Database:SeedDevData`) and
   `Persistence/Seeding/DevDataSeeder` (fictional data, Development/Testing only – startup guard).
   Schema details: [DATABASE.md](DATABASE.md).
@@ -162,7 +169,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,
+- Razor Pages, areas: `/` (booking – T15: filter site/building/floor/date/slot as GET query `site`,`building`,`floor`,`date`,`slot`,`start`,`end`; last floor in cookie `ob.lastFloor`; grid per area; `OnPostBook` → `IBookingService.CreateAsync` → PRG + toast; confirmation dialog in `wwwroot/js/booking.js`, `?desk=` inline confirmation without JavaScript), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,
   `/Admin/Users/GlobalAdmins` (Global Admin), `/Admin/Sites/{siteId}/Access` (admins & managers of a site) – T13, ADR-032;
   `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to

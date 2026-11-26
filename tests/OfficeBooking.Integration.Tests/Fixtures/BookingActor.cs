@@ -21,11 +21,13 @@ internal sealed class BookingActor : IAsyncDisposable
 {
     private readonly IHttpContextAccessor _accessor;
     private readonly AsyncServiceScope _scope;
+    private readonly IClock _clock;
 
-    private BookingActor(IHttpContextAccessor accessor, AsyncServiceScope scope, IBookingService service, string correlationId)
+    private BookingActor(IHttpContextAccessor accessor, AsyncServiceScope scope, IClock clock, IBookingService service, string correlationId)
     {
         _accessor = accessor;
         _scope = scope;
+        _clock = clock;
         Service = service;
         CorrelationId = correlationId;
     }
@@ -51,8 +53,12 @@ internal sealed class BookingActor : IAsyncDisposable
 
         var scope = factory.Services.CreateAsyncScope();
         var service = ActivatorUtilities.CreateInstance<BookingService>(scope.ServiceProvider, clock);
-        return new BookingActor(accessor, scope, service, correlationId);
+        return new BookingActor(accessor, scope, clock, service, correlationId);
     }
+
+    /// <summary>Another application service in the same scope and with the same clock (e.g. <c>DeskAvailabilityQueries</c>).</summary>
+    public T Create<T>()
+        where T : class => ActivatorUtilities.CreateInstance<T>(_scope.ServiceProvider, _clock);
 
     public static Claim[] ManagerOf(Guid siteId) =>
         [new(AppClaimTypes.Role, AppRoles.SiteManager), new(AppClaimTypes.ManagedSite, siteId.ToString())];

@@ -219,6 +219,34 @@ public class BookingServiceTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Create_ConcurrentRequestsOfOneUserForDifferentDesks_ExactlyOneWins()
+    {
+        const int contenders = 6;
+        var world = await ArrangeAsync();
+        var desks = new List<Desk>();
+        await using (var arrange = Arrange(out var db))
+        {
+            desks.AddRange(Enumerable.Range(1, contenders).Select(n => Desk.Create(world.Site.Id, world.Desk1.AreaId, $"R{n:00}")));
+            db.Desks.AddRange(desks);
+            await db.SaveChangesAsync();
+        }
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tasks = desks.Select(desk => Task.Run(async () =>
+        {
+            await using var actor = Act(world.Alice);
+            await start.Task;
+            return await actor.Service.CreateAsync(new(desk.Id, BookingRequest.FullDay(Tuesday)));
+        })).ToList();
+        start.SetResult();
+        var results = await Task.WhenAll(tasks);
+
+        Assert.Single(results, r => r.Succeeded);
+        Assert.All(results.Where(r => !r.Succeeded), r => Assert.Equal(BookingConflictKind.User, r.ConflictKind));
+        Assert.Equal(1, await QueryAsync(db => db.Bookings.CountAsync(b => b.UserId == world.Alice.Id && b.Status == BookingStatus.Active)));
+    }
+
+    [Fact]
     public async Task Create_RaceLostAtDatabase_ExclusionConstraintBecomesConflict()
     {
         var world = await ArrangeAsync();

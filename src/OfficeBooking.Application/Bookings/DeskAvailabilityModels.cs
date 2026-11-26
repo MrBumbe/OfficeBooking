@@ -1,0 +1,112 @@
+using OfficeBooking.Domain.Policies;
+
+namespace OfficeBooking.Application.Bookings;
+
+/// <summary>Status of a desk for one slot, as shown in the booking grid.</summary>
+public enum DeskStatus
+{
+    /// <summary>No active booking overlaps the slot and the desk can be booked.</summary>
+    Free,
+
+    /// <summary>Someone else has an active booking that overlaps the slot.</summary>
+    Booked,
+
+    /// <summary>The signed-in user has an active booking on this desk that overlaps the slot.</summary>
+    Mine,
+
+    /// <summary>The desk is temporarily not bookable (admin switch).</summary>
+    Unavailable,
+}
+
+/// <summary>Sites → buildings → floors that have at least one bookable-type desk (active locations only).</summary>
+public sealed record BookingLocations(IReadOnlyList<SiteOption> Sites)
+{
+    public SiteOption? FindSite(Guid? id) => id is { } value ? Sites.FirstOrDefault(s => s.Id == value) : null;
+
+    /// <summary>The site and building that contain floor <paramref name="floorId"/>, if it is in the tree.</summary>
+    public (SiteOption Site, BuildingOption Building, FloorOption Floor)? FindFloor(Guid? floorId)
+    {
+        if (floorId is not { } id)
+        {
+            return null;
+        }
+
+        foreach (var site in Sites)
+        {
+            foreach (var building in site.Buildings)
+            {
+                if (building.Floors.FirstOrDefault(f => f.Id == id) is { } floor)
+                {
+                    return (site, building, floor);
+                }
+            }
+        }
+
+        return null;
+    }
+}
+
+public sealed record SiteOption(Guid Id, string Name, string TimeZoneId, IReadOnlyList<BuildingOption> Buildings);
+
+public sealed record BuildingOption(Guid Id, string Name, IReadOnlyList<FloorOption> Floors);
+
+public sealed record FloorOption(Guid Id, string Name);
+
+/// <summary>
+/// What the user picked in the booking form; every part is optional – missing or not allowed parts are replaced by the
+/// site policy's defaults (<see cref="DeskAvailabilityQueries"/>).
+/// </summary>
+public sealed record BookingSelection(DateOnly? Date = null, BookingSlot? Slot = null, TimeOnly? Start = null, TimeOnly? End = null);
+
+/// <summary>What the booking form may offer on a site (from its effective policy, dates in site local time).</summary>
+public sealed record BookingOptions(
+    IReadOnlyList<BookingSlot> Slots,
+    DateOnly Today,
+    DateOnly LastDate,
+    TimeOnly WorkdayStart,
+    TimeOnly WorkdayEnd,
+    TimeOnly HalfDaySplit,
+    bool AllowWeekends,
+    TimeSpan? MaxDuration);
+
+/// <summary>Desk availability of one floor for one slot.</summary>
+/// <remarks>
+/// <c>Request</c> is the slot actually shown (the selection with defaults applied); <c>StartLocal</c>/<c>EndLocal</c> are
+/// its times in site local time (<c>null</c> when they cannot be resolved); <c>Violations</c> say why the user cannot book
+/// the slot (policy; empty = bookable); <c>OwnOverlappingBooking</c> is the user's own active booking (any site) that
+/// overlaps the slot.
+/// </remarks>
+public sealed record FloorAvailability(
+    Guid SiteId,
+    string SiteName,
+    string TimeZoneId,
+    Guid BuildingId,
+    string BuildingName,
+    Guid FloorId,
+    string FloorName,
+    BookingOptions Options,
+    BookingRequest Request,
+    DateTime? StartLocal,
+    DateTime? EndLocal,
+    IReadOnlyList<PolicyViolation> Violations,
+    IReadOnlyList<AreaAvailability> Areas,
+    OwnBookingInfo? OwnOverlappingBooking)
+{
+    /// <summary>True when free desks can be booked for this slot (policy allows it).</summary>
+    public bool CanBook => Violations.Count == 0 && StartLocal is not null;
+
+    public int DeskCount => Areas.Sum(a => a.Desks.Count);
+
+    public int FreeCount => Areas.Sum(a => a.Desks.Count(d => d.Status == DeskStatus.Free));
+}
+
+public sealed record AreaAvailability(Guid Id, string Name, IReadOnlyList<DeskAvailability> Desks);
+
+public sealed record DeskAvailability(Guid Id, string Code, string? Name, DeskStatus Status)
+{
+    /// <summary>Code, plus the friendly name when the desk has one.</summary>
+    public string Label => string.IsNullOrEmpty(Name) ? Code : $"{Code} ({Name})";
+}
+
+/// <summary>One of the user's own bookings, with times in its site's local time.</summary>
+public sealed record OwnBookingInfo(Guid BookingId, string DeskCode, string SiteName, string FloorName, DateTime StartLocal, DateTime EndLocal);

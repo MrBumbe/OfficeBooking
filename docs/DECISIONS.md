@@ -513,13 +513,44 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** T15/T16 call the service and map outcomes to UI messages; `BookingSummary` already carries site-local
   times. A future SQL Server provider must also map its deadlock error (1205) to `TransientDatabaseException`.
 
+## ADR-034 – Booking UI: find & book a desk (T15)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Decision:**
+  - The home page (`/`) is the booking page. The filter is a plain GET form (site → building → floor, date, slot,
+    custom times) so every view is a shareable URL and works without JavaScript; `booking.js` submits on change and
+    leaves out lower levels when a higher one changes (the server then picks the remembered or first floor).
+  - Only active sites/buildings/floors with at least one active desk (resource type Desk) in an active area are offered.
+    Inactive areas/desks are not shown; active desks with `IsBookable = false` show as "Not bookable".
+  - **Defaults from the site's effective policy:** first allowed slot (full day → morning → afternoon → custom), first
+    bookable day (today, unless the workday is over or it is a blocked weekend day), custom times = workday capped at
+    `MaxDuration`. The date field is limited to today…today+`MaxDaysAhead`; a date outside the range is kept and the
+    policy violations are shown above the grid (desks stay visible, booking is disabled).
+  - **Remember last choice:** the last floor shown is kept in a functional cookie `ob.lastFloor` (HttpOnly, SameSite=Lax,
+    1 year, validated against the location tree) – no schema change. Date and slot are not remembered.
+  - **Privacy (open question):** until the product owner decides, the grid shows only *whether* a desk is taken
+    (`Booked`/`Yours`), never by whom – for every role. T17 (occupancy) will apply the decided privacy setting.
+  - **Booking:** a free desk opens a confirmation dialog (desk, place, time in site local time + zone); the POST calls
+    `IBookingService.CreateAsync` for the signed-in user only (booking for others stays in the service, UI later).
+    Result → PRG redirect to the same grid with a toast: success = green, conflict (e.g. "Desk already booked for the
+    selected time.") = warning, other failures = danger with the service's message. Form values (floor) are only used
+    for the redirect; authorization uses the desk's site from the database.
+  - Status is never colour-only (text "Free/Booked/Yours/Not bookable"); colours come from the `--ob-desk-*` tokens.
+  - **Write lock (amends ADR-033):** found while testing – with several simultaneous requests for the same desk the
+    exclusion-constraint inserts deadlock in chains (each cycle detected only after `deadlock_timeout`), retries re-form
+    the cycles and requests could fail after ~40 s. Create and reschedule now run in a transaction that first takes
+    `pg_advisory_xact_lock` keys for the desk and the booking's user (sorted; `IBookingWriteLock`, provider-specific in
+    `Persistence/PostgreSql/`). Contenders queue, the next one sees the committed booking and gets the normal conflict;
+    `MaxActiveBookingsPerUser` becomes exact per user. The exclusion constraints remain the guarantee.
+- **Consequences:** a SQL Server provider needs an `IBookingWriteLock` with `sp_getapplock`. T16 reuses the result
+  messages; T17/T17b reuse `IDeskAvailabilityQueries` statuses and the desk tile styles.
+
 ---
 
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
   mapping tool required before v1.0 (T17b); details to be agreed when the task starts.
-- Privacy: may regular users see *who* booked a desk, or only that it is occupied?
+- Privacy: may regular users see *who* booked a desk, or only that it is occupied? (T15 shows only occupied – ADR-034.)
 - UI language: English only, or localization (e.g. Swedish/German) later?
 - Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
 - Should users have a "home site" defaulted from AD office attribute?

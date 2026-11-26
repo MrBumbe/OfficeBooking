@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Infrastructure.Persistence.Interceptors;
 
 namespace OfficeBooking.Infrastructure.Persistence.PostgreSql;
@@ -16,6 +17,7 @@ internal static class PostgreSqlPersistence
     public static IServiceCollection AddPostgreSqlPersistence(this IServiceCollection services, string connectionString)
     {
         services.AddSingleton<IDbExceptionTranslator, PostgreSqlExceptionTranslator>();
+        services.AddScoped<IBookingWriteLock, PostgreSqlBookingWriteLock>();
         services.AddDbContext<AppDbContext>((sp, options) => Configure(options, connectionString)
             .AddInterceptors(
                 sp.GetRequiredService<AuditableEntityStampInterceptor>(),

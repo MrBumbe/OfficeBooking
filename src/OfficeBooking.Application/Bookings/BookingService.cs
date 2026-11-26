@@ -17,7 +17,9 @@ namespace OfficeBooking.Application.Bookings;
 /// <remarks>
 /// Every command validates against the site's effective booking policy (<see cref="IBookingPolicyResolver"/>), pre-checks
 /// overlaps for a friendly message and relies on the database exclusion constraints for the guarantee: a race lost at the
-/// database arrives as <see cref="BookingConflictException"/> and becomes <see cref="BookingOutcome.Conflict"/>. Site ids
+/// database arrives as <see cref="BookingConflictException"/> and becomes <see cref="BookingOutcome.Conflict"/>. Create and
+/// reschedule run in a transaction that first locks the desk and the user (<see cref="IBookingWriteLock"/>), so
+/// concurrent requests for them queue instead of deadlocking. Site ids
 /// used for authorization are read from the database. Each change also writes an outbox message (same transaction).
 /// </remarks>
 public interface IBookingService
@@ -40,6 +42,7 @@ public sealed partial class BookingService(
     IAccessScope scope,
     ICurrentActor actor,
     IBookingPolicyResolver policies,
+    IBookingWriteLock writeLock,
     IClock clock,
     ILogger<BookingService> logger) : IBookingService
 {
@@ -103,6 +106,9 @@ public sealed partial class BookingService(
             return BookingResult.Unavailable("This desk cannot be booked right now.");
         }
 
+        // Desk + user lock: concurrent requests for the same desk or user queue here instead of deadlocking at the
+        // exclusion constraints, and the active-booking count below is exact for this user.
+        await using var write = await writeLock.AcquireAsync([desk.Id, userId], cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var evaluated = await EvaluateAsync(desk, input.Request, userId, null, now, action, cancellationToken).ConfigureAwait(false);
         if (evaluated.Failure is { } failure)
@@ -128,6 +134,7 @@ public sealed partial class BookingService(
             return saved;
         }
 
+        await write.CommitAsync(cancellationToken).ConfigureAwait(false);
         LogCreated(booking.Id, desk.Code, userId, startUtc, endUtc);
         return BookingResult.Ok(Summarize(booking, desk));
     }
@@ -252,6 +259,7 @@ public sealed partial class BookingService(
             }
         }
 
+        await using var write = await writeLock.AcquireAsync([desk.Id, booking.UserId], cancellationToken).ConfigureAwait(false);
         var evaluated = await EvaluateAsync(desk, input.Request, booking.UserId, booking.Id, now, action, cancellationToken).ConfigureAwait(false);
         if (evaluated.Failure is { } policyFailure)
         {
@@ -283,6 +291,7 @@ public sealed partial class BookingService(
             return saved;
         }
 
+        await write.CommitAsync(cancellationToken).ConfigureAwait(false);
         LogRescheduled(booking.Id, desk.Code, booking.UserId, startUtc, endUtc);
         return BookingResult.Ok(Summarize(booking, desk));
     }

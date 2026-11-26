@@ -32,6 +32,9 @@
   enricher) and builds the service with a `FakeClock`. Call it synchronously in the flow that uses it; for parallel
   callers create one per task (`Bookings/BookingServiceTests` – concurrent double booking, a race lost at the database
   made deterministic with an uncommitted conflicting insert in a second transaction).
+  `actor.Create<T>()` builds another application service (e.g. `DeskAvailabilityQueries`) in the same scope and clock.
+- Page tests that book through the UI (`Web/BookingPageTests`) use the real clock: create a site with its own open
+  policy and use dates relative to today in the site's time zone.
 - Tests that need a broken or different configuration build their own `WebApplicationFactory` and switch off
   migrate/seed.
 - Logging (T08): the fixture writes the rolling file to `factory.LogDirectory` (temp, deleted after the run) and flushes
