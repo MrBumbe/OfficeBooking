@@ -8,7 +8,7 @@ using OfficeBooking.Web.Ui;
 namespace OfficeBooking.Web.Pages.Admin.Sites.Desks;
 
 /// <summary>Edit a desk, incl. moving it to another area of the same site. Authorized against the desk's stored site.</summary>
-public class EditModel(ILocationAdminService service) : PageModel
+public class EditModel(ILocationAdminService service, IEquipmentAdminService equipment) : PageModel
 {
     [BindProperty]
     public DeskForm Input { get; set; } = new();
@@ -28,6 +28,8 @@ public class EditModel(ILocationAdminService service) : PageModel
 
     public bool IsConflict { get; private set; }
 
+    public DeskEquipmentFields Equipment { get; private set; } = null!;
+
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken) =>
         await LoadAsync(id, cancellationToken) ?? Page();
 
@@ -40,6 +42,15 @@ public class EditModel(ILocationAdminService service) : PageModel
         }
 
         (Input, RowVersion) = (posted, postedVersion);
+
+        // Show what was posted; inactive tags the desk has stay listed even when unticked.
+        var stored = Equipment.Selected;
+        Equipment = Equipment with
+        {
+            Options = [.. Equipment.Options.Where(o => o.IsActive || stored.Contains(o.Id) || Input.EquipmentTagIds.Contains(o.Id))],
+            Selected = [.. Input.EquipmentTagIds],
+            AlwaysShown = stored,
+        };
         if (!ModelState.IsValid)
         {
             return Page();
@@ -76,7 +87,17 @@ public class EditModel(ILocationAdminService service) : PageModel
         IsActive = desk.IsActive;
         Path = desk.Path;
         RowVersion = desk.RowVersion;
-        Input = new DeskForm { Code = desk.Code, Name = desk.Name, AreaId = desk.Path.AreaId!.Value, IsBookable = desk.IsBookable };
+        Input = new DeskForm
+        {
+            Code = desk.Code,
+            Name = desk.Name,
+            AreaId = desk.Path.AreaId!.Value,
+            IsBookable = desk.IsBookable,
+            Note = desk.Note,
+            EquipmentTagIds = [.. desk.EquipmentTagIds],
+        };
+        var options = await equipment.ListOptionsAsync(desk.Path.SiteId, cancellationToken);
+        Equipment = new DeskEquipmentFields(desk.Path.SiteId, options.Value ?? [], desk.EquipmentTagIds);
 
         var areas = await service.ListAreaOptionsAsync(desk.Path.SiteId, cancellationToken);
         AreaOptions = [.. (areas.Value ?? []).Select(a => new SelectListItem(a.IsActive ? a.Label : $"{a.Label} (inactive)", a.Id.ToString()))];

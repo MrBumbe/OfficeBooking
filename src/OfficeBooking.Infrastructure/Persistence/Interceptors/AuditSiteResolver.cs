@@ -10,7 +10,7 @@ namespace OfficeBooking.Infrastructure.Persistence.Interceptors;
 /// <summary>
 /// Finds the site an audited entity belongs to (<c>audit_entries.site_id</c>, used to scope the audit viewer per site).
 /// Floors, areas, bookings and floor plans only reference their parent (area → floor → building → site, booking → desk,
-/// plan → floor, plan area → plan), so the hierarchy is walked: first through the entities the
+/// plan → floor, plan area → plan, desk equipment → desk), so the hierarchy is walked: first through the entities the
 /// context tracks (also ones added or deleted in this save), then with one database query per missing level.
 /// </summary>
 /// <remarks>Usage: <see cref="Collect"/> all entries, <see cref="Load"/>/<see cref="LoadAsync"/>, then <see cref="Resolve"/>.</remarks>
@@ -94,6 +94,8 @@ internal sealed class AuditSiteResolver
         FloorPlan plan => SiteOfFloor(plan.FloorId),
         FloorPlanDesk placement => SiteOfDesk(placement.DeskId),
         FloorPlanArea shape => SiteOfPlan(shape.FloorPlanId),
+        EquipmentTag tag => tag.SiteId,
+        DeskEquipment equipment => SiteOfDesk(equipment.DeskId),
         _ => null,
     };
 

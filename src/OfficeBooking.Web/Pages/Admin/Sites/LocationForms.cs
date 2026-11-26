@@ -66,7 +66,15 @@ public sealed class DeskForm
     [Display(Name = "Bookable")]
     public bool IsBookable { get; set; } = true;
 
-    public DeskInput ToInput() => new(Code, Name, AreaId, IsBookable);
+    /// <summary>Plain-text note shown in the booking dialog (T17f).</summary>
+    [StringLength(Desk.NoteMaxLength)]
+    public string? Note { get; set; }
+
+    /// <summary>Ticked equipment tags (T17f). Unticked boxes are not posted, so an empty list removes all tags.</summary>
+    [Display(Name = "Equipment")]
+    public List<Guid> EquipmentTagIds { get; set; } = [];
+
+    public DeskInput ToInput() => new(Code, Name, AreaId, IsBookable, Note, EquipmentTagIds);
 }
 
 /// <summary>Bulk-add desks form.</summary>

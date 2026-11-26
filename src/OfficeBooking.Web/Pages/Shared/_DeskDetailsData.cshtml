@@ -1,0 +1,4 @@
+@model OfficeBooking.Application.Bookings.FloorAvailability
+@* Desk details for the booking dialog (T17f). Json.Serialize escapes <, > and & so no value can close the script element;
+   the block is data (application/json), never executed. *@
+<script type="application/json" id="@DeskDetailsData.ElementId">@Json.Serialize(DeskDetailsData.For(Model))</script>

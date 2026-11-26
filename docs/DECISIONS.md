@@ -698,6 +698,32 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** Unlabelled dots are small touch targets on phones (≈ 16 px); zoom helps. T17f adds desk details to
   the booking dialog opened from a dot.
 
+## ADR-041 – Desk equipment tags, desk notes and the desk details dialog (T17f)
+- **Date:** 2026-11-26 · **Status:** Accepted (product owner: tags + free text, details in the existing booking dialog)
+- **Decision:**
+  - **Model:** `EquipmentTag` per site (name unique per site, case-insensitive pre-check + unique index; sort order;
+    soft delete) and `DeskEquipment` (desk ↔ tag, unique pair, hard-deleted when unticked – nothing references it).
+    `Desk.Note`: optional plain text, max 500 characters, trimmed, line breaks kept (`\n`). All audited; the site of a
+    `DeskEquipment` entry is resolved through its desk.
+  - **Access:** like the location hierarchy (ADR-032) – Global Admins, Site Admins and Site Managers of the site
+    (`IEquipmentAdminService`, `CanManageSite` on the site read from the database). Pages `/Admin/Sites/{siteId}/Equipment`
+    (list, add, deactivate/reactivate, delete) and `/Admin/Sites/Equipment/{id}/Edit`; linked from the site page (also
+    for Site Managers).
+  - **Lifecycle:** a tag no desk uses can be deleted; a used tag is deactivated – it disappears from the booking dialog
+    and is no longer offered on desk forms, but desks keep the assignment (reactivating restores it).
+  - **Tagging desks:** checkboxes + note on the desk create/edit form (`DeskInput.EquipmentTagIds`/`Note`; `null` tags =
+    unchanged). Every tag must belong to the desk's site (otherwise rejected); a tag not yet on the desk must be active.
+    Not on the bulk-add form. The area page lists each desk's active tags.
+  - **Dialog:** on the booking and reschedule pages **every** desk (grid tile and plan marker) opens the existing dialog.
+    Free desks (slot bookable) show the book/move button; booked, own and not-bookable desks open it with details only
+    (status incl. who booked when visible, no submit button). Details: code/name, area, active tags (display order),
+    note, where/when. Tiles/markers of desks that cannot be booked are `<button>`s (keyboard accessible). The details
+    come from a JSON data block per page (`<script type="application/json">`, `Json.Serialize` escapes `<`, `>`, `&`)
+    and `booking.js` inserts them with `textContent` only – no HTML from user data. The occupancy view is unchanged
+    (no dialog there).
+- **Consequences:** Filtering desks by tag is backlog. T22's CSP: the JSON data block is not executed and needs no
+  `script-src` exception. Without JavaScript the details are not shown (the grid and inline confirmation still work).
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -712,7 +738,7 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - ~~Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?~~ → answered
   2026-11-26: yes – **per-site tag list + optional free-text note per desk**, shown in the booking dialog when a desk
   is clicked (plan or grid); booked/unavailable desks show the same dialog with details only. Filter by tag later
-  (backlog). Planned as T17f.
+  (backlog). Implemented in T17f (ADR-041).
 - ~~Desk labels on the floor plan~~ → answered 2026-11-26: rarely relevant → **per-site setting**, default hidden;
   the code stays in the tooltip, accessible name and dialog. Implemented in T17e (ADR-040).
 - ~~Desks as shapes on the floor plan~~ → answered 2026-11-26: desks may get a **size** (resize by dragging corners +

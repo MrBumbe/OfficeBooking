@@ -55,6 +55,12 @@
                         {
                             <span class="badge text-bg-warning ms-1" data-testid="desk-blocked">Not bookable</span>
                         }
+                        @if (desk.Equipment.Count > 0)
+                        {
+                            <div class="small text-body-secondary" data-testid="desk-equipment-list">
+                                <i class="bi bi-tags" aria-hidden="true"></i><span class="visually-hidden">Equipment:</span> @string.Join(", ", desk.Equipment)
+                            </div>
+                        }
                     </div>
                     <partial name="_ChildRowActions" model="new ChildRowActions(deskEditPage, area.Id, desk.Id, label, desk.IsActive, desk.CanDelete, deskHint, desk.IsBookable)" />
                 </li>

@@ -1,0 +1,108 @@
+@page "/Admin/Sites/{siteId:guid}/Equipment"
+@model OfficeBooking.Web.Pages.Admin.Sites.EquipmentModel
+@{
+    var e = Model.Equipment;
+    ViewData["Title"] = "Equipment – " + e.SiteName;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@e.SiteId">@e.SiteName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Equipment</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Equipment</h1>
+        <p class="ob-lead">Equipment tags of <strong>@e.SiteName</strong>, e.g. "Dual monitors" or "Height-adjustable". Tick them on a desk's edit page; people see them when they click the desk.</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-tags" aria-hidden="true"></i> Tags</div>
+            @if (e.Tags.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="equipment-empty">No equipment tags yet. Add the first one.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="equipment-tags">
+                    @foreach (var tag in e.Tags)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="equipment-tag-row" data-tag-name="@tag.Name">
+                            <div class="flex-grow-1 min-w-0">
+                                <span class="fw-medium text-break">@tag.Name</span>
+                                @if (!tag.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Inactive</span>
+                                }
+                                <div class="small text-body-secondary">@tag.DeskCount @(tag.DeskCount == 1 ? "desk" : "desks") · sort order @tag.SortOrder</div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <a class="btn btn-sm btn-outline-secondary" asp-page="/Admin/Sites/EquipmentEdit" asp-route-id="@tag.Id"
+                                   aria-label="Edit @tag.Name" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                @if (tag.IsActive)
+                                {
+                                    <form method="post" asp-page-handler="Deactivate" asp-route-siteId="@e.SiteId" asp-route-tagId="@tag.Id"
+                                          data-confirm="Deactivate @tag.Name? It is no longer shown to people or offered on desks. Desks keep it, so reactivating restores it.">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Deactivate @tag.Name" title="Deactivate">
+                                            <i class="bi bi-slash-circle" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <form method="post" asp-page-handler="Reactivate" asp-route-siteId="@e.SiteId" asp-route-tagId="@tag.Id">
+                                        <button type="submit" class="btn btn-sm btn-outline-success" aria-label="Reactivate @tag.Name" title="Reactivate">
+                                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                }
+                                @if (tag.CanDelete)
+                                {
+                                    <form method="post" asp-page-handler="Delete" asp-route-siteId="@e.SiteId" asp-route-tagId="@tag.Id"
+                                          data-confirm="Delete @tag.Name? This cannot be undone.">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete @tag.Name" title="Delete">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card">
+            <form method="post" asp-route-siteId="@e.SiteId" class="card-body" data-testid="add-equipment-form">
+                <h2 class="ob-fieldset-title">Add a tag</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="row g-2">
+                    <div class="col-sm-8">
+                        <label asp-for="Input.Name" class="form-label small"></label>
+                        <input asp-for="Input.Name" class="form-control" placeholder="e.g. Dual monitors" autocomplete="off" />
+                        <span asp-validation-for="Input.Name" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="col-sm-4">
+                        <label asp-for="Input.SortOrder" class="form-label small"></label>
+                        <input asp-for="Input.SortOrder" class="form-control" />
+                        <span asp-validation-for="Input.SortOrder" class="invalid-feedback d-block"></span>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-2">Unique on the site. Lower sort orders are listed first.</p>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add tag</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

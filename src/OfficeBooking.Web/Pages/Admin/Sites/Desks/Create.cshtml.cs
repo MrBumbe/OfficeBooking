@@ -6,12 +6,14 @@ using OfficeBooking.Web.Ui;
 namespace OfficeBooking.Web.Pages.Admin.Sites.Desks;
 
 /// <summary>Add one desk to an area (scope checked by the service against the area's site).</summary>
-public class CreateModel(ILocationAdminService service) : PageModel
+public class CreateModel(ILocationAdminService service, IEquipmentAdminService equipment) : PageModel
 {
     [BindProperty]
     public DeskForm Input { get; set; } = new();
 
     public LocationPath Path { get; private set; } = null!;
+
+    public DeskEquipmentFields Equipment { get; private set; } = null!;
 
     public async Task<IActionResult> OnGetAsync(Guid areaId, CancellationToken cancellationToken) =>
         await LoadAsync(areaId, cancellationToken) ?? Page();
@@ -56,6 +58,8 @@ public class CreateModel(ILocationAdminService service) : PageModel
 
         var value = area.Value!;
         Path = value.Path.WithArea(value.Id, value.Name, value.IsActive);
+        var options = await equipment.ListOptionsAsync(Path.SiteId, cancellationToken);
+        Equipment = new DeskEquipmentFields(Path.SiteId, options.Value ?? [], Input.EquipmentTagIds);
         return null;
     }
 }

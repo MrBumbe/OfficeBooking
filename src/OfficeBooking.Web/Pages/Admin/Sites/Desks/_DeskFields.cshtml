@@ -21,4 +21,10 @@
         </div>
         <div id="bookable-help" class="form-text">Turn off to block new bookings temporarily (e.g. broken equipment).</div>
     </div>
+    <div class="col-12">
+        <label asp-for="Note" class="form-label">Note <span class="text-body-secondary">(optional)</span></label>
+        <textarea asp-for="Note" class="form-control" rows="3" maxlength="@OfficeBooking.Domain.Locations.Desk.NoteMaxLength" aria-describedby="note-help"></textarea>
+        <div id="note-help" class="form-text">Shown when someone clicks the desk, e.g. "Next to the printer". Plain text, up to @OfficeBooking.Domain.Locations.Desk.NoteMaxLength characters.</div>
+        <span asp-validation-for="Note" class="invalid-feedback d-block"></span>
+    </div>
 </div>

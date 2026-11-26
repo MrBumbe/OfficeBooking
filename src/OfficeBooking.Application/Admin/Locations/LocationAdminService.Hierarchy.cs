@@ -148,6 +148,9 @@ public sealed partial class LocationAdminService
             .Select(d => new DeskListItem(d.Id, d.Code, d.Name, d.IsActive, d.IsBookable, !db.Bookings.Any(b => b.DeskId == d.Id)))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        var equipment = await EquipmentNamesAsync(
+            db.DeskEquipment.Where(e => db.Desks.Any(d => d.Id == e.DeskId && d.AreaId == areaId)), cancellationToken).ConfigureAwait(false);
+        desks = [.. desks.Select(d => equipment.TryGetValue(d.Id, out var names) ? d with { Equipment = names } : d)];
 
         return AdminResult<AreaDetails>.Ok(new AreaDetails(
             area!.Id, path!, area.Name, area.SortOrder, area.IsActive, RowVersions.Get(db.Areas.Entry(area)), desks));
@@ -205,8 +208,16 @@ public sealed partial class LocationAdminService
         }
 
         var path = await PathToAreaAsync(desk!.AreaId, cancellationToken).ConfigureAwait(false);
+        var tagIds = await db.DeskEquipment.AsNoTracking()
+            .Where(e => e.DeskId == deskId)
+            .Select(e => e.EquipmentTagId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
         return AdminResult<DeskDetails>.Ok(new DeskDetails(
-            desk.Id, path!, desk.Code, desk.Name, desk.IsBookable, desk.IsActive, RowVersions.Get(db.Desks.Entry(desk))));
+            desk.Id, path!, desk.Code, desk.Name, desk.IsBookable, desk.IsActive, RowVersions.Get(db.Desks.Entry(desk)), desk.Note)
+        {
+            EquipmentTagIds = tagIds,
+        });
     }
 
     public async Task<AdminResult<Guid>> CreateDeskAsync(DeskInput input, CancellationToken cancellationToken = default)
@@ -225,6 +236,7 @@ public sealed partial class LocationAdminService
         try
         {
             desk = Desk.Create(siteId!.Value, input.AreaId, input.Code!, input.Name);
+            desk.SetNote(input.Note);
         }
         catch (DomainValidationException ex)
         {
@@ -235,6 +247,11 @@ public sealed partial class LocationAdminService
         if (await DeskCodeTakenAsync(desk, cancellationToken).ConfigureAwait(false))
         {
             return AdminResult<Guid>.From(Duplicate(nameof(DeskInput.Code), DeskCodeTaken));
+        }
+
+        if (await ApplyEquipmentAsync(desk, input.EquipmentTagIds, isNew: true, cancellationToken).ConfigureAwait(false) is { } equipmentError)
+        {
+            return AdminResult<Guid>.From(equipmentError);
         }
 
         db.Desks.Add(desk);
@@ -337,6 +354,7 @@ public sealed partial class LocationAdminService
         try
         {
             desk.Update(input.AreaId, input.Code!, input.Name, desk.ResourceType, desk.Capacity);
+            desk.SetNote(input.Note);
         }
         catch (DomainValidationException ex)
         {
@@ -355,6 +373,11 @@ public sealed partial class LocationAdminService
         if (await DeskCodeTakenAsync(desk, cancellationToken).ConfigureAwait(false))
         {
             return Duplicate(nameof(DeskInput.Code), DeskCodeTaken);
+        }
+
+        if (await ApplyEquipmentAsync(desk, input.EquipmentTagIds, isNew: false, cancellationToken).ConfigureAwait(false) is { } equipmentError)
+        {
+            return equipmentError;
         }
 
         var saved = await SaveAsync(DeskFieldForConstraint, cancellationToken).ConfigureAwait(false);
@@ -409,6 +432,8 @@ public sealed partial class LocationAdminService
         var desk = await db.Desks.FirstOrDefaultAsync(d => d.Id == deskId, cancellationToken).ConfigureAwait(false);
         db.FloorPlanDesks.RemoveRange(
             await db.FloorPlanDesks.Where(p => p.DeskId == deskId).ToListAsync(cancellationToken).ConfigureAwait(false));
+        db.DeskEquipment.RemoveRange(
+            await db.DeskEquipment.Where(e => e.DeskId == deskId).ToListAsync(cancellationToken).ConfigureAwait(false));
         return await DeleteCoreAsync(
             db.Desks, desk, desk?.SiteId, "Desk",
             () => db.Bookings.AnyAsync(b => b.DeskId == deskId, cancellationToken),
@@ -625,7 +650,65 @@ public sealed partial class LocationAdminService
         db.Desks.AnyAsync(d => d.Id != desk.Id && d.SiteId == desk.SiteId && d.Code == desk.Code, cancellationToken);
 
     private static (string Field, string Message) DeskFieldForConstraint(string? constraint) =>
-        (nameof(DeskInput.Code), DeskCodeTaken);
+        constraint?.Contains("equipment", StringComparison.OrdinalIgnoreCase) == true
+            ? (nameof(DeskInput.EquipmentTagIds), "The desk's equipment was just changed by someone else. Reload the page and try again.")
+            : (nameof(DeskInput.Code), DeskCodeTaken);
+
+    /// <summary>
+    /// Sets the desk's equipment tags to <paramref name="tagIds"/> (tracked adds/removes, audited). Every tag must belong to
+    /// the desk's site; a tag that is not on the desk yet must be active (inactive ones may stay). <c>null</c> = unchanged.
+    /// </summary>
+    private async Task<AdminResult?> ApplyEquipmentAsync(Desk desk, IReadOnlyList<Guid>? tagIds, bool isNew, CancellationToken cancellationToken)
+    {
+        if (tagIds is null)
+        {
+            return null;
+        }
+
+        var wanted = tagIds.ToHashSet();
+        var tags = wanted.Count == 0
+            ? []
+            : await db.EquipmentTags.AsNoTracking()
+                .Where(t => wanted.Contains(t.Id))
+                .Select(t => new TagRef(t.Id, t.SiteId, t.IsActive))
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        if (tags.Count != wanted.Count || tags.Any(t => t.SiteId != desk.SiteId))
+        {
+            LogInvalid("EquipmentTagIds.OtherSite");
+            return AdminResult.Invalid(nameof(DeskInput.EquipmentTagIds), "Select equipment from this desk's site.");
+        }
+
+        var current = isNew
+            ? []
+            : await db.DeskEquipment.Where(e => e.DeskId == desk.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var currentIds = current.Select(e => e.EquipmentTagId).ToHashSet();
+        if (tags.Any(t => !t.IsActive && !currentIds.Contains(t.Id)))
+        {
+            LogInvalid("EquipmentTagIds.Inactive");
+            return AdminResult.Invalid(nameof(DeskInput.EquipmentTagIds), "Inactive equipment tags cannot be added to a desk.");
+        }
+
+        db.DeskEquipment.RemoveRange(current.Where(e => !wanted.Contains(e.EquipmentTagId)));
+        db.DeskEquipment.AddRange(wanted.Where(id => !currentIds.Contains(id)).Select(id => DeskEquipment.Create(desk.Id, id)));
+        return null;
+    }
+
+    private sealed record TagRef(Guid Id, Guid SiteId, bool IsActive);
+
+    /// <summary>Names of the active tags per desk for the given assignments, in display order.</summary>
+    private async Task<Dictionary<Guid, IReadOnlyList<string>>> EquipmentNamesAsync(IQueryable<DeskEquipment> assignments, CancellationToken cancellationToken)
+    {
+        var rows = await (
+                from e in assignments.AsNoTracking()
+                join t in db.EquipmentTags on e.EquipmentTagId equals t.Id
+                where t.IsActive
+                orderby t.SortOrder, t.Name
+                select new { e.DeskId, t.Name })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return rows.GroupBy(r => r.DeskId).ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => r.Name)]);
+    }
 
     private Task<Guid?> SiteOfBuildingAsync(Guid buildingId, CancellationToken cancellationToken) =>
         db.Buildings.Where(b => b.Id == buildingId).Select(b => (Guid?)b.SiteId).FirstOrDefaultAsync(cancellationToken);

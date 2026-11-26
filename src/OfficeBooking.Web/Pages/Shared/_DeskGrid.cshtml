@@ -1,6 +1,7 @@
 @model DeskGrid
 @using OfficeBooking.Application.Bookings
-@* Desks of one floor per area (T15/T16). Status is always written out, never colour only. *@
+@* Desks of one floor per area (T15/T16). Status is always written out, never colour only. Every tile opens the desk
+   dialog (data-ob-desk, T17f): free desks to book, other desks to show their details. *@
 @{
     var a = Model.Availability;
 }
@@ -29,7 +30,7 @@
                         @if (bookable)
                         {
                             <a class="@css is-bookable" href="@Model.ConfirmUrl(desk.Id)"
-                               data-ob-book="@desk.Id" data-ob-label="@desk.Label" data-testid="desk" data-desk-code="@desk.Code" data-status="@status"
+                               data-ob-book="@desk.Id" data-ob-desk="@desk.Id" data-ob-label="@desk.Label" data-testid="desk" data-desk-code="@desk.Code" data-status="@status"
                                aria-label="@Model.ActionLabel @desk.Label@(current ? " (current desk)" : "")">
                                 <span class="ob-desk-code">@desk.Code</span>
                                 @if (!string.IsNullOrEmpty(desk.Name))
@@ -41,18 +42,21 @@
                         }
                         else
                         {
-                            <div class="@css" data-testid="desk" data-desk-code="@desk.Code" data-status="@status">
+                            var person = desk.BookedBy is { Length: > 0 } name ? $" – {name}" : string.Empty;
+                            <button type="button" class="@css is-details" data-ob-desk="@desk.Id" data-ob-label="@desk.Label"
+                                    aria-label="Desk @desk.Label: @DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")@person. Show details"
+                                    data-testid="desk" data-desk-code="@desk.Code" data-status="@status">
                                 <span class="ob-desk-code">@desk.Code</span>
                                 @if (!string.IsNullOrEmpty(desk.Name))
                                 {
                                     <span class="ob-desk-name">@desk.Name</span>
                                 }
                                 <span class="ob-desk-state">@DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")</span>
-                                @if (desk.BookedBy is { Length: > 0 } person)
+                                @if (desk.BookedBy is { Length: > 0 } bookedBy)
                                 {
-                                    <span class="ob-desk-person" title="@person" data-testid="desk-booked-by">@person</span>
+                                    <span class="ob-desk-person" title="@bookedBy" data-testid="desk-booked-by">@bookedBy</span>
                                 }
-                            </div>
+                            </button>
                         }
                     </li>
                 }

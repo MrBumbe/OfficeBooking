@@ -118,6 +118,12 @@ public sealed record AreaAvailability(Guid Id, string Name, IReadOnlyList<DeskAv
 /// current user to see it (<see cref="BookedByVisibility"/>), else <c>null</c>.</summary>
 public sealed record DeskAvailability(Guid Id, string Code, string? Name, DeskStatus Status, string? BookedBy = null)
 {
+    /// <summary>Names of the desk's active equipment tags in display order (T17f).</summary>
+    public IReadOnlyList<string> Equipment { get; init; } = [];
+
+    /// <summary>The desk's plain-text note (T17f), or <c>null</c>.</summary>
+    public string? Note { get; init; }
+
     /// <summary>Code, plus the friendly name when the desk has one.</summary>
     public string Label => string.IsNullOrEmpty(Name) ? Code : $"{Code} ({Name})";
 }

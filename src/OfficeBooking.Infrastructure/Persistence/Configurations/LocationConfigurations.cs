@@ -81,6 +81,7 @@ internal sealed class DeskConfiguration : IEntityTypeConfiguration<Desk>
             .IsRequired();
         builder.Property(e => e.QrToken).HasMaxLength(Desk.QrTokenMaxLength);
         builder.Property(e => e.ExternalId).HasMaxLength(Desk.ExternalIdMaxLength);
+        builder.Property(e => e.Note).HasMaxLength(Desk.NoteMaxLength);
 
         builder.HasIndex(e => new { e.SiteId, e.Code }).IsUnique();
         builder.HasIndex(e => e.QrToken).IsUnique();
@@ -147,5 +148,34 @@ internal sealed class FloorPlanAreaConfiguration : IEntityTypeConfiguration<Floo
 
         builder.HasOne<FloorPlan>().WithMany().HasForeignKey(e => e.FloorPlanId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Area>().WithMany().HasForeignKey(e => e.AreaId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class EquipmentTagConfiguration : IEntityTypeConfiguration<EquipmentTag>
+{
+    public void Configure(EntityTypeBuilder<EquipmentTag> builder)
+    {
+        builder.HasSoftDeletableEntityBase();
+        builder.Property(e => e.Name).HasMaxLength(EquipmentTag.NameMaxLength).IsRequired();
+
+        // Unique per site (case-insensitive duplicates are rejected by the admin service, T17f).
+        builder.HasIndex(e => new { e.SiteId, e.Name }).IsUnique();
+
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class DeskEquipmentConfiguration : IEntityTypeConfiguration<DeskEquipment>
+{
+    public void Configure(EntityTypeBuilder<DeskEquipment> builder)
+    {
+        builder.ToTable("desk_equipment");
+        builder.HasEntityKey();
+        builder.HasIndex(e => new { e.DeskId, e.EquipmentTagId }).IsUnique();
+        builder.HasIndex(e => e.EquipmentTagId);
+
+        // Restrict: assignments are audited, so the services remove them as tracked changes (no database cascade).
+        builder.HasOne<Desk>().WithMany().HasForeignKey(e => e.DeskId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<EquipmentTag>().WithMany().HasForeignKey(e => e.EquipmentTagId).OnDelete(DeleteBehavior.Restrict);
     }
 }

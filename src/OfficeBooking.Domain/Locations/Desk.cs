@@ -10,6 +10,7 @@ public sealed class Desk : SoftDeletableEntity, IAudited
     public const int ExternalIdMaxLength = 100;
     public const int QrTokenMaxLength = 64;
     public const int MaxCapacity = 500;
+    public const int NoteMaxLength = 500;
 
     private Desk()
     {
@@ -42,6 +43,12 @@ public sealed class Desk : SoftDeletableEntity, IAudited
     public string? QrToken { get; private set; }
 
     public string? ExternalId { get; private set; }
+
+    /// <summary>
+    /// Optional plain-text note shown in the booking dialog (T17f), e.g. "Near the window, no docking station on Fridays".
+    /// Line breaks are kept; never rendered as HTML.
+    /// </summary>
+    public string? Note { get; private set; }
 
     /// <summary>True when new bookings may be made for this desk.</summary>
     public bool CanBeBooked => IsActive && IsBookable;
@@ -80,6 +87,10 @@ public sealed class Desk : SoftDeletableEntity, IAudited
     }
 
     public void SetBookable(bool isBookable) => IsBookable = isBookable;
+
+    /// <summary>Sets the note (trimmed; empty = none). Windows line breaks are normalized to <c>\n</c>.</summary>
+    public void SetNote(string? note) =>
+        Note = Guard.Optional(note?.Replace("\r\n", "\n", StringComparison.Ordinal), nameof(Note), NoteMaxLength);
 
     public void SetQrToken(string? token) => QrToken = Guard.Optional(token, nameof(QrToken), QrTokenMaxLength);
 }

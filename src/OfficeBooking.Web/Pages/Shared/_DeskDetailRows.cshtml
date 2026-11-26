@@ -1,0 +1,12 @@
+@* Desk detail rows of the booking dialog's <dl class="ob-details"> (T17f), filled by booking.js from the details data block.
+   Status only for desks that cannot be booked; equipment and note only when the desk has them. *@
+<dt data-ob-row="status" hidden>Status</dt>
+<dd data-ob-row="status" data-ob-field="status" data-testid="modal-status" hidden></dd>
+<dt>Area</dt>
+<dd data-ob-field="area" data-testid="modal-area"></dd>
+<dt data-ob-row="equipment" hidden>Equipment</dt>
+<dd data-ob-row="equipment" hidden>
+    <ul class="ob-tag-list list-unstyled mb-0" data-ob-field="equipment" data-testid="modal-equipment"></ul>
+</dd>
+<dt data-ob-row="note" hidden>Note</dt>
+<dd data-ob-row="note" class="ob-note" data-ob-field="note" data-testid="modal-note" hidden></dd>

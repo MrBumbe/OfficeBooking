@@ -20,6 +20,9 @@ public sealed record FloorPlanView(
     int UnplacedCount,
     bool ShowLabels = false)
 {
+    /// <summary>Markers that cannot be booked open the desk dialog with details only (T17f; pages with that dialog).</summary>
+    public bool OpensDetails { get; init; }
+
     /// <summary>Booking / reschedule view: a free desk (when the slot can be booked) links to <paramref name="confirmUrl"/> and opens the dialog.</summary>
     public static FloorPlanView ForAvailability(
         FloorPlanLayout layout,
@@ -54,7 +57,8 @@ public sealed record FloorPlanView(
                 current));
         }
 
-        return Create(layout, $"Floor plan of {availability.FloorName}, {availability.BuildingName}", markers, AreaShapes(layout, availability.Areas.Select(a => (a.Id, a.Name))), unplaced);
+        return Create(layout, $"Floor plan of {availability.FloorName}, {availability.BuildingName}", markers, AreaShapes(layout, availability.Areas.Select(a => (a.Id, a.Name))), unplaced)
+            with { OpensDetails = true };
     }
 
     /// <summary>Occupancy view: read-only markers; the description lists the day's bookings (and who, when visible).</summary>

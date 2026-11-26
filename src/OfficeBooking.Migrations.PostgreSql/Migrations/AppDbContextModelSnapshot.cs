@@ -419,6 +419,11 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
                     b.Property<string>("QrToken")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -458,6 +463,101 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         {
                             t.HasCheckConstraint("ck_desks_capacity", "capacity >= 1");
                         });
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.DeskEquipment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DeskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("desk_id");
+
+                    b.Property<Guid>("EquipmentTagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("equipment_tag_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_desk_equipment");
+
+                    b.HasIndex("EquipmentTagId")
+                        .HasDatabaseName("ix_desk_equipment_equipment_tag_id");
+
+                    b.HasIndex("DeskId", "EquipmentTagId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_desk_equipment_desk_id_equipment_tag_id");
+
+                    b.ToTable("desk_equipment", (string)null);
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.EquipmentTag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeactivatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deactivated_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_equipment_tags");
+
+                    b.HasIndex("SiteId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_equipment_tags_site_id_name");
+
+                    b.ToTable("equipment_tags", (string)null);
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Locations.Floor", b =>
@@ -1321,6 +1421,33 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_desks_sites_site_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.DeskEquipment", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Desk", null)
+                        .WithMany()
+                        .HasForeignKey("DeskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_desk_equipment_desks_desk_id");
+
+                    b.HasOne("OfficeBooking.Domain.Locations.EquipmentTag", null)
+                        .WithMany()
+                        .HasForeignKey("EquipmentTagId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_desk_equipment_equipment_tags_equipment_tag_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.EquipmentTag", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_equipment_tags_sites_site_id");
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Locations.Floor", b =>

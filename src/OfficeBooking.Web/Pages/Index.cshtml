@@ -153,36 +153,50 @@
 
 <partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!))" />
 
-@if (a.CanBook)
-{
-    <div class="modal fade" id="book-modal" tabindex="-1" aria-labelledby="book-modal-title" aria-hidden="true" data-testid="book-modal">
-        <div class="modal-dialog modal-dialog-centered">
-            <form method="post" asp-page-handler="Book" class="modal-content">
-                @{ BookingFields(a, null); }
-                <div class="modal-header">
-                    <h2 class="modal-title h5" id="book-modal-title">Book desk <span data-ob-desk-label></span>?</h2>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <dl class="ob-details mb-0">
-                        <dt>Desk</dt>
-                        <dd data-ob-desk-label></dd>
-                        <dt>Where</dt>
-                        <dd>@a.FloorName, @a.BuildingName, @a.SiteName</dd>
+@* One dialog for every desk (T17f): free desks can be booked from it, other desks show their details only. *@
+<partial name="_DeskDetailsData" model="a" />
+<div class="modal fade" id="book-modal" tabindex="-1" aria-labelledby="book-modal-title" aria-hidden="true" data-testid="book-modal">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" asp-page-handler="Book" class="modal-content">
+            @if (a.CanBook)
+            {
+                BookingFields(a, null);
+            }
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="book-modal-title">
+                    <span data-ob-mode="book">Book desk <span data-ob-desk-label></span>?</span>
+                    <span data-ob-mode="details" hidden>Desk <span data-ob-desk-label></span></span>
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="ob-details mb-0">
+                    <dt>Desk</dt>
+                    <dd data-ob-desk-label></dd>
+                    <partial name="_DeskDetailRows" />
+                    <dt>Where</dt>
+                    <dd>@a.FloorName, @a.BuildingName, @a.SiteName</dd>
+                    @if (a.StartLocal is { } dialogStart && a.EndLocal is { } dialogEnd)
+                    {
                         <dt>When</dt>
-                        <dd>@BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value) <span class="text-body-secondary small">(@a.TimeZoneId)</span></dd>
-                    </dl>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary" data-testid="modal-book">
+                        <dd>@BookingDisplay.FormatSlot(dialogStart, dialogEnd) <span class="text-body-secondary small">(@a.TimeZoneId)</span></dd>
+                    }
+                </dl>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <span data-ob-mode="book">Cancel</span><span data-ob-mode="details" hidden>Close</span>
+                </button>
+                @if (a.CanBook)
+                {
+                    <button type="submit" class="btn btn-primary" data-ob-mode="book" data-testid="modal-book">
                         <i class="bi bi-calendar-check" aria-hidden="true"></i> Book desk
                     </button>
-                </div>
-            </form>
-        </div>
+                }
+            </div>
+        </form>
     </div>
-}
+</div>
 
 @section Scripts {
     <script src="~/js/booking.js" asp-append-version="true"></script>

@@ -1043,3 +1043,66 @@ body {
 .ob-history-link:focus-visible {
   color: var(--ob-primary);
 }
+
+/* ---- Desk details (T17f) ------------------------------------------------------------------------------------- */
+
+/* Desks that cannot be booked are buttons that open the desk dialog with details only. */
+button.ob-desk {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
+button.ob-plan-desk {
+  font-family: inherit;
+}
+
+.ob-desk.is-details,
+.ob-plan-desk.is-details {
+  cursor: pointer;
+}
+
+.ob-desk.is-details:hover,
+.ob-desk.is-details:focus-visible {
+  box-shadow: var(--ob-shadow-md);
+}
+
+.ob-desk.is-details:focus-visible {
+  outline: 2px solid var(--ob-primary);
+  outline-offset: 2px;
+}
+
+.ob-plan-desk.is-details:hover {
+  z-index: 2;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ob-desk-color) 35%, transparent), 0 2px 6px rgba(16, 24, 40, .35);
+}
+
+.ob-details [hidden] {
+  display: none;
+}
+
+.ob-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.ob-tag {
+  padding: .15rem .55rem;
+  font-size: .8rem;
+  font-weight: 500;
+  color: var(--ob-primary-active);
+  background: color-mix(in srgb, var(--ob-primary) 10%, var(--ob-surface));
+  border: 1px solid color-mix(in srgb, var(--ob-primary) 25%, var(--ob-border));
+  border-radius: 999px;
+}
+
+.ob-note {
+  white-space: pre-line;
+}
+
+.ob-check-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: .25rem 1rem;
+}

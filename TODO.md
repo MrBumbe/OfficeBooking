@@ -264,7 +264,7 @@
     `FloorPlanLayout.ShowDeskLabels`, `is-unlabelled` dot markers. Tests: 117 domain, 153 application, 376 integration.
     GUI: booking/occupancy plan off + on, site edit/details, click on a dot opens the booking dialog (desktop + mobile).
 
-- [ ] **T17f – Desk equipment tags + desk details on click** *(deps: T17b, T17e)*
+- [x] **T17f – Desk equipment tags + desk details on click** *(deps: T17b, T17e)*
   - Owner 2026-11-26: **tags + free text**. Per-site equipment list managed by Site Admin / Site Manager (e.g. "Dual
     monitors", "Height-adjustable", "Docking station"; deactivate once used, no hardcoded tags) + per desk: tick tags
     and an optional free-text note (length-limited, plain text, encoded on output). All audited.
@@ -274,6 +274,11 @@
   - **Done when:** tag CRUD + desk assignment tests (allowed/forbidden, scope via `IAccessScope`, cross-site tag
     rejected); dialog shows details for free/booked/unavailable desks; GUI tested desktop + mobile; ADR + DATABASE.md.
   - Follow-up (backlog): filter desks by tag on the booking page.
+  - Done 2026-11-26 (ADR-041): `equipment_tags` + `desk_equipment` + `desks.note` (migration `DeskEquipmentAndNotes`),
+    `IEquipmentAdminService`, pages `/Admin/Sites/{siteId}/Equipment` + `/Admin/Sites/Equipment/{id}/Edit`, tags + note on
+    the desk form, tags on the area page, desk dialog for every desk on booking + reschedule pages (JSON data block,
+    `booking.js`). Tests: 124 domain, 153 application, 387 integration. GUI: tag admin, desk form, dialog for free /
+    booked / own desks from grid, plan marker and keyboard (desktop + mobile), reschedule dialog.
 
 - [ ] **T17g – Floor plan: desks as sized, rotatable shapes coloured by status** *(deps: T17b, T17e)*
   - Owner 2026-11-26: instead of a dot, a desk can cover its real footprint on the plan so the whole desk shows the

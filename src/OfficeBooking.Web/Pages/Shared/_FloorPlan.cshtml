@@ -2,7 +2,8 @@
 @using System.Globalization
 @* Floor plan with desk markers (T17b). Status is in each marker's accessible name and title, never colour only; the desk
    grid below the plan remains the full list (keyboard / screen reader fallback). Zoom and pan: floor-plan.js.
-   Desk codes as marker text only when the site's setting is on (T17e); otherwise markers are dots. *@
+   Desk codes as marker text only when the site's setting is on (T17e); otherwise markers are dots. With OpensDetails
+   (booking / reschedule) every marker opens the desk dialog (T17f). *@
 @{
     var inv = CultureInfo.InvariantCulture;
 }
@@ -35,8 +36,14 @@
                     if (m.Href is { } href)
                     {
                         <a class="@css is-bookable" href="@href" style="@pos" title="@m.Description"
-                           data-ob-book="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.ActionLabel"
+                           data-ob-book="@m.DeskId" data-ob-desk="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.ActionLabel"
                            data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</a>
+                    }
+                    else if (Model.OpensDetails)
+                    {
+                        <button type="button" class="@css is-details" style="@pos" title="@m.Description"
+                                data-ob-desk="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.Description. Show details"
+                                data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</button>
                     }
                     else
                     {

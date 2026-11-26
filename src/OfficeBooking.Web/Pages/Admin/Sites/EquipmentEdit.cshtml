@@ -1,0 +1,63 @@
+@page "/Admin/Sites/Equipment/{id:guid}/Edit"
+@model OfficeBooking.Web.Pages.Admin.Sites.EquipmentEditModel
+@{
+    var t = Model.Tag;
+    ViewData["Title"] = "Edit equipment tag " + t.Name;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@t.SiteId">@t.SiteName</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Equipment" asp-route-siteId="@t.SiteId">Equipment</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@t.Name</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex flex-wrap align-items-center gap-2">
+            <span>Edit equipment tag</span>
+            @if (!t.IsActive)
+            {
+                <span class="badge text-bg-secondary fs-6">Inactive</span>
+            }
+        </h1>
+        <p class="ob-lead">Renaming changes the tag on every desk that has it.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(nameof(OfficeBooking.Domain.Locations.EquipmentTag), t.Id, t.SiteId)" />
+    </div>
+</div>
+
+<div class="card ob-form-card">
+    <form method="post" class="card-body" data-testid="equipment-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        @if (Model.IsConflict)
+        {
+            <p class="mb-3"><a asp-page="EquipmentEdit" asp-route-id="@t.Id" data-testid="reload">Reload the latest version</a></p>
+        }
+        <input type="hidden" asp-for="RowVersion" />
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label asp-for="Input.Name" class="form-label"></label>
+                <input asp-for="Input.Name" class="form-control" autocomplete="off" />
+                <span asp-validation-for="Input.Name" class="invalid-feedback d-block"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="Input.SortOrder" class="form-label"></label>
+                <input asp-for="Input.SortOrder" class="form-control" />
+                <span asp-validation-for="Input.SortOrder" class="invalid-feedback d-block"></span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+            <a asp-page="/Admin/Sites/Equipment" asp-route-siteId="@t.SiteId" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

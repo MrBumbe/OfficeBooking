@@ -179,19 +179,42 @@ public sealed class DeskAvailabilityQueries(
         new(siteId, siteName, timeZoneId, buildingId, buildingName, floorId, floorName, options, request, startLocal, endLocal,
             violations, areas, own);
 
-    private Task<List<DeskRow>> LoadDesksAsync(Guid floorId, CancellationToken cancellationToken) =>
-        (from d in db.Desks.AsNoTracking()
-         join a in db.Areas on d.AreaId equals a.Id
-         where a.FloorId == floorId && a.IsActive && d.IsActive && d.ResourceType == ResourceType.Desk
-         orderby a.SortOrder, a.Name, d.Code
-         select new DeskRow(a.Id, a.Name, d.Id, d.Code, d.Name, d.IsBookable))
-        .ToListAsync(cancellationToken);
+    private async Task<List<DeskRow>> LoadDesksAsync(Guid floorId, CancellationToken cancellationToken)
+    {
+        var desks = await (
+                from d in db.Desks.AsNoTracking()
+                join a in db.Areas on d.AreaId equals a.Id
+                where a.FloorId == floorId && a.IsActive && d.IsActive && d.ResourceType == ResourceType.Desk
+                orderby a.SortOrder, a.Name, d.Code
+                select new DeskRow(a.Id, a.Name, d.Id, d.Code, d.Name, d.IsBookable, d.Note))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // Active equipment tags of the floor's desks (T17f), in the site's display order.
+        var equipment = (await (
+                    from e in db.DeskEquipment.AsNoTracking()
+                    join t in db.EquipmentTags on e.EquipmentTagId equals t.Id
+                    join d in db.Desks on e.DeskId equals d.Id
+                    join a in db.Areas on d.AreaId equals a.Id
+                    where a.FloorId == floorId && t.IsActive
+                    orderby t.SortOrder, t.Name
+                    select new { e.DeskId, t.Name })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false))
+            .GroupBy(r => r.DeskId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => r.Name)]);
+        return [.. desks.Select(d => equipment.TryGetValue(d.Id, out var names) ? d with { Equipment = names } : d)];
+    }
 
     private static List<AreaAvailability> Group(List<DeskRow> desks, Func<DeskRow, DeskStatus> status, Func<DeskRow, string?>? bookedBy = null) =>
         [.. desks
             .GroupBy(d => (d.AreaId, d.AreaName))
             .Select(g => new AreaAvailability(g.Key.AreaId, g.Key.AreaName,
-                [.. g.Select(d => new DeskAvailability(d.Id, d.Code, d.Name, status(d), bookedBy?.Invoke(d)))]))];
+                [.. g.Select(d => new DeskAvailability(d.Id, d.Code, d.Name, status(d), bookedBy?.Invoke(d))
+                {
+                    Equipment = d.Equipment,
+                    Note = d.Note,
+                })]))];
 
     private async Task<OwnBookingInfo?> FindOwnOverlapAsync(
         Guid userId, DateTimeOffset startUtc, DateTimeOffset endUtc, Guid? ignore, CancellationToken cancellationToken)
@@ -283,5 +306,8 @@ public sealed class DeskAvailabilityQueries(
         return date <= options.LastDate ? date : options.Today;
     }
 
-    private sealed record DeskRow(Guid AreaId, string AreaName, Guid Id, string Code, string? Name, bool IsBookable);
+    private sealed record DeskRow(Guid AreaId, string AreaName, Guid Id, string Code, string? Name, bool IsBookable, string? Note)
+    {
+        public IReadOnlyList<string> Equipment { get; init; } = [];
+    }
 }

@@ -316,6 +316,18 @@ public sealed partial class AuditQueries(IAppDbContext db, IAccessScope scope, I
                 return Pairs(await db.FloorPlanAreas.AsNoTracking().Where(x => ids.Contains(x.Id))
                     .Select(x => new { x.Id, Area = db.Areas.Where(a => a.Id == x.AreaId).Select(a => a.Name).FirstOrDefault() })
                     .ToListAsync(ct).ConfigureAwait(false), x => (x.Id, $"Area {x.Area ?? "?"} on plan"));
+            case nameof(EquipmentTag):
+                return Pairs(await db.EquipmentTags.AsNoTracking().Where(x => ids.Contains(x.Id))
+                    .Select(x => new { x.Id, Label = x.Name }).ToListAsync(ct).ConfigureAwait(false), x => (x.Id, x.Label));
+            case nameof(DeskEquipment):
+                return Pairs(await db.DeskEquipment.AsNoTracking().Where(x => ids.Contains(x.Id))
+                    .Select(x => new
+                    {
+                        x.Id,
+                        Desk = db.Desks.Where(d => d.Id == x.DeskId).Select(d => d.Code).FirstOrDefault(),
+                        Tag = db.EquipmentTags.Where(t => t.Id == x.EquipmentTagId).Select(t => t.Name).FirstOrDefault(),
+                    })
+                    .ToListAsync(ct).ConfigureAwait(false), x => (x.Id, $"{x.Desk ?? "?"} · {x.Tag ?? "?"}"));
             default:
                 return [];
         }

@@ -1,0 +1,36 @@
+@model OfficeBooking.Web.Pages.Admin.Sites.Desks.DeskEquipmentFields
+@* Equipment checkboxes of the desk form (T17f): the site's active tags plus inactive tags the desk already has. *@
+@{
+    var shown = Model.Shown.ToList();
+    var error = ViewContext.ViewData.ModelState.TryGetValue("Input.EquipmentTagIds", out var entry) ? entry.Errors.FirstOrDefault()?.ErrorMessage : null;
+}
+
+<fieldset class="mt-3" data-testid="desk-equipment">
+    <legend class="form-label fs-6 mb-1">Equipment</legend>
+    @if (shown.Count == 0)
+    {
+        <p class="small text-body-secondary mb-0" data-testid="desk-equipment-empty">
+            This site has no equipment tags yet.
+            <a asp-page="/Admin/Sites/Equipment" asp-route-siteId="@Model.SiteId">Add equipment tags</a>
+        </p>
+    }
+    else
+    {
+        <div class="ob-check-columns">
+            @foreach (var option in shown)
+            {
+                var id = $"equipment-{option.Id:N}";
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="Input.EquipmentTagIds" value="@option.Id" id="@id"
+                           checked="@Model.Selected.Contains(option.Id)" data-testid="desk-equipment-option" data-tag-name="@option.Name" />
+                    <label class="form-check-label" for="@id">@option.Name@(option.IsActive ? "" : " (inactive)")</label>
+                </div>
+            }
+        </div>
+        <div class="form-text">Shown to people when they click the desk. <a asp-page="/Admin/Sites/Equipment" asp-route-siteId="@Model.SiteId">Manage the site's equipment tags</a></div>
+    }
+    @if (error is not null)
+    {
+        <span class="invalid-feedback d-block">@error</span>
+    }
+</fieldset>

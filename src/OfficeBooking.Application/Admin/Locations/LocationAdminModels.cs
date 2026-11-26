@@ -11,8 +11,13 @@ public sealed record SiteInput(
 /// <summary>Editable fields of a building, floor or area (name unique among its siblings).</summary>
 public sealed record LocationNameInput(string? Name, int SortOrder);
 
-/// <summary>Editable desk fields. <see cref="AreaId"/> must be an area on the desk's own site.</summary>
-public sealed record DeskInput(string? Code, string? Name, Guid AreaId, bool IsBookable);
+/// <summary>
+/// Editable desk fields. <see cref="AreaId"/> must be an area on the desk's own site. <see cref="Note"/>: plain-text note
+/// for the booking dialog (empty = none). <see cref="EquipmentTagIds"/>: the desk's equipment tags (T17f) – tags of the
+/// desk's site; a tag not yet on the desk must be active. <c>null</c> leaves the desk's tags unchanged.
+/// </summary>
+public sealed record DeskInput(
+    string? Code, string? Name, Guid AreaId, bool IsBookable, string? Note = null, IReadOnlyList<Guid>? EquipmentTagIds = null);
 
 /// <summary>Bulk-add desks: <see cref="Range"/> like <c>A01-A20</c> (see <see cref="DeskCodeRange"/>).</summary>
 public sealed record DeskBulkInput(string? Range, bool IsBookable);
@@ -30,7 +35,11 @@ public sealed record FloorListItem(Guid Id, string Name, int SortOrder, bool IsA
 public sealed record AreaListItem(Guid Id, string Name, int SortOrder, bool IsActive, int DeskCount, bool CanDelete);
 
 /// <summary>A desk on the area page. <see cref="CanDelete"/>: never booked (bookings are never deleted).</summary>
-public sealed record DeskListItem(Guid Id, string Code, string? Name, bool IsActive, bool IsBookable, bool CanDelete);
+public sealed record DeskListItem(Guid Id, string Code, string? Name, bool IsActive, bool IsBookable, bool CanDelete)
+{
+    /// <summary>Names of the desk's active equipment tags (T17f), in display order.</summary>
+    public IReadOnlyList<string> Equipment { get; init; } = [];
+}
 
 /// <summary>
 /// Ancestors of a location (breadcrumbs): the site, then – as far as they apply – building, floor and area.
@@ -101,7 +110,12 @@ public sealed record DeskDetails(
     string? Name,
     bool IsBookable,
     bool IsActive,
-    string RowVersion);
+    string RowVersion,
+    string? Note = null)
+{
+    /// <summary>Ids of the desk's equipment tags (active and inactive).</summary>
+    public IReadOnlyList<Guid> EquipmentTagIds { get; init; } = [];
+}
 
 /// <summary>An area a desk can be placed in (desk edit form), labelled "Building / Floor / Area".</summary>
 public sealed record AreaOption(Guid Id, string Label, bool IsActive);

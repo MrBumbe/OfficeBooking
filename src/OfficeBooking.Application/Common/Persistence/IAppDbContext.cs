@@ -41,6 +41,10 @@ public interface IAppDbContext
 
     DbSet<FloorPlanArea> FloorPlanAreas { get; }
 
+    DbSet<EquipmentTag> EquipmentTags { get; }
+
+    DbSet<DeskEquipment> DeskEquipment { get; }
+
     DbSet<User> Users { get; }
 
     DbSet<UserRoleAssignment> UserRoleAssignments { get; }

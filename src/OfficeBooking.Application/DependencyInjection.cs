@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminOverviewQueries, AdminOverviewQueries>();
         services.AddScoped<ILocationAdminService, LocationAdminService>();
         services.AddScoped<IFloorPlanAdminService, FloorPlanAdminService>();
+        services.AddScoped<IEquipmentAdminService, EquipmentAdminService>();
         services.AddScoped<IPolicyAdminService, PolicyAdminService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();

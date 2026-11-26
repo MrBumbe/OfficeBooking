@@ -19,6 +19,7 @@
     <form method="post" class="card-body" data-testid="desk-form">
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
         <partial name="_DeskFields" for="Input" />
+        <partial name="_DeskEquipmentFields" model="Model.Equipment" />
         <div class="d-flex flex-wrap gap-2 mt-4">
             <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Add desk</button>
             <a asp-page="/Admin/Sites/Areas/Details" asp-route-id="@Model.Path.AreaId" class="btn btn-outline-secondary">Cancel</a>

@@ -36,6 +36,9 @@
         <a class="btn btn-outline-secondary" asp-page="Access" asp-route-siteId="@site.Id" data-testid="site-access">
             <i class="bi bi-people" aria-hidden="true"></i> Admins &amp; managers
         </a>
+        <a class="btn btn-outline-secondary" asp-page="Equipment" asp-route-siteId="@site.Id" data-testid="site-equipment">
+            <i class="bi bi-tags" aria-hidden="true"></i> Equipment
+        </a>
         <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(nameof(OfficeBooking.Domain.Locations.Site), site.Id, site.Id)" />
         @if (site.IsActive)
         {
@@ -54,6 +57,14 @@
                 </button>
             </form>
         }
+    </div>
+    }
+    else
+    {
+    <div class="d-flex flex-wrap gap-2" data-testid="manager-actions">
+        <a class="btn btn-outline-secondary" asp-page="Equipment" asp-route-siteId="@site.Id" data-testid="site-equipment">
+            <i class="bi bi-tags" aria-hidden="true"></i> Equipment
+        </a>
     </div>
     }
 </div>

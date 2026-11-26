@@ -43,6 +43,9 @@ erDiagram
     desks ||--o| floor_plan_desks : "desk_id UK"
     floor_plans ||--o{ floor_plan_areas : marks
     areas ||--o{ floor_plan_areas : area_id
+    sites ||--o{ equipment_tags : "site's tag list"
+    equipment_tags ||--o{ desk_equipment : tags
+    desks ||--o{ desk_equipment : has
 
     sites { uuid id PK
         text code UK
@@ -55,7 +58,15 @@ erDiagram
         uuid area_id FK
         text code "UK with site_id"
         text resource_type
-        bool is_bookable }
+        bool is_bookable
+        text note }
+    equipment_tags { uuid id PK
+        uuid site_id FK
+        text name "UK with site_id"
+        int sort_order }
+    desk_equipment { uuid id PK
+        uuid desk_id FK
+        uuid equipment_tag_id FK }
     users { uuid id PK
         text object_sid UK
         text domain_username
@@ -90,7 +101,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `sites` | Location root, own IANA time zone; `show_booked_by` = privacy setting (T17, default true); `show_desk_labels_on_plan` = desk codes as text on plan markers (T17e, default false) | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
 | `buildings` | Hierarchy, `sort_order`, soft delete | `ix_buildings_site_id_name` unique (T10) |
 | `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
-| `desks` | Bookable resource | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
+| `desks` | Bookable resource; `note` = optional plain-text note for the booking dialog (T17f, max 500) | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
 | `users` | AD users, provisioned on first request | `ix_users_object_sid` unique, `ix_users_normalized_domain_username` (not unique – usernames can be renamed/reused) |
 | `user_role_assignments` | SiteAdmin / SiteManager per site, GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
 | `role_group_mappings` | AD group → GlobalAdmin, or SiteAdmin / SiteManager of a site (T13) | `ix_role_group_mappings_normalized_group_name_role_site_id` unique **NULLS NOT DISTINCT**, `ix_role_group_mappings_site_id` |
@@ -103,6 +114,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `floor_plan_images` | Image bytes (`bytea`), 1:1 with the plan, **not audited**, deleted by FK cascade with the plan | PK `floor_plan_id` |
 | `floor_plan_desks` | Desk marker position `x`, `y` (fractions 0–1 of the image, 4 decimals) | `ix_floor_plan_desks_desk_id` unique (a desk is on one plan), `ix_floor_plan_desks_floor_plan_id` |
 | `floor_plan_areas` | Area rectangle `x`, `y`, `width`, `height` (fractions) | `ix_floor_plan_areas_floor_plan_id_area_id` unique, `ix_floor_plan_areas_area_id` |
+| `equipment_tags` | Per-site equipment list (T17f, ADR-041), `sort_order`, soft delete (deactivated once used) | `ix_equipment_tags_site_id_name` unique (case-insensitive duplicates rejected by the service) |
+| `desk_equipment` | Desk ↔ tag (T17f); hard-deleted (audited) when unticked or the desk is deleted; FKs `RESTRICT` | `ix_desk_equipment_desk_id_equipment_tag_id` unique, `ix_desk_equipment_equipment_tag_id` |
 | `integration_outbox_messages` | Transactional outbox; T14 writes `BookingCreated`/`BookingCancelled`/`BookingRescheduled` (payload: ADR-033) | `(processed_at, occurred_at)` |
 
 ## 4. Constraints beyond keys and FKs
@@ -148,5 +161,5 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   `SiteManagerRoleAndGroupMappings` (T13), `SiteShowBookedBy` (T17: `sites.show_booked_by boolean not null`, existing
   rows default `true` – the default is only in the migration, not in the EF model, so `false` is never swallowed as a
   CLR default), `SiteShowDeskLabelsOnPlan` (T17e: `sites.show_desk_labels_on_plan boolean not null`, existing rows
-  default `false`).
+  default `false`), `DeskEquipmentAndNotes` (T17f: `desks.note`, tables `equipment_tags` and `desk_equipment`).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.
