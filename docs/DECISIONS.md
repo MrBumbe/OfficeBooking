@@ -719,6 +719,8 @@ ame`, `system` outside requests), one `IClock` reading per save,
   "apply size to selected desks") and **free rotation with snap** to horizontal/vertical; the whole shape shows the
   status colour. Fill style **translucent or solid is a per-site setting** (Site Admin decides). Desks without a size
   keep the dot marker. Planned as T17g.
+- ~~Create/delete desks directly in the floor plan editor~~ → raised 2026-11-26 (plans often have no desks drawn):
+  add/copy/delete desks on the plan, same rules as the area pages (booked desks only deactivated). Planned as T17h.
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.

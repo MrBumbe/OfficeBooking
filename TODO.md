@@ -292,6 +292,22 @@
     rotation (allowed/forbidden, validation, audit), setting allowed/forbidden; editor + booking/occupancy driven in the
     GUI on desktop + mobile incl. rotated desks; ADR + DATABASE.md.
 
+- [ ] **T17h – Floor plan editor: create, copy and delete desks on the plan** *(deps: T17g)*
+  - Owner 2026-11-26: uploaded plans often have no desks drawn, so the editor should be the main place to lay out
+    desks – today desks must first be created on the area pages (single or range `A01-A20`) and only then placed.
+  - "Add desk" mode: click (or drag a rectangle, T17g shape) on the plan → new desk created and placed; area
+    pre-selected from the area rectangle under the click (else the selected area), code suggested as the next free code
+    in that area's series (editable, unique per site). Created through the same application service as the area page
+    (validation, audit, `IAccessScope`).
+  - Copy/duplicate: duplicate the selected desk(s) incl. size/rotation with the next codes (fast rows of desks);
+    optional "repeat in a row" (count + spacing).
+  - Delete from the editor: same rule as the area page – a never-booked desk is deleted, a booked one can only be
+    deactivated (bookings are never deleted); confirmation dialog. "Remove from plan" stays as a separate action.
+  - Unsaved layout + created desks: decide whether desks are created immediately or with "Save layout" (one
+    transaction preferred – no orphan desks if the editor is abandoned).
+  - **Done when:** create/copy/delete from the editor tested (allowed/forbidden, other-site area rejected, duplicate
+    code, booked desk → deactivate only, audit); GUI driven desktop + mobile; ADR updated.
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
