@@ -715,6 +715,10 @@ ame`, `system` outside requests), one `IClock` reading per save,
   (backlog). Planned as T17f.
 - ~~Desk labels on the floor plan~~ → answered 2026-11-26: rarely relevant → **per-site setting**, default hidden;
   the code stays in the tooltip, accessible name and dialog. Implemented in T17e (ADR-040).
+- ~~Desks as shapes on the floor plan~~ → answered 2026-11-26: desks may get a **size** (resize by dragging corners +
+  "apply size to selected desks") and **free rotation with snap** to horizontal/vertical; the whole shape shows the
+  status colour. Fill style **translucent or solid is a per-site setting** (Site Admin decides). Desks without a size
+  keep the dot marker. Planned as T17g.
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.

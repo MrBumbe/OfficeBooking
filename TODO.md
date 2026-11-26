@@ -275,6 +275,23 @@
     rejected); dialog shows details for free/booked/unavailable desks; GUI tested desktop + mobile; ADR + DATABASE.md.
   - Follow-up (backlog): filter desks by tag on the booking page.
 
+- [ ] **T17g – Floor plan: desks as sized, rotatable shapes coloured by status** *(deps: T17b, T17e)*
+  - Owner 2026-11-26: instead of a dot, a desk can cover its real footprint on the plan so the whole desk shows the
+    status colour (green free, red booked, blue mine, hatched not bookable).
+  - Model: `floor_plan_desks` gets optional `width`, `height` (both as fractions of the image **width**, so the aspect
+    ratio survives rotation on non-square images) and `rotation` (degrees 0–359.9). No size = today's dot/label marker
+    (existing layouts unchanged). Audited as part of the layout save (migration).
+  - Editor: select a desk → drag corner handles to resize, rotation handle for **free rotation with snap** to
+    0/90/180/270° (within a few degrees; hold a modifier key to disable snapping), "Apply this size to selected desks"
+    (multi-select) to size many identical desks at once, "Reset to dot". Keyboard: nudge size/rotation with modifiers.
+  - Site setting (Site Admin / Global Admin, next to T17e's setting): desk shape fill **translucent** (status colour
+    over the drawing, clear border; default) or **solid**. Desk code in the centre only when T17e's setting is on.
+  - Viewing: rotated rectangle positioned by its centre; status still in title/accessible name (not colour only);
+    minimum tap target on phones (invisible hit area when the shape is tiny); zoom/pan unchanged; click = booking dialog.
+  - **Done when:** domain tests (bounds, rotation normalisation, snap helper if server-side), layout save with size/
+    rotation (allowed/forbidden, validation, audit), setting allowed/forbidden; editor + booking/occupancy driven in the
+    GUI on desktop + mobile incl. rotated desks; ADR + DATABASE.md.
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
