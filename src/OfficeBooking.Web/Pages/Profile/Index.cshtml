@@ -65,6 +65,10 @@
                     {
                         <span class="badge ob-role-badge">Site admin</span>
                     }
+                    @if (User.GetManagedSiteIds().Count > 0)
+                    {
+                        <span class="badge ob-role-badge">Site manager</span>
+                    }
                 </dd>
 
                 <dt>Office (directory)</dt>

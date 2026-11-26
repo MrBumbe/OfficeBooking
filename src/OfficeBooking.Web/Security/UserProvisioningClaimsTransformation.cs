@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using OfficeBooking.Application.Common.Persistence;
+using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Users;
 
 namespace OfficeBooking.Web.Security;
@@ -20,6 +21,7 @@ public sealed class UserProvisioningClaimsTransformation(
     IServiceScopeFactory scopeFactory,
     IHttpContextAccessor httpContextAccessor,
     IMemoryCache cache,
+    UserAccessCache accessCache,
     IOptions<UserIdentityOptions> options,
     ILogger<UserProvisioningClaimsTransformation> logger) : IClaimsTransformation
 {
@@ -67,7 +69,7 @@ public sealed class UserProvisioningClaimsTransformation(
             return principal;
         }
 
-        var (user, access) = cached;
+        var (user, access, _) = cached;
         if (!user.IsActive)
         {
             return principal;
@@ -89,6 +91,12 @@ public sealed class UserProvisioningClaimsTransformation(
             claims.AddRange(access.AdminSiteIds.Select(id => new Claim(AppClaimTypes.AdminSite, id.ToString("D", CultureInfo.InvariantCulture))));
         }
 
+        if (access.IsSiteManager)
+        {
+            claims.Add(new Claim(AppClaimTypes.Role, AppRoles.SiteManager));
+            claims.AddRange(access.ManagedSiteIds.Select(id => new Claim(AppClaimTypes.ManagedSite, id.ToString("D", CultureInfo.InvariantCulture))));
+        }
+
         var result = principal.Clone();
         result.AddIdentity(new ClaimsIdentity(claims, AppClaimTypes.AuthenticationType));
         return result;
@@ -96,7 +104,8 @@ public sealed class UserProvisioningClaimsTransformation(
 
     /// <summary>
     /// Cached user, or provisioning under a per-SID lock so concurrent first requests on this server do the work once.
-    /// A cached entry from before an account rename is reloaded so the stored username follows the principal.
+    /// A cached entry from before an account rename, or from before <see cref="UserAccessCache.InvalidateAll"/>, is
+    /// reloaded so the stored username follows the principal and group mapping changes apply.
     /// </summary>
     private async Task<CachedUser> GetOrProvisionAsync(SignedInIdentity identity)
     {
@@ -115,7 +124,8 @@ public sealed class UserProvisioningClaimsTransformation(
                 return cached;
             }
 
-            var user = await ProvisionAsync(identity).ConfigureAwait(false);
+            var generation = accessCache.Generation; // read before loading: an invalidation during the load wins
+            var user = await ProvisionAsync(identity, generation).ConfigureAwait(false);
             cache.Set(key, user, options.Value.UserCacheDuration);
             return user;
         }
@@ -124,8 +134,9 @@ public sealed class UserProvisioningClaimsTransformation(
             gate.Release();
         }
 
-        static bool IsCurrent(CachedUser cached, SignedInIdentity identity) =>
-            string.Equals(cached.User.DomainUsername, identity.DomainUsername, StringComparison.Ordinal);
+        bool IsCurrent(CachedUser cached, SignedInIdentity identity) =>
+            cached.Generation == accessCache.Generation
+            && string.Equals(cached.User.DomainUsername, identity.DomainUsername, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -133,7 +144,7 @@ public sealed class UserProvisioningClaimsTransformation(
     /// unique SID index (insert) or the row version (last-seen update); the losers retry and then find the fresh row.
     /// Roles are resolved in the same scope once the user row is settled.
     /// </summary>
-    private async Task<CachedUser> ProvisionAsync(SignedInIdentity identity)
+    private async Task<CachedUser> ProvisionAsync(SignedInIdentity identity, long generation)
     {
         const int maxAttempts = 3;
         for (var attempt = 1; ; attempt++)
@@ -155,10 +166,26 @@ public sealed class UserProvisioningClaimsTransformation(
                 }
 
                 var access = await scope.ServiceProvider.GetRequiredService<IUserAccessResolver>().ResolveAsync(user).ConfigureAwait(false);
-                return new CachedUser(user, access);
+                return new CachedUser(user, access, generation);
             }
         }
     }
 
-    private sealed record CachedUser(ProvisionedUser User, UserAccess Access);
+    private sealed record CachedUser(ProvisionedUser User, UserAccess Access, long Generation);
+}
+
+/// <summary>
+/// <see cref="IUserAccessCache"/> over the cache of <see cref="UserProvisioningClaimsTransformation"/>: one user is
+/// removed by key; "all users" bumps a generation number that every cached entry is compared with.
+/// </summary>
+public sealed class UserAccessCache(IMemoryCache cache) : IUserAccessCache
+{
+    private long _generation;
+
+    /// <summary>Changes whenever <see cref="InvalidateAll"/> is called.</summary>
+    public long Generation => Interlocked.Read(ref _generation);
+
+    public void InvalidateUser(string objectSid) => cache.Remove(UserProvisioningClaimsTransformation.CacheKey(objectSid));
+
+    public void InvalidateAll() => Interlocked.Increment(ref _generation);
 }

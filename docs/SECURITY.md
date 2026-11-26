@@ -33,7 +33,9 @@
 
 ## 3. Authorization
 
-- Roles: `User`, `SiteAdmin` (scoped to site ids), `GlobalAdmin`.
+- Roles: `User`, `SiteManager` (locations of its sites only), `SiteAdmin` (scoped to site ids), `GlobalAdmin` (ADR-032).
+  Site Admins grant Site Admin/Site Manager on their own sites only; Global Admin, GUI Global Admin groups and user
+  deactivation are Global Admin only; the last way to become Global Admin cannot be removed; nobody deactivates themselves.
 - Check on the server for every handler (page model / API) – never rely on hidden UI elements.
 - Site-scoped admin operations: resolve the entity's `SiteId` from the database (not from the form)
   and authorize against it (prevents IDOR by tampering with ids).

@@ -828,6 +828,76 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                     b.ToTable("app_settings", (string)null);
                 });
 
+            modelBuilder.Entity("OfficeBooking.Domain.Users.RoleGroupMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("GroupName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("group_name");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("NormalizedGroupName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("normalized_group_name");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("role");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid?>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_role_group_mappings");
+
+                    b.HasIndex("SiteId")
+                        .HasDatabaseName("ix_role_group_mappings_site_id");
+
+                    b.HasIndex("NormalizedGroupName", "Role", "SiteId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_role_group_mappings_normalized_group_name_role_site_id");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("NormalizedGroupName", "Role", "SiteId"), false);
+
+                    b.ToTable("role_group_mappings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_role_group_mappings_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager') AND site_id IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("OfficeBooking.Domain.Users.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -991,7 +1061,7 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
 
                     b.ToTable("user_role_assignments", null, t =>
                         {
-                            t.HasCheckConstraint("ck_user_role_assignments_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role = 'SiteAdmin' AND site_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_user_role_assignments_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager') AND site_id IS NOT NULL)");
                         });
                 });
 
@@ -1072,6 +1142,15 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_booking_policies_sites_site_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Users.RoleGroupMapping", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_role_group_mappings_sites_site_id");
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Users.User", b =>

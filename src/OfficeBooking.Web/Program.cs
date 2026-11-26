@@ -13,7 +13,14 @@ builder.Configuration.AddServerSettingsFile(Environment.GetEnvironmentVariable(S
 
 // Serilog: console + rolling file (section Serilog) + system_logs (section SystemLogs) – ADR-009, ADR-026.
 builder.AddAppLogging();
-builder.Services.AddRazorPages(o => o.Conventions.AuthorizeFolder("/Admin", AppPolicies.RequireAnyAdmin));
+builder.Services.AddRazorPages(o =>
+{
+    o.Conventions.AuthorizeFolder("/Admin", AppPolicies.RequireAnyAdmin);
+    // Not for Site Managers (ADR-032); the services check the site scope as well.
+    o.Conventions.AuthorizeFolder("/Admin/Users", AppPolicies.RequireSiteOrGlobalAdmin);
+    o.Conventions.AuthorizeFolder("/Admin/Policies", AppPolicies.RequireSiteOrGlobalAdmin);
+    o.Conventions.AuthorizePage("/Admin/Sites/Access", AppPolicies.RequireSiteOrGlobalAdmin);
+});
 builder.Services.AddHealthChecks();
 // Before AddInfrastructure: registers the signed-in ICurrentActor (Infrastructure only TryAdds the system actor).
 builder.Services.AddAppAuthentication(builder.Configuration, builder.Environment);

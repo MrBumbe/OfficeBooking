@@ -1,0 +1,215 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Users.DetailsModel
+@using OfficeBooking.Domain.Users
+@{
+    var u = Model.Details;
+    ViewData["Title"] = u.DisplayName;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Users &amp; roles</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@u.DisplayName</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 class="d-flex flex-wrap align-items-center gap-2">
+            <span data-testid="user-name">@u.DisplayName</span>
+            @if (!u.IsActive)
+            {
+                <span class="badge text-bg-secondary fs-6" data-testid="user-inactive">Deactivated</span>
+            }
+            @if (u.IsSelf)
+            {
+                <span class="badge text-bg-light fs-6">You</span>
+            }
+        </h1>
+        <p class="ob-lead text-break">@u.DomainUsername</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <form method="post" asp-page-handler="Refresh" asp-route-id="@u.Id">
+            <button type="submit" class="btn btn-outline-secondary" data-testid="user-refresh">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Refresh from directory
+            </button>
+        </form>
+        @if (Model.IsGlobalAdmin && !u.IsSelf)
+        {
+            if (u.IsActive)
+            {
+                <form method="post" asp-page-handler="Deactivate" asp-route-id="@u.Id"
+                      data-confirm="Deactivate @u.DisplayName? They can no longer use the app. Their roles are kept but have no effect.">
+                    <button type="submit" class="btn btn-outline-danger" data-testid="user-deactivate">
+                        <i class="bi bi-person-slash" aria-hidden="true"></i> Deactivate
+                    </button>
+                </form>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="Reactivate" asp-route-id="@u.Id">
+                    <button type="submit" class="btn btn-outline-success" data-testid="user-reactivate">
+                        <i class="bi bi-person-check" aria-hidden="true"></i> Reactivate
+                    </button>
+                </form>
+            }
+        }
+    </div>
+</div>
+
+@if (!u.IsActive)
+{
+    <div class="alert alert-secondary d-flex gap-2" role="status">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <div>This user is deactivated@(u.DeactivatedAt is { } at ? $" since {at.UtcDateTime.ToString("yyyy-MM-dd", inv)} (UTC)" : "") and is denied access. Roles are kept but have no effect.</div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4" data-testid="user-roles">
+            <div class="card-header fw-semibold"><i class="bi bi-shield-check" aria-hidden="true"></i> Roles</div>
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="global-admin-row">
+                    <div class="flex-grow-1 min-w-0">
+                        <span class="fw-medium">Global admin</span>
+                        <div class="small text-body-secondary">@RoleDisplay.Description(AppRole.GlobalAdmin)</div>
+                    </div>
+                    @if (u.GlobalAdminAssignmentId is not null)
+                    {
+                        <span class="badge ob-role-badge" data-testid="global-admin-assigned">Assigned</span>
+                    }
+                    @if (Model.IsGlobalAdmin)
+                    {
+                        if (u.GlobalAdminAssignmentId is null)
+                        {
+                            if (u.IsActive)
+                            {
+                                <form method="post" asp-page-handler="GlobalAdmin" asp-route-id="@u.Id" asp-route-grant="true"
+                                      data-confirm="Make @u.DisplayName Global admin? They can change everything, on every site.">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" data-testid="global-admin-grant">
+                                        <i class="bi bi-plus-lg" aria-hidden="true"></i> Make Global admin
+                                    </button>
+                                </form>
+                            }
+                        }
+                        else
+                        {
+                            <form method="post" asp-page-handler="GlobalAdmin" asp-route-id="@u.Id" asp-route-grant="false"
+                                  data-confirm="Remove Global admin from @u.DisplayName?@(u.IsSelf ? " You will lose Global admin access yourself." : "")">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-testid="global-admin-revoke">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i> Remove
+                                </button>
+                            </form>
+                        }
+                    }
+                    else if (u.GlobalAdminAssignmentId is null)
+                    {
+                        <span class="small text-body-secondary">No</span>
+                    }
+                </li>
+                @foreach (var role in u.SiteRoles)
+                {
+                    <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="site-role-row">
+                        <div class="flex-grow-1 min-w-0">
+                            <span class="fw-medium">@RoleDisplay.Label(role.Role)</span>
+                            <span class="text-body-secondary">on</span>
+                            <a asp-page="/Admin/Sites/Access" asp-route-siteId="@role.SiteId">@role.SiteName</a>
+                            @if (!role.SiteIsActive)
+                            {
+                                <span class="badge text-bg-secondary ms-1">Inactive site</span>
+                            }
+                        </div>
+                        <form method="post" asp-page-handler="Revoke" asp-route-id="@u.Id" asp-route-assignmentId="@role.AssignmentId"
+                              data-confirm="Remove @RoleDisplay.Label(role.Role) on @role.SiteName from @u.DisplayName?@(u.IsSelf ? " You will lose this access yourself." : "")">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove @RoleDisplay.Label(role.Role) on @role.SiteName" title="Remove">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i><span class="d-none d-md-inline"> Remove</span>
+                            </button>
+                        </form>
+                    </li>
+                }
+                @if (u.SiteRoles.Count == 0)
+                {
+                    <li class="list-group-item small text-body-secondary" data-testid="site-roles-empty">No site roles@(Model.IsGlobalAdmin ? "" : " on your sites").</li>
+                }
+                @if (u.HiddenSiteRoleCount > 0)
+                {
+                    <li class="list-group-item small text-body-secondary" data-testid="hidden-roles">
+                        + @u.HiddenSiteRoleCount site @(u.HiddenSiteRoleCount == 1 ? "role" : "roles") on sites you don't administer.
+                    </li>
+                }
+            </ul>
+            <div class="card-footer small text-body-secondary">
+                Roles granted through AD groups are not listed per user – see each site's <em>Admins &amp; managers</em> page@(Model.IsGlobalAdmin ? " and Global admins" : "").
+                Changes apply on the user's next request (on other servers within 10 minutes).
+            </div>
+        </div>
+
+        @if (u.IsActive && u.AssignableSites.Count > 0)
+        {
+            <div class="card ob-form-card">
+                <form method="post" asp-page-handler="Grant" asp-route-id="@u.Id" class="card-body" data-testid="grant-form">
+                    <h2 class="ob-fieldset-title">Grant a site role</h2>
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label asp-for="Grant.SiteId" class="form-label"></label>
+                            <select asp-for="Grant.SiteId" class="form-select">
+                                <option value="">Choose a site…</option>
+                                @foreach (var site in u.AssignableSites)
+                                {
+                                    <option value="@site.Id" selected="@(Model.Grant.SiteId == site.Id)">@site.Name@(site.IsActive ? "" : " (inactive)")</option>
+                                }
+                            </select>
+                            <span asp-validation-for="Grant.SiteId" class="invalid-feedback d-block"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Grant.Role" class="form-label"></label>
+                            <select asp-for="Grant.Role" class="form-select">
+                                @foreach (var role in RoleDisplay.SiteRoles)
+                                {
+                                    <option value="@role" selected="@(Model.Grant.Role == role)">@RoleDisplay.Label(role)</option>
+                                }
+                            </select>
+                            <span asp-validation-for="Grant.Role" class="invalid-feedback d-block"></span>
+                        </div>
+                    </div>
+                    <p class="small text-body-secondary mt-2 mb-0">
+                        <strong>Site manager:</strong> @RoleDisplay.Description(AppRole.SiteManager)<br />
+                        <strong>Site admin:</strong> @RoleDisplay.Description(AppRole.SiteAdmin)
+                        A user has one role per site – granting the other one replaces it.
+                    </p>
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Grant role</button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card" data-testid="user-profile">
+            <div class="card-header fw-semibold"><i class="bi bi-person-vcard" aria-hidden="true"></i> Directory data</div>
+            <dl class="ob-details mb-0">
+                <dt>E-mail</dt>
+                <dd class="text-break">@(u.Email ?? "Not available")</dd>
+                <dt>Office</dt>
+                <dd>@(u.DirectoryOffice ?? "Not available")</dd>
+                <dt>Home site</dt>
+                <dd>@(u.HomeSiteName ?? "Not set")</dd>
+                <dt>Last seen</dt>
+                <dd>@u.LastSeenAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", inv) UTC</dd>
+                <dt>Directory sync</dt>
+                <dd>@u.DirectorySyncedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", inv) UTC</dd>
+                <dt>SID</dt>
+                <dd class="small text-break"><code>@u.ObjectSid</code></dd>
+            </dl>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

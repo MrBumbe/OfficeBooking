@@ -1,0 +1,147 @@
+@page "/Admin/Sites/{siteId:guid}/Access"
+@model OfficeBooking.Web.Pages.Admin.Sites.AccessModel
+@using OfficeBooking.Domain.Users
+@{
+    var a = Model.Access;
+    ViewData["Title"] = "Admins & managers – " + a.SiteName;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@a.SiteId">@a.SiteName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Admins &amp; managers</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Admins &amp; managers</h1>
+        <p class="ob-lead">Who administers and manages <strong>@a.SiteName</strong> – people and AD groups.</p>
+    </div>
+</div>
+
+<div class="row g-3 mb-4 small" data-testid="role-help">
+    <div class="col-md-6">
+        <div class="d-flex gap-2"><span class="badge ob-role-badge align-self-start">Site admin</span><span class="text-body-secondary">@RoleDisplay.Description(AppRole.SiteAdmin)</span></div>
+    </div>
+    <div class="col-md-6">
+        <div class="d-flex gap-2"><span class="badge ob-role-badge-muted align-self-start">Site manager</span><span class="text-body-secondary">@RoleDisplay.Description(AppRole.SiteManager)</span></div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="bi bi-person" aria-hidden="true"></i> People</div>
+            @if (a.Users.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="site-users-empty">Nobody is assigned yet.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="site-users">
+                    @foreach (var user in a.Users)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="site-user-row">
+                            <div class="flex-grow-1 min-w-0">
+                                <a class="fw-medium" asp-page="/Admin/Users/Details" asp-route-id="@user.UserId">@user.DisplayName</a>
+                                @if (!user.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Deactivated</span>
+                                }
+                                <div class="small text-body-secondary text-break">@user.DomainUsername</div>
+                            </div>
+                            <span class="badge @(user.Role == AppRole.SiteAdmin ? "ob-role-badge" : "ob-role-badge-muted")">@RoleDisplay.Label(user.Role)</span>
+                            <form method="post" asp-page-handler="RemoveUser" asp-route-siteId="@a.SiteId" asp-route-assignmentId="@user.AssignmentId"
+                                  data-confirm="Remove @RoleDisplay.Label(user.Role) on @a.SiteName from @user.DisplayName?">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove @user.DisplayName" title="Remove">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+            <form method="post" asp-page-handler="AddUser" asp-route-siteId="@a.SiteId" class="card-body border-top" data-testid="add-user-form">
+                <h2 class="ob-fieldset-title">Add a person</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="row g-2">
+                    <div class="col-sm-7">
+                        <label asp-for="AddUser.Username" class="form-label small"></label>
+                        <input asp-for="AddUser.Username" class="form-control" placeholder="DOMAIN\name" autocomplete="off" />
+                        <span asp-validation-for="AddUser.Username" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="col-sm-5">
+                        <label asp-for="AddUser.Role" class="form-label small"></label>
+                        <select asp-for="AddUser.Role" class="form-select">
+                            @foreach (var role in RoleDisplay.SiteRoles)
+                            {
+                                <option value="@role" selected="@(Model.AddUser.Role == role)">@RoleDisplay.Label(role)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-2">The person must have opened the app once. A person has one role per site.</p>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add person</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="bi bi-people" aria-hidden="true"></i> AD groups</div>
+            @if (a.Groups.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="site-groups-empty">No groups yet.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="site-groups">
+                    @foreach (var group in a.Groups)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="site-group-row">
+                            <div class="flex-grow-1 min-w-0">
+                                <span class="fw-medium text-break">@group.GroupName</span>
+                                <div class="small text-body-secondary">Added @group.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)@(group.CreatedBy is null ? "" : " by " + group.CreatedBy)</div>
+                            </div>
+                            <span class="badge @(group.Role == AppRole.SiteAdmin ? "ob-role-badge" : "ob-role-badge-muted")">@RoleDisplay.Label(group.Role)</span>
+                            <form method="post" asp-page-handler="RemoveGroup" asp-route-siteId="@a.SiteId" asp-route-mappingId="@group.Id"
+                                  data-confirm="Remove group @group.GroupName? Its members lose this role on @a.SiteName.">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove group @group.GroupName" title="Remove">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+            <form method="post" asp-page-handler="AddGroup" asp-route-siteId="@a.SiteId" class="card-body border-top" data-testid="add-group-form">
+                <h2 class="ob-fieldset-title">Add an AD group</h2>
+                <div class="row g-2">
+                    <div class="col-sm-7">
+                        <label asp-for="AddGroup.GroupName" class="form-label small"></label>
+                        <input asp-for="AddGroup.GroupName" class="form-control" placeholder="Group account name" autocomplete="off" />
+                        <span asp-validation-for="AddGroup.GroupName" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="col-sm-5">
+                        <label asp-for="AddGroup.Role" class="form-label small"></label>
+                        <select asp-for="AddGroup.Role" class="form-select">
+                            @foreach (var role in RoleDisplay.SiteRoles)
+                            {
+                                <option value="@role" selected="@(Model.AddGroup.Role == role)">@RoleDisplay.Label(role)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-2">Use the group's pre-Windows 2000 name. Members get the role on their next sign-in (within 10 minutes on other servers).</p>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add group</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

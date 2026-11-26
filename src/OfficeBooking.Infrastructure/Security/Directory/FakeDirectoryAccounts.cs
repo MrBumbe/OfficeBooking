@@ -32,12 +32,21 @@ internal static class FakeDirectoryAccounts
     /// <summary>Fictional AD group for global administrators (used from T07).</summary>
     public const string GlobalAdminGroup = "OB-GlobalAdmins";
 
+    /// <summary>Fictional group for Site Admins of Site Alpha (no members; for GUI group mappings).</summary>
+    public const string AlphaAdminsGroup = "OB-Alpha-Admins";
+
+    /// <summary>Fictional facilities group of Site Alpha – <c>test.user2</c> is a member (Site Manager tests).</summary>
+    public const string AlphaFacilitiesGroup = "OB-Alpha-Facilities";
+
+    /// <summary>Every group of the fake directory, including groups without members.</summary>
+    public static readonly IReadOnlyList<string> Groups = [GlobalAdminGroup, AlphaAdminsGroup, AlphaFacilitiesGroup, "Domain Users"];
+
     private const string SidPrefix = "S-1-5-21-1000000000-2000000000-3000000000-";
 
     public static readonly IReadOnlyList<FakeDirectoryAccount> All =
     [
         new(SidPrefix + "1001", "test.user1", "Test User One", "Site Alpha", "ALPHA", []),
-        new(SidPrefix + "1002", "test.user2", "Test User Two", "Site Alpha", "ALPHA", []),
+        new(SidPrefix + "1002", "test.user2", "Test User Two", "Site Alpha", "ALPHA", [AlphaFacilitiesGroup]),
         new(SidPrefix + "1003", "test.user3", "Test User Three", "Site Beta", "BETA", []),
         new(SidPrefix + "1004", "test.siteadmin.alpha", "Test Site Admin Alpha", "Site Alpha", "ALPHA", []),
         new(SidPrefix + "1005", "test.siteadmin.beta", "Test Site Admin Beta", "Site Beta", "BETA", []),

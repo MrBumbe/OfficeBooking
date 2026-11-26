@@ -48,3 +48,25 @@ internal sealed class UserRoleAssignmentConfiguration : IEntityTypeConfiguration
         builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class RoleGroupMappingConfiguration : IEntityTypeConfiguration<RoleGroupMapping>
+{
+    public void Configure(EntityTypeBuilder<RoleGroupMapping> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasAuditableStamps();
+
+        builder.Property(e => e.GroupName).HasMaxLength(RoleGroupMapping.GroupNameMaxLength).IsRequired();
+        builder.Property(e => e.NormalizedGroupName).HasMaxLength(RoleGroupMapping.GroupNameMaxLength).IsRequired();
+        builder.Property(e => e.Role)
+            .HasConversion<string>()
+            .HasMaxLength(ConfigurationExtensions.EnumMaxLength)
+            .IsRequired();
+
+        // One mapping per group/role/site; SiteId is NULL for GlobalAdmin (NULLS NOT DISTINCT in Persistence/PostgreSql).
+        builder.HasIndex(e => new { e.NormalizedGroupName, e.Role, e.SiteId }).IsUnique();
+        builder.HasIndex(e => e.SiteId);
+
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

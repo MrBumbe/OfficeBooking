@@ -344,6 +344,14 @@ body {
   font-weight: 600;
 }
 
+/* Secondary role (Site manager) and neutral counts – visible on white cards, unlike text-bg-light. */
+.ob-role-badge-muted {
+  background-color: var(--bs-secondary-bg);
+  color: var(--bs-emphasis-color);
+  border: 1px solid var(--bs-border-color);
+  font-weight: 600;
+}
+
 .ob-section-title {
   margin: 0 0 .75rem;
   font-size: .8rem;

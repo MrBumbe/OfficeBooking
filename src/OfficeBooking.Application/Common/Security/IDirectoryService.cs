@@ -13,6 +13,10 @@ public interface IDirectoryService
 
     /// <summary>Names (sAMAccountName) of the security groups the user belongs to, including nested groups.</summary>
     Task<IReadOnlyList<string>> GetGroupNamesAsync(string objectSid, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether a security group with this sAMAccountName (optionally <c>DOMAIN\group</c>) exists.</summary>
+    /// <returns><c>true</c>/<c>false</c>, or <c>null</c> when the directory is unavailable (cannot verify).</returns>
+    Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Directory attributes of a user. The sign-in name (<c>DOMAIN\name</c>) comes from the Windows principal.</summary>

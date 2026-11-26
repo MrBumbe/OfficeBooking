@@ -35,6 +35,8 @@ public static class AuthenticationSetup
         services.AddMemoryCache();
         services.AddScoped<ICurrentActor, HttpContextCurrentActor>();
         services.AddTransient<IClaimsTransformation, UserProvisioningClaimsTransformation>();
+        services.AddSingleton<UserAccessCache>();
+        services.AddSingleton<IUserAccessCache>(sp => sp.GetRequiredService<UserAccessCache>());
 
         var authentication = services.AddAuthentication(SelectorScheme)
             .AddPolicyScheme(SelectorScheme, "Windows or development impersonation", o =>

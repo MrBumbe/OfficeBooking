@@ -9,7 +9,7 @@
         <h1>Administration</h1>
         <p class="ob-lead">Manage locations, people and operations within your scope.</p>
     </div>
-    <span class="badge ob-role-badge" data-testid="admin-role">@(Model.IsGlobalAdmin ? "Global admin" : "Site admin")</span>
+    <span class="badge ob-role-badge" data-testid="admin-role">@OfficeBooking.Web.Pages.Admin.IndexModel.RoleLabel(Model.Level)</span>
 </div>
 
 <div class="row g-4">
@@ -57,13 +57,17 @@
         <div class="card" data-testid="admin-scope">
             <div class="card-header fw-semibold"><i class="bi bi-shield-check" aria-hidden="true"></i> Your scope</div>
             <div class="card-body">
-                @if (Model.IsGlobalAdmin)
+                @if (Model.Level == OfficeBooking.Web.Security.AdminLevel.GlobalAdmin)
                 {
                     <p class="small mb-3">You are a <strong>global administrator</strong> and can manage every site, including new ones.</p>
                 }
-                else
+                else if (Model.Level == OfficeBooking.Web.Security.AdminLevel.SiteAdmin)
                 {
                     <p class="small mb-3">You are a <strong>site administrator</strong> for the sites below.</p>
+                }
+                else
+                {
+                    <p class="small mb-3">You are a <strong>site manager</strong> for the sites below: you manage their buildings, floors, areas and desks.</p>
                 }
 
                 @if (Model.Sites.Count == 0)
@@ -79,6 +83,10 @@
                                 <i class="bi bi-geo-alt" aria-hidden="true"></i>
                                 <span>@site.Name</span>
                                 <code class="small">@site.Code</code>
+                                @if (site.IsManagerOnly && Model.Level != OfficeBooking.Web.Security.AdminLevel.SiteManager)
+                                {
+                                    <span class="badge ob-role-badge-muted">Manager</span>
+                                }
                                 @if (!site.IsActive)
                                 {
                                     <span class="badge text-bg-secondary">Inactive</span>

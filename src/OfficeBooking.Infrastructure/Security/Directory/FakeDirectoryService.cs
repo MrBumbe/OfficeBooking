@@ -20,4 +20,12 @@ internal sealed class FakeDirectoryService : IDirectoryService
 
     public Task<IReadOnlyList<string>> GetGroupNamesAsync(string objectSid, CancellationToken cancellationToken = default) =>
         Task.FromResult(_accounts.TryGetValue(objectSid, out var a) ? a.Groups : (IReadOnlyList<string>)[]);
+
+    public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default)
+    {
+        var name = Domain.Users.RoleGroupMapping.NormalizeGroupName(groupName);
+        var exists = FakeDirectoryAccounts.Groups.Concat(_accounts.Values.SelectMany(a => a.Groups))
+            .Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult<bool?>(exists);
+    }
 }

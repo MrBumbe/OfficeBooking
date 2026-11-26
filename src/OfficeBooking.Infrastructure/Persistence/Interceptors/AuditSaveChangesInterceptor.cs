@@ -128,9 +128,16 @@ public sealed class AuditSaveChangesInterceptor(IClock clock, ICurrentActor acto
                 continue;
             }
 
+            // Partially audited entities: only modifications of the selected properties are recorded.
+            var partial = entry.Entity as IPartiallyAudited;
+            if (partial is not null && entry.State != EntityState.Modified)
+            {
+                continue;
+            }
+
             var oldValues = new Dictionary<string, object?>(StringComparer.Ordinal);
             var newValues = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var property in entry.Properties.Where(p => IsRecorded(p.Metadata)))
+            foreach (var property in entry.Properties.Where(p => IsRecorded(p.Metadata) && partial?.IsAuditedProperty(p.Metadata.Name) != false))
             {
                 var name = property.Metadata.Name;
                 switch (entry.State)

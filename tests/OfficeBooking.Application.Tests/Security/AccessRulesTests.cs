@@ -61,13 +61,61 @@ public class AccessRulesTests
         Assert.Empty(Sites().WhereAdministrable(scope, s => s.SiteId));
     }
 
+    [Fact]
+    public void SiteManager_ManagesLocationsOfAssignedSites_ButDoesNotAdministerThem()
+    {
+        var scope = new Scope(false, [], [Beta]);
+
+        Assert.True(scope.IsAnyAdmin());
+        Assert.False(scope.IsSiteOrGlobalAdmin());
+        Assert.True(scope.CanManageSite(Beta));
+        Assert.False(scope.CanManageSite(Alpha));
+        Assert.False(scope.CanAdministerSite(Beta));
+        Assert.Empty(Sites().WhereAdministrable(scope, s => s.SiteId));
+        Assert.All(Sites().WhereManageable(scope, s => s.SiteId), s => Assert.Equal(Beta, s.SiteId));
+    }
+
+    [Fact]
+    public void SiteAdmin_ManagesOwnSites_AndManagedSitesAreAdded()
+    {
+        var scope = new Scope(false, [Alpha], [Beta]);
+
+        Assert.True(scope.IsSiteOrGlobalAdmin());
+        Assert.True(scope.CanManageSite(Alpha));
+        Assert.Equal(3, Sites().WhereManageable(scope, s => s.SiteId).Count());
+        Assert.Equal(2, Sites().WhereAdministrable(scope, s => s.SiteId).Count());
+    }
+
+    [Fact]
+    public void GlobalAdmin_ManagesEverySite()
+    {
+        var scope = new Scope(true);
+
+        Assert.True(scope.CanManageSite(Beta));
+        Assert.Equal(3, Sites().WhereManageable(scope, s => s.SiteId).Count());
+    }
+
+    [Theory]
+    [InlineData("OB-Admins", "OB-ADMINS")]
+    [InlineData(" DOMAIN\\ob-admins ", "OB-ADMINS")]
+    [InlineData("ob-admins", "OB-ADMINS")]
+    public void GroupNames_AreNormalizedWithoutDomain(string input, string expected) =>
+        Assert.Equal(expected, OfficeBooking.Domain.Users.RoleGroupMapping.NormalizeGroupName(input));
+
     private static IQueryable<(Guid SiteId, string Name)> Sites() =>
         new[] { (Alpha, "a1"), (Alpha, "a2"), (Beta, "b1") }.AsQueryable();
 
-    private sealed class Scope(bool isGlobalAdmin, params Guid[] siteIds) : IAccessScope
+    private sealed class Scope(bool isGlobalAdmin, Guid[] siteIds, Guid[] managedSiteIds) : IAccessScope
     {
+        public Scope(bool isGlobalAdmin, params Guid[] siteIds)
+            : this(isGlobalAdmin, siteIds, [])
+        {
+        }
+
         public bool IsGlobalAdmin { get; } = isGlobalAdmin;
 
         public IReadOnlySet<Guid> AdministeredSiteIds { get; } = siteIds.ToHashSet();
+
+        public IReadOnlySet<Guid> ManagedSiteIds { get; } = managedSiteIds.ToHashSet();
     }
 }

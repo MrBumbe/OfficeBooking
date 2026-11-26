@@ -12,24 +12,45 @@ public interface IAccessScope
     /// <summary>Global Admin: every site, including sites created later.</summary>
     bool IsGlobalAdmin { get; }
 
-    /// <summary>Sites the user administers as Site Admin (explicit assignments; empty for regular users).</summary>
+    /// <summary>Sites the user administers as Site Admin (assignments or AD groups; empty for regular users).</summary>
     IReadOnlySet<Guid> AdministeredSiteIds { get; }
+
+    /// <summary>
+    /// Sites where the user is Site Manager only (ADR-032): locations (and later bookings) but not the site's settings,
+    /// policy or administrators. Never contains a site of <see cref="AdministeredSiteIds"/>.
+    /// </summary>
+    IReadOnlySet<Guid> ManagedSiteIds { get; }
 }
 
 /// <summary>Checks and query filters based on an <see cref="IAccessScope"/>.</summary>
 public static class AccessScopeExtensions
 {
-    /// <summary>Global Admin or Site Admin of at least one site.</summary>
+    /// <summary>Global Admin, or Site Admin / Site Manager of at least one site (may open the admin area).</summary>
     public static bool IsAnyAdmin(this IAccessScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Count > 0 || scope.ManagedSiteIds.Count > 0;
+    }
+
+    /// <summary>Global Admin or Site Admin of at least one site (may manage users and roles, booking policies).</summary>
+    public static bool IsSiteOrGlobalAdmin(this IAccessScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
         return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Count > 0;
     }
 
+    /// <summary>Full site administration: settings, booking policy, administrators and managers of the site.</summary>
     public static bool CanAdministerSite(this IAccessScope scope, Guid siteId)
     {
         ArgumentNullException.ThrowIfNull(scope);
         return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Contains(siteId);
+    }
+
+    /// <summary>Location management (buildings, floors, areas, desks): Site Admins and Site Managers of the site.</summary>
+    public static bool CanManageSite(this IAccessScope scope, Guid siteId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.CanAdministerSite(siteId) || scope.ManagedSiteIds.Contains(siteId);
     }
 
     /// <summary>
@@ -38,22 +59,37 @@ public static class AccessScopeExtensions
     /// </summary>
     public static IQueryable<T> WhereAdministrable<T>(this IQueryable<T> query, IAccessScope scope, Expression<Func<T, Guid>> siteId)
     {
-        ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(scope);
+        return WhereSiteIn(query, scope.IsGlobalAdmin, scope.AdministeredSiteIds, siteId);
+    }
+
+    /// <summary>
+    /// Like <see cref="WhereAdministrable{T}"/>, but also includes the sites the user manages as Site Manager
+    /// (location management, ADR-032).
+    /// </summary>
+    public static IQueryable<T> WhereManageable<T>(this IQueryable<T> query, IAccessScope scope, Expression<Func<T, Guid>> siteId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return WhereSiteIn(query, scope.IsGlobalAdmin, scope.AdministeredSiteIds.Union(scope.ManagedSiteIds).ToHashSet(), siteId);
+    }
+
+    private static IQueryable<T> WhereSiteIn<T>(IQueryable<T> query, bool all, IReadOnlySet<Guid> siteIds, Expression<Func<T, Guid>> siteId)
+    {
+        ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(siteId);
 
-        if (scope.IsGlobalAdmin)
+        if (all)
         {
             return query;
         }
 
-        if (scope.AdministeredSiteIds.Count == 0)
+        if (siteIds.Count == 0)
         {
             return query.Where(_ => false);
         }
 
         // Member access on a constant holder → EF Core parameterizes the list instead of inlining it.
-        var holder = new SiteIdList([.. scope.AdministeredSiteIds]);
+        var holder = new SiteIdList([.. siteIds]);
         var ids = Expression.Property(Expression.Constant(holder), nameof(SiteIdList.Ids));
         var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(Guid)], ids, siteId.Body);
         return query.Where(Expression.Lambda<Func<T, bool>>(contains, siteId.Parameters));

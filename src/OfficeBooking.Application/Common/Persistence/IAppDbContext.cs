@@ -36,6 +36,8 @@ public interface IAppDbContext
 
     DbSet<UserRoleAssignment> UserRoleAssignments { get; }
 
+    DbSet<RoleGroupMapping> RoleGroupMappings { get; }
+
     DbSet<Booking> Bookings { get; }
 
     DbSet<BookingPolicy> BookingPolicies { get; }

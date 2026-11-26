@@ -20,6 +20,9 @@ public static class AppClaimTypes
     /// <summary>Id of a site the user administers as Site Admin (one claim per site).</summary>
     public const string AdminSite = "ob:admin_site";
 
+    /// <summary>Id of a site the user manages as Site Manager only (one claim per site, ADR-032).</summary>
+    public const string ManagedSite = "ob:managed_site";
+
     /// <summary>Authentication type of the identity carrying the app claims.</summary>
     public const string AuthenticationType = "OfficeBooking";
 }
@@ -30,6 +33,17 @@ public static class AppRoles
     public const string GlobalAdmin = "GlobalAdmin";
 
     public const string SiteAdmin = "SiteAdmin";
+
+    public const string SiteManager = "SiteManager";
+}
+
+/// <summary>Highest administrative role of a user – decides which admin sections are shown.</summary>
+public enum AdminLevel
+{
+    None = 0,
+    SiteManager = 1,
+    SiteAdmin = 2,
+    GlobalAdmin = 3,
 }
 
 /// <summary>Convenience accessors for the signed-in user.</summary>
@@ -55,19 +69,35 @@ public static class ClaimsPrincipalExtensions
         return principal.HasClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin);
     }
 
-    /// <summary>Global Admin or Site Admin of at least one site.</summary>
-    public static bool IsAnyAdmin(this ClaimsPrincipal principal)
+    /// <summary>Global Admin, or Site Admin / Site Manager of at least one site (may open the admin area).</summary>
+    public static bool IsAnyAdmin(this ClaimsPrincipal principal) => principal.GetAdminLevel() != AdminLevel.None;
+
+    /// <summary>Highest administrative role carried in the claims of a provisioned user.</summary>
+    public static AdminLevel GetAdminLevel(this ClaimsPrincipal principal)
     {
         ArgumentNullException.ThrowIfNull(principal);
-        return principal.IsGlobalAdmin() || principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteAdmin);
+        if (principal.GetUserId() is null)
+        {
+            return AdminLevel.None;
+        }
+
+        return principal.IsGlobalAdmin() ? AdminLevel.GlobalAdmin
+            : principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteAdmin) ? AdminLevel.SiteAdmin
+            : principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteManager) ? AdminLevel.SiteManager
+            : AdminLevel.None;
     }
 
     /// <summary>Sites with a Site Admin assignment (does not include "all sites" for Global Admins).</summary>
-    public static IReadOnlySet<Guid> GetAdminSiteIds(this ClaimsPrincipal principal)
+    public static IReadOnlySet<Guid> GetAdminSiteIds(this ClaimsPrincipal principal) => SiteIds(principal, AppClaimTypes.AdminSite);
+
+    /// <summary>Sites where the user is Site Manager only.</summary>
+    public static IReadOnlySet<Guid> GetManagedSiteIds(this ClaimsPrincipal principal) => SiteIds(principal, AppClaimTypes.ManagedSite);
+
+    private static HashSet<Guid> SiteIds(ClaimsPrincipal principal, string claimType)
     {
         ArgumentNullException.ThrowIfNull(principal);
         var ids = new HashSet<Guid>();
-        foreach (var claim in principal.FindAll(AppClaimTypes.AdminSite))
+        foreach (var claim in principal.FindAll(claimType))
         {
             if (Guid.TryParse(claim.Value, CultureInfo.InvariantCulture, out var id))
             {

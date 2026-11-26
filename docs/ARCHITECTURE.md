@@ -95,7 +95,12 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `PolicySource` – **booking validation (T14) must use it**. `Policies/PolicyPreview` runs `BookingPolicy.Evaluate` for each
   allowed slot of the next bookable date (admin preview). `Admin/Policies/PolicyAdminService` edits the global default
   (Global Admin) and site overrides (scoped), removing an override deletes the row.
-- Authorization checks expressed via `IAccessScope` (which sites can the current user administer).
+- Users & roles (T13, ADR-032): `Admin/Users/UserAdminService` (`IUserAdminService`) – user list (search, paging), user
+  detail, site roles (Site Admin / Site Manager) for users and AD groups, Global Admin assignments and GUI groups,
+  deactivate/reactivate, refresh from AD; refuses removing the last way to become Global Admin. After a change it calls
+  `IUserAccessCache` (`InvalidateUser(sid)` / `InvalidateAll()` for group mappings) so roles apply on the next request.
+- Authorization checks expressed via `IAccessScope`: `CanAdministerSite` (Site Admin/Global Admin: settings, policy,
+  admins) vs. `CanManageSite` (adds Site Managers: locations); query filters `WhereAdministrable` / `WhereManageable`.
 - Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
   over EF; `IAppDbContext` interface exposes `DbSet`s to the application layer.
 
@@ -151,7 +156,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031, `/Dev/*` (Development/Testing).
+- Razor Pages, areas: `/` (booking), `/MyBookings`, `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,
+  `/Admin/Users/GlobalAdmins` (Global Admin), `/Admin/Sites/{siteId}/Access` (admins & managers of a site) – T13, ADR-032;
+  `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to
   **Negotiate** (Kestrel; forwards to IIS Windows Auth when hosted in IIS) or – only when registered – to
   **DevImpersonation**. `UserProvisioningClaimsTransformation` maps the principal's primary SID to a `users` row via
@@ -163,11 +170,14 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   database failure during provisioning is logged and ignored (health/error pages keep working).
 - Roles (T07, ADR-024, `Web/Security/AppAuthorization.cs`): the claims transformation also resolves roles
   (`IUserAccessResolver`: DB assignments, AD groups from `Authorization:GlobalAdminGroups` via `IDirectoryService`,
-  bootstrap list) and caches them with the user; claims `ob:role` (`GlobalAdmin`/`SiteAdmin`) + one `ob:admin_site` per
-  administered site. Policies `RequireGlobalAdmin`, `RequireAnyAdmin` (folder convention on `/Admin`; a test asserts every
-  `/Admin` endpoint carries it); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
+  bootstrap list; T13: GUI group mappings `role_group_mappings`) and caches them with the user (`UserAccessCache` adds a
+  generation number for "invalidate all"); claims `ob:role` (`GlobalAdmin`/`SiteAdmin`/`SiteManager`) + one
+  `ob:admin_site` per administered site and one `ob:managed_site` per site managed only. Policies `RequireGlobalAdmin`,
+  `RequireAnyAdmin` (folder convention on `/Admin`; a test asserts every `/Admin` endpoint carries it),
+  `RequireSiteOrGlobalAdmin` (`/Admin/Users`, `/Admin/Policies`, `/Admin/Sites/Access` – not Site Managers); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
   (`ClaimsAccessScope`) + `WhereAdministrable(scope, x => x.SiteId)` for admin queries. Admin sections are listed once in
-  `Pages/Admin/Index.cshtml.cs` (`AdminSection`) and drive both the start page and the role-gated Admin menu.
+  `Pages/Admin/Index.cshtml.cs` (`AdminSection` with a minimum `AdminLevel`) and drive both the start page and the
+  role-gated Admin menu.
 - Logging (T08, `Web/Logging/`): `AddAppLogging` (Serilog from configuration + `HttpContextLogEnricher` + database sink),
   `UseAppRequestLogging` (one summary event per request, module `Http`), `UseAppExceptionHandling` (outside Development:
   `UnhandledExceptionHandler` logs once at Error, then `/Error` page or ProblemDetails for `/api` / JSON clients),
@@ -187,7 +197,8 @@ Column-level detail: EF configurations and [DATABASE.md](DATABASE.md) (ERD, inde
 sites ─< buildings ─< floors ─< areas ─< desks ─< bookings >─ users
   │                                        │
   ├─< booking_policies (site_id NULL = global default)
-  └─< user_role_assignments (site_id NULL for GlobalAdmin) >─ users
+  ├─< user_role_assignments (site_id NULL for GlobalAdmin) >─ users
+  └─< role_group_mappings (AD group → role; site_id NULL for GlobalAdmin)
 
 audit_entries     system_logs     app_settings     integration_outbox_messages
 desk_features (tags) >─< desks   (planned)
@@ -201,7 +212,8 @@ Key entities:
 | `Building`, `Floor`, `Area` | Name, SortOrder, IsActive; Floor has optional `FloorPlanImage` *(planned)* |
 | `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, map position X/Y *(planned)* |
 | `User` | **ObjectSid** (stable AD key), DomainUsername (`DOMAIN\name`), DisplayName, Email, AdOffice, HomeSiteId, LastSeenAt, IsActive |
-| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`GlobalAdmin`), SiteId (nullable) |
+| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site |
+| `RoleGroupMapping` | GroupName, NormalizedGroupName, Role, SiteId (nullable) – AD group managed in the GUI (T13) |
 | `Booking` | DeskId, UserId, **StartUtc, EndUtc**, Status (Active/Cancelled/Completed/NoShow), CheckedInAt, CancelledAt/By, ExternalCalendarEventId, row version |
 | `BookingPolicy` | SiteId (null = global), AllowedModes (FullDay/HalfDay/Custom flags), workday start/end, MaxDaysAhead, MaxDuration, MaxActiveBookingsPerUser, AllowWeekends, CancellationCutoff, CheckInRequired (future), AutoReleaseMinutes (future) |
 | `AuditEntry` | Timestamp, UserId/Username, EntityType, EntityId, Action, OldValues (jsonb), NewValues (jsonb), SiteId, CorrelationId |
@@ -230,12 +242,15 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   the sign-in name is used as display name. `/Profile` shows it (read-only).
 - Roles:
   - **User** – every authenticated domain user.
-  - **SiteAdmin** – `user_role_assignments` row with `site_id`.
-  - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups`, **or** DB
+  - **SiteManager** (T13, ADR-032) – per site (user assignment or AD group): buildings, floors, areas, desks (bookings
+    from T14/T16); not the site's settings, booking policy or admins.
+  - **SiteAdmin** – per site (user assignment or AD group in `role_group_mappings`): everything on the site, incl.
+    granting Site Admin/Site Manager there.
+  - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups` **or** added in the GUI, **or** DB
     assignment, **or** bootstrap list `Authorization:BootstrapGlobalAdmins` (only while no active user has a DB
     GlobalAdmin assignment – ADR-024).
-  - Roles are resolved at sign-in and cached with the user (`Identity:UserCacheDuration`); removing
-    `UserProvisioningClaimsTransformation.CacheKey(sid)` applies a change on the next request.
+  - Roles are resolved at sign-in and cached with the user (`Identity:UserCacheDuration`); admin changes call
+    `IUserAccessCache` so they apply on the next request on this server (other servers: after the cache period).
 - Policies: `RequireGlobalAdmin`, `RequireAnyAdmin`; site-scoped operations use a resource-based
   handler `SiteAdminRequirement(siteId)`. Every admin query is filtered through `IAccessScope`.
 - Development/Testing only: `DevImpersonation` lets a developer act as any existing user (switcher `/Dev/Impersonate` →

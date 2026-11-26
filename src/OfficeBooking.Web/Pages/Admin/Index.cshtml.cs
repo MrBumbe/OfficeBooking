@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
-using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Web.Security;
 
 namespace OfficeBooking.Web.Pages.Admin;
 
@@ -9,37 +9,50 @@ namespace OfficeBooking.Web.Pages.Admin;
 /// <param name="Icon">Bootstrap Icons class.</param>
 /// <param name="Title">Section name.</param>
 /// <param name="Description">One-line description on the start page.</param>
-/// <param name="GlobalAdminOnly">Shown to Global Admins only.</param>
+/// <param name="MinimumLevel">Lowest admin role that sees the section.</param>
 /// <param name="Page">Razor page once the feature exists; <c>null</c> = not available yet.</param>
-public sealed record AdminSection(string Group, string Icon, string Title, string Description, bool GlobalAdminOnly, string? Page = null);
+public sealed record AdminSection(string Group, string Icon, string Title, string Description, AdminLevel MinimumLevel, string? Page = null)
+{
+    public bool GlobalAdminOnly => MinimumLevel == AdminLevel.GlobalAdmin;
+}
 
 /// <summary>Admin start page: what the user administers and the available admin sections. Requires any admin role (folder policy).</summary>
-public class IndexModel(IAdminOverviewQueries queries, IAccessScope scope) : PageModel
+public class IndexModel(IAdminOverviewQueries queries) : PageModel
 {
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
-        new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", GlobalAdminOnly: false, Page: "/Admin/Sites/Index"),
-        new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", GlobalAdminOnly: false, Page: "/Admin/Policies/Index"),
-        new("People & operations", "bi-people", "Users & roles", "Find users and assign site administrators.", GlobalAdminOnly: false),
-        new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", GlobalAdminOnly: false),
-        new("People & operations", "bi-clock-history", "Audit log", "Who changed what, and when.", GlobalAdminOnly: false),
-        new("People & operations", "bi-gear-wide-connected", "System settings", "Retention and application-wide settings.", GlobalAdminOnly: true, Page: "/Admin/Settings/Index"),
+        new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", AdminLevel.SiteManager, Page: "/Admin/Sites/Index"),
+        new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
+        new("People & operations", "bi-people", "Users & roles", "Find users, assign site admins and managers, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),
+        new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", AdminLevel.SiteAdmin),
+        new("People & operations", "bi-clock-history", "Audit log", "Who changed what, and when.", AdminLevel.SiteAdmin),
+        new("People & operations", "bi-gear-wide-connected", "System settings", "Retention and application-wide settings.", AdminLevel.GlobalAdmin, Page: "/Admin/Settings/Index"),
     ];
 
-    public bool IsGlobalAdmin => scope.IsGlobalAdmin;
+    public AdminLevel Level { get; private set; }
 
     public IReadOnlyList<AdministeredSite> Sites { get; private set; } = [];
 
     public IReadOnlyList<AdminSection> Sections { get; private set; } = [];
 
-    /// <summary>Sections visible to a user with the given role.</summary>
-    public static IReadOnlyList<AdminSection> VisibleSections(bool isGlobalAdmin) =>
-        [.. AllSections.Where(s => isGlobalAdmin || !s.GlobalAdminOnly)];
+    /// <summary>Sections visible to a user with the given admin level.</summary>
+    public static IReadOnlyList<AdminSection> VisibleSections(AdminLevel level) =>
+        level == AdminLevel.None ? [] : [.. AllSections.Where(s => level >= s.MinimumLevel)];
+
+    /// <summary>Badge text for an admin level.</summary>
+    public static string RoleLabel(AdminLevel level) => level switch
+    {
+        AdminLevel.GlobalAdmin => "Global admin",
+        AdminLevel.SiteAdmin => "Site admin",
+        AdminLevel.SiteManager => "Site manager",
+        _ => "User",
+    };
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
+        Level = User.GetAdminLevel();
         Sites = await queries.ListAdministeredSitesAsync(cancellationToken);
-        Sections = VisibleSections(scope.IsGlobalAdmin);
+        Sections = VisibleSections(Level);
     }
 }

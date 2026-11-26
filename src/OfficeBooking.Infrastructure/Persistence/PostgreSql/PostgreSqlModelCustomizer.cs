@@ -20,6 +20,10 @@ namespace OfficeBooking.Infrastructure.Persistence.PostgreSql;
 internal sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies dependencies) : RelationalModelCustomizer(dependencies)
 #pragma warning restore EF1001
 {
+    /// <summary>Global Admin has no site; the site roles (Site Admin, Site Manager) need one.</summary>
+    private const string RoleScopeCheck =
+        "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager') AND site_id IS NOT NULL)";
+
     public override void Customize(ModelBuilder modelBuilder, DbContext context)
     {
         base.Customize(modelBuilder, context);
@@ -32,13 +36,15 @@ internal sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies depe
         modelBuilder.Entity<IntegrationOutboxMessage>().Property(e => e.Payload).HasColumnType("jsonb");
 
         modelBuilder.Entity<UserRoleAssignment>().HasIndex(e => new { e.UserId, e.Role, e.SiteId }).AreNullsDistinct(false);
+        modelBuilder.Entity<RoleGroupMapping>().HasIndex(e => new { e.NormalizedGroupName, e.Role, e.SiteId }).AreNullsDistinct(false);
         modelBuilder.Entity<BookingPolicy>().HasIndex(e => e.SiteId).AreNullsDistinct(false);
 
         modelBuilder.Entity<Booking>().ToTable(t =>
             t.HasCheckConstraint(PostgreSqlConstraintNames.BookingInterval, "start_utc < end_utc"));
         modelBuilder.Entity<UserRoleAssignment>().ToTable(t => t.HasCheckConstraint(
-            PostgreSqlConstraintNames.UserRoleAssignmentScope,
-            "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role = 'SiteAdmin' AND site_id IS NOT NULL)"));
+            PostgreSqlConstraintNames.UserRoleAssignmentScope, RoleScopeCheck));
+        modelBuilder.Entity<RoleGroupMapping>().ToTable(t => t.HasCheckConstraint(
+            PostgreSqlConstraintNames.RoleGroupMappingScope, RoleScopeCheck));
         modelBuilder.Entity<Desk>().ToTable(t =>
             t.HasCheckConstraint(PostgreSqlConstraintNames.DeskCapacity, "capacity >= 1"));
 

@@ -2,14 +2,21 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Locations;
+using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Web.Ui;
 
 namespace OfficeBooking.Web.Pages.Admin.Sites;
 
-/// <summary>Site overview with its buildings; deactivate/reactivate the site, deactivate/reactivate/delete a building (scope checked by the service).</summary>
-public class DetailsModel(ILocationAdminService service) : PageModel
+/// <summary>
+/// Site overview with its buildings; deactivate/reactivate the site, deactivate/reactivate/delete a building (scope
+/// checked by the service). Site Managers see the page without the site-level actions (edit, policy, access, deactivate).
+/// </summary>
+public class DetailsModel(ILocationAdminService service, IAccessScope scope) : PageModel
 {
     public SiteDetails Site { get; private set; } = null!;
+
+    /// <summary>Site Admin of this site or Global Admin (not Site Manager).</summary>
+    public bool CanAdministerSite { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -20,6 +27,7 @@ public class DetailsModel(ILocationAdminService service) : PageModel
         }
 
         Site = result.Value!;
+        CanAdministerSite = scope.CanAdministerSite(Site.Id);
         return Page();
     }
 

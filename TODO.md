@@ -165,7 +165,7 @@
   - Follow-ups found: T14 must use `IBookingPolicyResolver` (not query `booking_policies` itself); the "power user"
     question may narrow who edits site policies (T13).
 
-- [ ] **T13 – Admin: Users & roles** *(deps: T07)*
+- [x] **T13 – Admin: Users & roles** *(deps: T07)*
   - User list (search, paging), user detail, assign/revoke SiteAdmin per site, GlobalAdmin assignment
     (GlobalAdmin only), refresh-from-AD button, deactivate user.
   - **Global Admin AD groups in the GUI** (ADR-025, GlobalAdmin only): add/remove groups stored in the database
@@ -177,6 +177,13 @@
     Site Admin of a site (new table for group mappings, audited, `IAccessScope`-scoped: Site Admins manage only their
     sites). Resolver maps group membership to `ob:admin_site` claims. Clarify "power user" role first (DECISIONS open questions).
   - **Done when:** role changes take effect on next request (cache invalidation) and are audited.
+  - Done 2026-11-26 (ADR-032): new role **Site Manager** (locations, later bookings; not settings/policy/admins);
+    `UserAdminService`, `role_group_mappings` (migration `SiteManagerRoleAndGroupMappings`), `IUserAccessCache`;
+    pages `/Admin/Users`, `/Admin/Users/Details/{id}`, `/Admin/Users/GlobalAdmins`, `/Admin/Sites/{siteId}/Access`.
+    Tests: domain role/group rules, access scope rules, 26 integration tests (allowed/forbidden per role, audit,
+    immediate effect, group mappings, last Global Admin path).
+  - Follow-ups: T14/T16 – Site Managers manage bookings on their sites (`CanManageSite`); add a person before their first
+    sign-in (directory lookup by name) if the owner wants it.
 
 ## Phase 3 – Booking
 

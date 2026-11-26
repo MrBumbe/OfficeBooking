@@ -20,4 +20,10 @@ internal sealed class StubDirectoryService : IDirectoryService
         GroupLookups++;
         return Task.FromResult(_groups.TryGetValue(objectSid, out var groups) ? groups : (IReadOnlyList<string>)[]);
     }
+
+    /// <summary>What <see cref="GroupExistsAsync"/> answers (<c>null</c> = directory unavailable).</summary>
+    public bool? GroupExists { get; set; }
+
+    public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default) =>
+        Task.FromResult(GroupExists);
 }

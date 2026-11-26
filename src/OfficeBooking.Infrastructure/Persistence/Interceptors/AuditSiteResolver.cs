@@ -80,6 +80,7 @@ internal sealed class AuditSiteResolver
         Area area => SiteOfFloor(area.FloorId),
         Booking booking => SiteOfDesk(booking.DeskId),
         UserRoleAssignment assignment => assignment.SiteId,
+        RoleGroupMapping mapping => mapping.SiteId,
         BookingPolicy policy => policy.SiteId,
         _ => null,
     };

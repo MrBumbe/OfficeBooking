@@ -453,6 +453,35 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** T14 must resolve policies via `IBookingPolicyResolver`. T24 still creates the global row on first run
   (so it is audited and visible), but the app is safe without it.
 
+## ADR-032 – Users & roles administration, Site Manager role, AD group mappings (T13)
+- **Date:** 2026-11-26 · **Status:** Accepted (product owner: Site Manager role; Site Admins appoint admins of their sites)
+- **Decision:**
+  - New per-site role **Site Manager**: manages the site's buildings, floors, areas and desks and (from T14/T16) other
+    people's bookings; may view the site but not edit/deactivate it, not its booking policy and not who administers it.
+    Claims `ob:role=SiteManager` + `ob:managed_site`; `IAccessScope.ManagedSiteIds`, `CanManageSite`/`WhereManageable`
+    for location management, `CanAdministerSite`/`WhereAdministrable` for everything else. Policy
+    `RequireSiteOrGlobalAdmin` keeps Site Managers out of `/Admin/Users`, `/Admin/Policies` and the site access page.
+  - **Site Admins appoint** Site Admins and Site Managers of their own sites (users and AD groups); Global Admins for all
+    sites. A user or group has one role per site – granting the other role replaces it (audited delete + create).
+  - AD groups managed in the GUI live in `role_group_mappings` (audited, hard-deleted on removal – nothing references
+    them): Global Admin groups (Global Admin only; config groups shown read-only, a config group cannot be added again)
+    and per-site Site Admin/Site Manager groups. The group must exist in AD when the directory answers; when it cannot
+    be reached the mapping is saved with a warning. Names are matched upper-case without `DOMAIN\` prefix. The resolver
+    fetches the user's groups once per cache period when any group mapping (config or DB) exists.
+  - **Last Global Admin path** (ADR-025): revoking a Global Admin assignment, deactivating its user or removing a GUI
+    Global Admin group is refused when afterwards there is no config group, no other GUI group and no other active
+    assigned user (bootstrap entries do not count). Best-effort check (two simultaneous removals are not serialized).
+  - Users: only users who signed in once exist (adding a person by `DOMAIN\name` requires that; groups cover the rest).
+    Global Admins deactivate/reactivate users (not themselves); assignments are kept but have no effect. User rows are
+    `IPartiallyAudited`: only `IsActive`/`DeactivatedAt` changes are audited (no audit on provisioning/last seen).
+    "Refresh from directory" re-reads display name, e-mail and office (Site Admins and Global Admins).
+  - Cache: `IUserAccessCache` – a role change removes the user's cache entry; a group mapping change bumps a generation
+    number so every cached user reloads. Other servers apply changes after `Identity:UserCacheDuration` (10 min).
+  - Site Admins see roles only on their sites; other roles of a user are shown as a count.
+- **Consequences:** T14/T16 must let Site Managers manage bookings on their sites (`CanManageSite`). T19 (audit viewer)
+  should scope `RoleGroupMapping`/`UserRoleAssignment` entries by `site_id` (already set). Adding people before their
+  first sign-in would need a directory lookup by name (not built).
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -465,6 +494,6 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.
-- "Power users" per site (product owner, 2026-11-25, hypothetical): same rights as Site Admin, or a narrower role
-  (e.g. manage desks/bookings but not policies or admins)? Decide before T13.
+- ~~"Power users" per site~~ → answered 2026-11-26: a narrower **Site Manager** role (locations + bookings, not policies
+  or admins) – ADR-032.
 - If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?

@@ -31,4 +31,7 @@ internal sealed class UnavailableDirectoryService : IDirectoryService
 
     public Task<IReadOnlyList<string>> GetGroupNamesAsync(string objectSid, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>([]);
+
+    public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default) =>
+        Task.FromResult<bool?>(null);
 }

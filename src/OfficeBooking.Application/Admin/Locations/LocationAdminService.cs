@@ -12,7 +12,8 @@ namespace OfficeBooking.Application.Admin.Locations;
 /// Administration of the location hierarchy: sites and buildings (T10), floors, areas and desks (T11, partial file
 /// <c>LocationAdminService.Hierarchy.cs</c>). Every operation is checked against <see cref="IAccessScope"/> with the
 /// site id read from the database: Global Admins manage every site and alone may create sites; Site Admins manage
-/// their own sites and everything on them. Sites are only deactivated; buildings, floors, areas and desks may be
+/// their own sites and everything on them; Site Managers (ADR-032) see their sites and manage everything below the site
+/// (buildings, floors, areas, desks) but not the site's own settings or active state. Sites are only deactivated; buildings, floors, areas and desks may be
 /// deleted while nothing references them (no children, desks never booked), otherwise deactivated (ADR-011, ADR-030).
 /// </summary>
 public partial interface ILocationAdminService
@@ -55,7 +56,7 @@ public sealed partial class LocationAdminService(
 
     public async Task<IReadOnlyList<SiteListItem>> ListSitesAsync(bool includeInactive, CancellationToken cancellationToken = default)
     {
-        var sites = db.Sites.AsNoTracking().WhereAdministrable(scope, s => s.Id);
+        var sites = db.Sites.AsNoTracking().WhereManageable(scope, s => s.Id);
         if (!includeInactive)
         {
             sites = sites.Where(s => s.IsActive);
@@ -138,7 +139,7 @@ public sealed partial class LocationAdminService(
         using var _ = logger.BeginOperation(Module, "UpdateSite", siteId);
 
         var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId, cancellationToken).ConfigureAwait(false);
-        var access = CheckSite(site, "UpdateSite");
+        var access = CheckSite(site, "UpdateSite", requireAdmin: true);
         if (!access.Succeeded)
         {
             return access;
@@ -184,7 +185,7 @@ public sealed partial class LocationAdminService(
         using var _ = logger.BeginOperation(Module, action, siteId);
 
         var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId, cancellationToken).ConfigureAwait(false);
-        var access = CheckSite(site, action);
+        var access = CheckSite(site, action, requireAdmin: true);
         if (!access.Succeeded)
         {
             return access;
@@ -377,14 +378,18 @@ public sealed partial class LocationAdminService(
 
     // ---- helpers ------------------------------------------------------------------------------------------------
 
-    private AdminResult CheckSite(Site? site, string? action = null)
+    /// <summary>
+    /// Scope check for a site: <paramref name="requireAdmin"/> for the site's own settings (Site Admin), otherwise
+    /// location management (Site Admin or Site Manager).
+    /// </summary>
+    private AdminResult CheckSite(Site? site, string? action = null, bool requireAdmin = false)
     {
         if (site is null)
         {
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanAdministerSite(site.Id))
+        if (requireAdmin ? !scope.CanAdministerSite(site.Id) : !scope.CanManageSite(site.Id))
         {
             LogForbidden(action ?? "ViewSite", site.Id);
             return AdminResult.Forbidden();
@@ -400,7 +405,7 @@ public sealed partial class LocationAdminService(
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanAdministerSite(building.SiteId))
+        if (!scope.CanManageSite(building.SiteId))
         {
             LogForbidden(action ?? "ViewBuilding", building.SiteId);
             return AdminResult.Forbidden();
@@ -506,7 +511,7 @@ public sealed partial class LocationAdminService(
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanAdministerSite(siteId.Value))
+        if (!scope.CanManageSite(siteId.Value))
         {
             LogForbidden(action, siteId);
             return AdminResult.Forbidden();

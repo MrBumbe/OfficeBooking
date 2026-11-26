@@ -17,27 +17,33 @@ public enum GlobalAdminGrant
     /// <summary><c>user_role_assignments</c> row with role GlobalAdmin.</summary>
     Assignment = 1,
 
-    /// <summary>Member of a group in <see cref="AdminAccessOptions.GlobalAdminGroups"/>.</summary>
+    /// <summary>Member of a group in <see cref="AdminAccessOptions.GlobalAdminGroups"/> (server configuration).</summary>
     DirectoryGroup = 2,
 
     /// <summary>Listed in <see cref="AdminAccessOptions.BootstrapGlobalAdmins"/> while no Global Admin is assigned.</summary>
     Bootstrap = 4,
+
+    /// <summary>Member of a Global Admin group managed in the GUI (<c>role_group_mappings</c>).</summary>
+    ManagedGroup = 8,
 }
 
 /// <summary>Administrative roles of a user, resolved at sign-in and carried as claims.</summary>
 /// <param name="GlobalAdmin">Sources that make the user Global Admin; <see cref="GlobalAdminGrant.None"/> otherwise.</param>
-/// <param name="AdminSiteIds">Sites with a Site Admin assignment.</param>
-public sealed record UserAccess(GlobalAdminGrant GlobalAdmin, IReadOnlyList<Guid> AdminSiteIds)
+/// <param name="AdminSiteIds">Sites the user administers as Site Admin (assignment or AD group).</param>
+/// <param name="ManagedSiteIds">Sites where the user is Site Manager only (never one of <paramref name="AdminSiteIds"/>).</param>
+public sealed record UserAccess(GlobalAdminGrant GlobalAdmin, IReadOnlyList<Guid> AdminSiteIds, IReadOnlyList<Guid> ManagedSiteIds)
 {
     /// <summary>Regular user (no admin role).</summary>
-    public static readonly UserAccess None = new(GlobalAdminGrant.None, []);
+    public static readonly UserAccess None = new(GlobalAdminGrant.None, [], []);
 
     public bool IsGlobalAdmin => GlobalAdmin != GlobalAdminGrant.None;
 
     public bool IsSiteAdmin => AdminSiteIds.Count > 0;
+
+    public bool IsSiteManager => ManagedSiteIds.Count > 0;
 }
 
-/// <summary>Resolves the administrative roles of a provisioned user (ADR-007 / ADR-024).</summary>
+/// <summary>Resolves the administrative roles of a provisioned user (ADR-007 / ADR-024 / ADR-032).</summary>
 public interface IUserAccessResolver
 {
     Task<UserAccess> ResolveAsync(ProvisionedUser user, CancellationToken cancellationToken = default);
@@ -60,33 +66,50 @@ public sealed class UserAccessResolver(
 
         using var scope = logger.BeginOperation("Identity", "ResolveRoles");
 
-        var assignments = await db.UserRoleAssignments.AsNoTracking()
+        var roles = await db.UserRoleAssignments.AsNoTracking()
             .Where(a => a.UserId == user.Id)
-            .Select(a => new { a.Role, a.SiteId })
+            .Select(a => new RoleGrant(a.Role, a.SiteId))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
         var grant = GlobalAdminGrant.None;
-        if (assignments.Any(a => a.Role == AppRole.GlobalAdmin))
+        if (roles.Any(a => a.Role == AppRole.GlobalAdmin))
         {
             grant |= GlobalAdminGrant.Assignment;
         }
 
-        var siteIds = assignments
-            .Where(a => a.Role == AppRole.SiteAdmin && a.SiteId is not null)
-            .Select(a => a.SiteId!.Value)
-            .Distinct()
-            .ToList();
-
+        // Group memberships are only fetched when some group grants a role (configuration or GUI mappings) - once per
+        // cache period, so the extra directory call stays cheap.
         var settings = options.Value;
-        if (settings.GlobalAdminGroups.Any(g => !string.IsNullOrWhiteSpace(g)))
+        var configGroups = settings.GlobalAdminGroups.Where(g => !string.IsNullOrWhiteSpace(g)).ToList();
+        var mappings = await db.RoleGroupMappings.AsNoTracking()
+            .Select(m => new { m.NormalizedGroupName, m.Role, m.SiteId })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (configGroups.Count > 0 || mappings.Count > 0)
         {
             var groups = await directory.GetGroupNamesAsync(user.ObjectSid, cancellationToken).ConfigureAwait(false);
-            if (IsMemberOfAny(groups, settings.GlobalAdminGroups))
+            if (IsMemberOfAny(groups, configGroups))
             {
                 grant |= GlobalAdminGrant.DirectoryGroup;
             }
+
+            var memberOf = groups.Select(RoleGroupMapping.NormalizeGroupName).ToHashSet(StringComparer.Ordinal);
+            foreach (var mapping in mappings.Where(m => memberOf.Contains(m.NormalizedGroupName)))
+            {
+                if (mapping.Role == AppRole.GlobalAdmin)
+                {
+                    grant |= GlobalAdminGrant.ManagedGroup;
+                }
+                else
+                {
+                    roles.Add(new RoleGrant(mapping.Role, mapping.SiteId));
+                }
+            }
         }
+
+        var siteIds = SitesWith(roles, AppRole.SiteAdmin);
+        var managedSiteIds = SitesWith(roles, AppRole.SiteManager).Except(siteIds).ToList();
 
         if (grant == GlobalAdminGrant.None && IsListed(user.DomainUsername, settings.BootstrapGlobalAdmins))
         {
@@ -108,8 +131,13 @@ public sealed class UserAccessResolver(
             }
         }
 
-        return grant == GlobalAdminGrant.None && siteIds.Count == 0 ? UserAccess.None : new UserAccess(grant, siteIds);
+        return grant == GlobalAdminGrant.None && siteIds.Count == 0 && managedSiteIds.Count == 0
+            ? UserAccess.None
+            : new UserAccess(grant, siteIds, managedSiteIds);
     }
+
+    private static List<Guid> SitesWith(IEnumerable<RoleGrant> roles, AppRole role) =>
+        [.. roles.Where(r => r.Role == role && r.SiteId is not null).Select(r => r.SiteId!.Value).Distinct()];
 
     /// <summary>
     /// Case-insensitive group match. Configured names may carry a domain prefix (<c>DOMAIN\group</c>); the directory
@@ -121,17 +149,10 @@ public sealed class UserAccessResolver(
         ArgumentNullException.ThrowIfNull(configuredGroups);
 
         var wanted = configuredGroups
-            .Select(StripDomain)
+            .Select(RoleGroupMapping.NormalizeGroupName)
             .Where(g => g.Length > 0)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return wanted.Count > 0 && memberOf.Any(g => wanted.Contains(StripDomain(g)));
-
-        static string StripDomain(string name)
-        {
-            var trimmed = name.Trim();
-            var separator = trimmed.LastIndexOf('\\');
-            return separator >= 0 ? trimmed[(separator + 1)..] : trimmed;
-        }
+            .ToHashSet(StringComparer.Ordinal);
+        return wanted.Count > 0 && memberOf.Any(g => wanted.Contains(RoleGroupMapping.NormalizeGroupName(g)));
     }
 
     /// <summary>Case-insensitive <c>DOMAIN\name</c> match against a configured list.</summary>
@@ -144,3 +165,6 @@ public sealed class UserAccessResolver(
         return configuredUsers.Any(u => !string.IsNullOrWhiteSpace(u) && User.NormalizeUsername(u) == normalized);
     }
 }
+
+/// <summary>A role from an assignment or a group mapping.</summary>
+internal sealed record RoleGrant(AppRole Role, Guid? SiteId);

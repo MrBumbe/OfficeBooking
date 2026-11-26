@@ -16,5 +16,7 @@ public static class PostgreSqlConstraintNames
 
     public const string UserRoleAssignmentScope = "ck_user_role_assignments_scope";
 
+    public const string RoleGroupMappingScope = "ck_role_group_mappings_scope";
+
     public const string DeskCapacity = "ck_desks_capacity";
 }

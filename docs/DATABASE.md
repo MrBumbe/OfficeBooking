@@ -35,6 +35,7 @@ erDiagram
     sites |o--o{ users : "home_site_id"
     users ||--o{ user_role_assignments : has
     sites |o--o{ user_role_assignments : "site_id (NULL = GlobalAdmin)"
+    sites |o--o{ role_group_mappings : "site_id (NULL = GlobalAdmin)"
     sites |o--o| booking_policies : "site_id (NULL = global default)"
 
     sites { uuid id PK
@@ -64,6 +65,11 @@ erDiagram
         uuid user_id FK
         text role
         uuid site_id FK }
+    role_group_mappings { uuid id PK
+        text group_name
+        text normalized_group_name
+        text role
+        uuid site_id FK }
 ```
 
 Stand-alone tables (no FKs on purpose – history must survive and retention deletes freely):
@@ -78,7 +84,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
 | `desks` | Bookable resource | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
 | `users` | AD users, provisioned on first request | `ix_users_object_sid` unique, `ix_users_normalized_domain_username` (not unique – usernames can be renamed/reused) |
-| `user_role_assignments` | SiteAdmin per site / GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
+| `user_role_assignments` | SiteAdmin / SiteManager per site, GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
+| `role_group_mappings` | AD group → GlobalAdmin, or SiteAdmin / SiteManager of a site (T13) | `ix_role_group_mappings_normalized_group_name_role_site_id` unique **NULLS NOT DISTINCT**, `ix_role_group_mappings_site_id` |
 | `bookings` | Half-open interval `[start_utc, end_utc)` | `ix_bookings_desk_id_start_utc`, `ix_bookings_user_id_start_utc`, exclusion constraints below |
 | `booking_policies` | Global default (`site_id NULL`) + per-site overrides | `ix_booking_policies_site_id` unique **NULLS NOT DISTINCT** → exactly one global default |
 | `audit_entries` | Change history of `IAudited` entities (T09) | `timestamp`, `(entity_type, entity_id)`, `user_id`, `site_id` |
@@ -93,7 +100,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `ex_bookings_desk_overlap` | bookings | `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')` | `23P01` → `BookingConflictException(Desk)` |
 | `ex_bookings_user_overlap` | bookings | same on `user_id` – **always on** (product owner 2026-11-24) | `23P01` → `BookingConflictException(User)` |
 | `ck_bookings_interval` | bookings | `start_utc < end_utc` | – |
-| `ck_user_role_assignments_scope` | user_role_assignments | GlobalAdmin ⇔ `site_id IS NULL`, SiteAdmin ⇔ `site_id IS NOT NULL` | – |
+| `ck_user_role_assignments_scope` | user_role_assignments | GlobalAdmin ⇔ `site_id IS NULL`, SiteAdmin/SiteManager ⇔ `site_id IS NOT NULL` (T13) | – |
+| `ck_role_group_mappings_scope` | role_group_mappings | same rule as above | – |
 | `ck_desks_capacity` | desks | `capacity >= 1` | – |
 | any unique index | – | – | `23505` → `UniqueConstraintViolationException(ConstraintName)` |
 

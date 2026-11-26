@@ -7,10 +7,10 @@ namespace OfficeBooking.Domain.Users;
 /// Keyed by AD object SID (ADR-008); <see cref="DomainUsername"/> may change on rename.
 /// </summary>
 /// <remarks>
-/// Not <see cref="IAudited"/>: directory refreshes and <see cref="LastSeenAt"/> updates would flood the audit log.
-/// Role changes are audited via <see cref="UserRoleAssignment"/>.
+/// Only deactivation/reactivation is audited (<see cref="IPartiallyAudited"/>): provisioning, directory refreshes and
+/// <see cref="LastSeenAt"/> updates would flood the audit log. Role changes are audited via <see cref="UserRoleAssignment"/>.
 /// </remarks>
-public sealed class User : SoftDeletableEntity
+public sealed class User : SoftDeletableEntity, IPartiallyAudited
 {
     public const int ObjectSidMaxLength = 184;
     public const int DomainUsernameMaxLength = 256;
@@ -92,6 +92,9 @@ public sealed class User : SoftDeletableEntity
         ArgumentNullException.ThrowIfNull(domainUsername);
         return domainUsername.Trim().ToUpperInvariant();
     }
+
+    public bool IsAuditedProperty(string propertyName) =>
+        propertyName is nameof(IsActive) or nameof(DeactivatedAt);
 
     public void RecordSeen(DateTimeOffset now) => LastSeenAt = now.ToUniversalTime();
 

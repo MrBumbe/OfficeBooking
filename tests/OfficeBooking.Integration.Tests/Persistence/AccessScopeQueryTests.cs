@@ -45,5 +45,7 @@ public class AccessScopeQueryTests(PostgresWebApplicationFactory factory)
         public bool IsGlobalAdmin { get; } = isGlobalAdmin;
 
         public IReadOnlySet<Guid> AdministeredSiteIds { get; } = siteIds.ToHashSet();
+
+        public IReadOnlySet<Guid> ManagedSiteIds { get; } = new HashSet<Guid>();
     }
 }

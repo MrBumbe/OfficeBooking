@@ -1,0 +1,124 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Users.GlobalAdminsModel
+@{
+    ViewData["Title"] = "Global admins";
+    var o = Model.Overview;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Users &amp; roles</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Global admins</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>Global admins</h1>
+        <p class="ob-lead">Global admins can change everything, on every site. They come from AD groups or from personal assignments.</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card mb-4" data-testid="config-groups">
+            <div class="card-header fw-semibold"><i class="bi bi-hdd-network" aria-hidden="true"></i> From server configuration</div>
+            @if (o.ConfigGroups.Count == 0)
+            {
+                <div class="card-body small text-body-secondary">No groups are configured on the server.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var group in o.ConfigGroups)
+                    {
+                        <li class="list-group-item d-flex align-items-center gap-2" data-testid="config-group-row">
+                            <span class="fw-medium flex-grow-1 text-break">@group</span>
+                            <span class="badge text-bg-light"><i class="bi bi-lock" aria-hidden="true"></i> Read-only</span>
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="card-footer small text-body-secondary">
+                Set by the installation (<code>Authorization:GlobalAdminGroups</code>) – the recovery path if the groups below are wrong.
+                @if (o.BootstrapEntryCount > 0)
+                {
+                    <span data-testid="bootstrap-note">The server also has @o.BootstrapEntryCount bootstrap @(o.BootstrapEntryCount == 1 ? "entry" : "entries"); they only apply while nobody is assigned below and should be removed.</span>
+                }
+            </div>
+        </div>
+
+        <div class="card" data-testid="gui-groups">
+            <div class="card-header fw-semibold"><i class="bi bi-people" aria-hidden="true"></i> AD groups</div>
+            @if (o.Groups.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="gui-groups-empty">No groups added here yet.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var group in o.Groups)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="gui-group-row">
+                            <div class="flex-grow-1 min-w-0">
+                                <span class="fw-medium text-break">@group.GroupName</span>
+                                <div class="small text-body-secondary">Added @group.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)@(group.CreatedBy is null ? "" : " by " + group.CreatedBy)</div>
+                            </div>
+                            <form method="post" asp-page-handler="RemoveGroup" asp-route-mappingId="@group.Id"
+                                  data-confirm="Remove group @group.GroupName? Its members lose Global admin (unless another group or assignment grants it).">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove group @group.GroupName" title="Remove">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i><span class="d-none d-md-inline"> Remove</span>
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+            <form method="post" asp-page-handler="AddGroup" class="card-body border-top" data-testid="add-global-group-form">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <label asp-for="AddGroup.GroupName" class="form-label"></label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input asp-for="AddGroup.GroupName" class="form-control w-auto flex-grow-1" placeholder="Group account name" autocomplete="off" />
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add group</button>
+                </div>
+                <span asp-validation-for="AddGroup.GroupName" class="invalid-feedback d-block"></span>
+                <p class="small text-body-secondary mt-2 mb-0">The group must exist in Active Directory (pre-Windows 2000 name). Changes are audited.</p>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card" data-testid="global-admin-users">
+            <div class="card-header fw-semibold"><i class="bi bi-person-badge" aria-hidden="true"></i> Assigned people</div>
+            @if (o.Users.Count == 0)
+            {
+                <div class="card-body small text-body-secondary">Nobody has a personal Global admin assignment.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var user in o.Users)
+                    {
+                        <li class="list-group-item" data-testid="global-admin-user-row">
+                            <a class="fw-medium" asp-page="Details" asp-route-id="@user.UserId">@user.DisplayName</a>
+                            @if (!user.IsActive)
+                            {
+                                <span class="badge text-bg-secondary ms-1">Deactivated</span>
+                            }
+                            <div class="small text-body-secondary text-break">@user.DomainUsername</div>
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="card-footer small text-body-secondary">
+                To add or remove a person, open them under <a asp-page="Index">Users &amp; roles</a>.
+                The last way to become Global admin cannot be removed.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

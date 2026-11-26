@@ -10,8 +10,13 @@ public static class AppPolicies
     /// <summary>Provisioned user with the Global Admin role.</summary>
     public const string RequireGlobalAdmin = "RequireGlobalAdmin";
 
-    /// <summary>Provisioned user who is Global Admin or Site Admin of at least one site. Protects <c>/Admin</c>.</summary>
+    /// <summary>
+    /// Provisioned user who is Global Admin, or Site Admin / Site Manager of at least one site. Protects <c>/Admin</c>.
+    /// </summary>
     public const string RequireAnyAdmin = "RequireAnyAdmin";
+
+    /// <summary>Global Admin or Site Admin of at least one site (not Site Manager): users &amp; roles, booking policies.</summary>
+    public const string RequireSiteOrGlobalAdmin = "RequireSiteOrGlobalAdmin";
 }
 
 /// <summary>
@@ -59,16 +64,20 @@ public sealed class ClaimsAccessScope : IAccessScope
         if (principal is null || principal.GetUserId() is null)
         {
             AdministeredSiteIds = new HashSet<Guid>();
+            ManagedSiteIds = new HashSet<Guid>();
             return;
         }
 
         IsGlobalAdmin = principal.IsGlobalAdmin();
         AdministeredSiteIds = principal.GetAdminSiteIds();
+        ManagedSiteIds = principal.GetManagedSiteIds().Except(AdministeredSiteIds).ToHashSet();
     }
 
     public bool IsGlobalAdmin { get; }
 
     public IReadOnlySet<Guid> AdministeredSiteIds { get; }
+
+    public IReadOnlySet<Guid> ManagedSiteIds { get; }
 }
 
 /// <summary>Registration of roles, policies and <see cref="IAccessScope"/>.</summary>
@@ -88,6 +97,10 @@ public static class AuthorizationSetup
                 .RequireClaim(AppClaimTypes.UserId)
                 .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin))
             .AddPolicy(AppPolicies.RequireAnyAdmin, p => p
+                .RequireAuthenticatedUser()
+                .RequireClaim(AppClaimTypes.UserId)
+                .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin, AppRoles.SiteAdmin, AppRoles.SiteManager))
+            .AddPolicy(AppPolicies.RequireSiteOrGlobalAdmin, p => p
                 .RequireAuthenticatedUser()
                 .RequireClaim(AppClaimTypes.UserId)
                 .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin, AppRoles.SiteAdmin));

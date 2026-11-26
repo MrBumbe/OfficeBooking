@@ -2,14 +2,18 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Locations;
+using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Common.TimeZones;
 using OfficeBooking.Domain.Common;
 using OfficeBooking.Web.Ui;
 
 namespace OfficeBooking.Web.Pages.Admin.Sites;
 
-/// <summary>Edit a site (Global Admin, or Site Admin of this site – checked by the service against the DB row).</summary>
-public class EditModel(ILocationAdminService service, ITimeZoneCatalog timeZones, IClock clock) : PageModel
+/// <summary>
+/// Edit a site (Global Admin, or Site Admin of this site – checked by the service against the DB row). Site Managers may
+/// view the site but not edit it (ADR-032), so the form is refused for them as well.
+/// </summary>
+public class EditModel(ILocationAdminService service, ITimeZoneCatalog timeZones, IClock clock, IAccessScope scope) : PageModel
 {
     [BindProperty]
     public SiteForm Input { get; set; } = new();
@@ -33,6 +37,11 @@ public class EditModel(ILocationAdminService service, ITimeZoneCatalog timeZones
             return failure;
         }
 
+        if (!scope.CanAdministerSite(id))
+        {
+            return Forbid();
+        }
+
         var site = result.Value!;
         Id = site.Id;
         SiteName = site.Name;
@@ -49,6 +58,11 @@ public class EditModel(ILocationAdminService service, ITimeZoneCatalog timeZones
         if (this.ToHttpFailure(current) is { } failure)
         {
             return failure;
+        }
+
+        if (!scope.CanAdministerSite(id))
+        {
+            return Forbid();
         }
 
         Id = id;

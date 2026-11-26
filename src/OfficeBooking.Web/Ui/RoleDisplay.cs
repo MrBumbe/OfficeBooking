@@ -1,0 +1,68 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using OfficeBooking.Application.Admin;
+using OfficeBooking.Domain.Users;
+
+namespace OfficeBooking.Web.Ui;
+
+/// <summary>Labels and descriptions of the administrative roles for the UI.</summary>
+public static class RoleDisplay
+{
+    /// <summary>The site roles in the order forms offer them.</summary>
+    public static readonly IReadOnlyList<AppRole> SiteRoles = [AppRole.SiteManager, AppRole.SiteAdmin];
+
+    public static string Label(AppRole role) => role switch
+    {
+        AppRole.GlobalAdmin => "Global admin",
+        AppRole.SiteAdmin => "Site admin",
+        AppRole.SiteManager => "Site manager",
+        _ => role.ToString(),
+    };
+
+    public static string Description(AppRole role) => role switch
+    {
+        AppRole.GlobalAdmin => "Everything, on every site.",
+        AppRole.SiteAdmin => "The site's settings, booking policy, locations and who administers or manages it.",
+        AppRole.SiteManager => "The site's buildings, floors, areas and desks (and later bookings) – not its settings, policy or admins.",
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// After a command posted from a page: success → toast + <paramref name="redirect"/>; 404/403 → that status;
+    /// anything else → <c>null</c> (the page shows the errors itself).
+    /// </summary>
+    public static IActionResult? Completed(this PageModel page, AdminResult result, string successMessage, Func<IActionResult> redirect)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(redirect);
+
+        if (page.ToHttpFailure(result) is { } failure)
+        {
+            return failure;
+        }
+
+        if (!result.Succeeded)
+        {
+            return null;
+        }
+
+        page.TempData.AddStatusMessage(StatusLevel.Success, successMessage);
+        return redirect();
+    }
+
+    /// <summary>For actions without a form of their own (buttons): failures become a danger toast + redirect.</summary>
+    public static IActionResult Toast(this PageModel page, AdminResult result, string successMessage, Func<IActionResult> redirect)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (page.Completed(result, successMessage, redirect) is { } done)
+        {
+            return done;
+        }
+
+        page.TempData.AddStatusMessage(
+            StatusLevel.Danger,
+            result.Outcome == AdminOutcome.Conflict ? AdminResults.ConflictMessage : string.Join(" ", result.Errors.Values));
+        return redirect();
+    }
+}

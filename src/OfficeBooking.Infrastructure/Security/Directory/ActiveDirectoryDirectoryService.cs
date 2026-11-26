@@ -67,9 +67,18 @@ internal sealed class ActiveDirectoryDirectoryService(
             return names;
         }, cancellationToken);
 
-    private async Task<T> RunAsync<T>(string objectSid, T fallback, Func<PrincipalContext, T> lookup, CancellationToken cancellationToken)
+    public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default) =>
+        RunAsync<bool?>(groupName, null, context =>
+        {
+            var name = Domain.Users.RoleGroupMapping.NormalizeGroupName(groupName);
+            using var group = GroupPrincipal.FindByIdentity(context, IdentityType.SamAccountName, name);
+            return group is not null;
+        }, cancellationToken);
+
+    /// <summary>Runs a directory lookup off the request thread; <c>subject</c> (SID or group name) is only logged.</summary>
+    private async Task<T> RunAsync<T>(string subject, T fallback, Func<PrincipalContext, T> lookup, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(objectSid);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         lock (_gate)
         {
             if (clock.UtcNow < _unavailableUntil)
@@ -105,8 +114,8 @@ internal sealed class ActiveDirectoryDirectoryService(
             }
             else
             {
-                logger.LogWarning(ex, "Active Directory lookup failed for {ObjectSid}; continuing without directory data for {RetryMinutes} minutes",
-                    objectSid, RetryAfterFailure.TotalMinutes);
+                logger.LogWarning(ex, "Active Directory lookup failed for {DirectorySubject}; continuing without directory data for {RetryMinutes} minutes",
+                    subject, RetryAfterFailure.TotalMinutes);
             }
             return fallback;
         }
