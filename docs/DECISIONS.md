@@ -685,6 +685,19 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** No new indexes (existing ones on `timestamp`, `(entity_type, entity_id)`, `site_id`); user filter
   is an unindexed substring search – acceptable for the retention-bounded table (T20, revisit in T25).
 
+## ADR-040 – Desk labels on floor plans: per-site setting (T17e)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Context:** The owner finds desk codes on the plan markers rarely relevant, but other offices may want them.
+- **Decision:** `sites.show_desk_labels_on_plan` (`Site.ShowDeskLabelsOnPlan`), **default false** for new and existing
+  sites, edited on the site form next to the privacy setting – same access as other site settings (Global Admin, Site
+  Admin of the site; Site Managers cannot edit sites, ADR-032), audited with the site. `FloorPlanQueries` carries it in
+  `FloorPlanLayout.ShowDeskLabels`; the `_FloorPlan` partial renders markers without text (`is-unlabelled`: a coloured
+  dot, 1.15rem / 1rem on phones) when it is off. The code stays in the marker's title, accessible name and the booking
+  dialog, so nothing is lost for keyboard / screen reader users; the grid below the plan is unchanged. The plan editor
+  (`floor-plan-editor.js`) always shows codes – admins need them to place desks.
+- **Consequences:** Unlabelled dots are small touch targets on phones (≈ 16 px); zoom helps. T17f adds desk details to
+  the booking dialog opened from a dot.
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -701,7 +714,7 @@ ame`, `system` outside requests), one `IClock` reading per save,
   is clicked (plan or grid); booked/unavailable desks show the same dialog with details only. Filter by tag later
   (backlog). Planned as T17f.
 - ~~Desk labels on the floor plan~~ → answered 2026-11-26: rarely relevant → **per-site setting**, default hidden;
-  the code stays in the tooltip, accessible name and dialog. Planned as T17e.
+  the code stays in the tooltip, accessible name and dialog. Implemented in T17e (ADR-040).
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.

@@ -207,6 +207,36 @@ public class LocationAdminTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task EditSite_DeskLabelSetting_SiteAdminCanTurnItOn_OtherSitesAdminCannot()
+    {
+        var (siteId, admin) = await NewSiteWithAdminAsync();
+        var site = await FindSiteAsync(s => s.Id == siteId);
+        Assert.False(site!.ShowDeskLabelsOnPlan); // default for new sites (T17e)
+
+        // Forbidden: an admin of another site may neither open the form nor post it.
+        var (_, otherAdmin) = await NewSiteWithAdminAsync();
+        using (var other = new PageClient(factory, otherAdmin))
+        {
+            var (getStatus, _) = await other.GetAsync($"/Admin/Sites/Edit/{siteId}");
+            Assert.Equal(HttpStatusCode.Forbidden, getStatus);
+        }
+
+        using var client = new PageClient(factory, admin);
+        var form = await client.GetPageAsync($"/Admin/Sites/Edit/{siteId}");
+        Assert.Contains("data-testid=\"site-show-desk-labels\"", form, StringComparison.Ordinal);
+
+        var post = await client.PostAsync($"/Admin/Sites/Edit/{siteId}", form,
+            ("Input.Name", site.Name), ("Input.Code", site.Code), ("Input.TimeZoneId", site.TimeZoneId),
+            ("Input.ShowBookedBy", "true"), ("Input.ShowDeskLabelsOnPlan", "true"), ("RowVersion", PageClient.RowVersionIn(form)));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.True((await FindSiteAsync(s => s.Id == siteId))!.ShowDeskLabelsOnPlan);
+        Assert.Contains("\"ShowDeskLabelsOnPlan\": true", (await AuditAsync(siteId)).Last().NewValues, StringComparison.Ordinal);
+        var details = await client.GetPageAsync($"/Admin/Sites/Details/{siteId}");
+        Assert.Contains("data-testid=\"site-desk-labels\">Shown<", details, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EditSite_IsForbiddenForSiteAdminOfAnotherSite()
     {
         var betaId = await SiteIdAsync("BETA");

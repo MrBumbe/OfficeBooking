@@ -776,6 +776,10 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("show_booked_by");
 
+                    b.Property<bool>("ShowDeskLabelsOnPlan")
+                        .HasColumnType("boolean")
+                        .HasColumnName("show_desk_labels_on_plan");
+
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
                         .HasMaxLength(64)

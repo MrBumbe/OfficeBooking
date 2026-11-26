@@ -251,6 +251,40 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
         Assert.Contains("/js/floor-plan", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PlanMarkers_ShowTheDeskCodeAsText_OnlyWhenTheSiteSettingIsOn(bool showLabels)
+    {
+        var site = await NewSiteAsync(deskCount: 1);
+        using var admin = new PageClient(factory, site.Admin);
+        await UploadAsync(admin, site, TestImages.Png(400, 300));
+        await SaveLayoutAsync(admin, site, Layout(desks: [(site.DeskIds[0], 0.5, 0.5)]));
+        await QueryAsync(async db =>
+        {
+            var entity = await db.Sites.SingleAsync(s => s.Id == site.SiteId);
+            entity.SetShowDeskLabelsOnPlan(showLabels);
+            return await db.SaveChangesAsync();
+        });
+        using var user = new PageClient(factory, User);
+
+        var booking = await user.GetPageAsync($"/?floor={site.FloorId}&date={DayText}&slot=FullDay");
+        var occupancy = await user.GetPageAsync($"/Occupancy?site={site.SiteId}&floor={site.FloorId}&date={DayText}");
+
+        foreach (var html in new[] { booking, occupancy })
+        {
+            Assert.Single(MarkerCodes(html));
+            var marker = MarkerElement().Match(html);
+            Assert.True(marker.Success, "plan marker missing");
+            Assert.Equal(showLabels ? "D01" : string.Empty, marker.Groups["text"].Value);
+            Assert.Equal(!showLabels, marker.Groups["class"].Value.Contains("is-unlabelled", StringComparison.Ordinal));
+            Assert.Contains("D01: Free", marker.Value, StringComparison.Ordinal); // the code stays in the title / accessible name
+        }
+
+        // The editor always shows the codes (rendered by floor-plan-editor.js from the desk list).
+        Assert.Contains("\"code\":\"D01\"", await admin.GetPageAsync(PlanPath(site)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task BookingPage_FloorWithoutPlan_ShowsOnlyTheGrid()
     {
@@ -411,4 +445,7 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
 
     [GeneratedRegex("""data-testid="plan-desk" data-desk-code="(?<code>[^"]+)""")]
     private static partial Regex PlanMarker();
+
+    [GeneratedRegex("""<(?:a|span) class="(?<class>ob-plan-desk[^"]*)"[^>]*data-testid="plan-desk"[^>]*>(?<text>[^<]*)</""")]
+    private static partial Regex MarkerElement();
 }

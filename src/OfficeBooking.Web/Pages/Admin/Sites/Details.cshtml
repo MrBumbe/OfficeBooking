@@ -153,6 +153,8 @@
                 </dd>
                 <dt>Who booked</dt>
                 <dd data-testid="site-booked-by">@(site.ShowBookedBy ? "Visible to everyone" : "Hidden from users (admins and managers see names)")</dd>
+                <dt>Desk codes on floor plans</dt>
+                <dd data-testid="site-desk-labels">@(site.ShowDeskLabelsOnPlan ? "Shown" : "Hidden (shown on hover and in the booking dialog)")</dd>
             </dl>
         </div>
     </div>

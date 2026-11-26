@@ -17,7 +17,8 @@ public sealed record FloorPlanView(
     int Height,
     IReadOnlyList<FloorPlanMarker> Markers,
     IReadOnlyList<FloorPlanAreaShape> Areas,
-    int UnplacedCount)
+    int UnplacedCount,
+    bool ShowLabels = false)
 {
     /// <summary>Booking / reschedule view: a free desk (when the slot can be booked) links to <paramref name="confirmUrl"/> and opens the dialog.</summary>
     public static FloorPlanView ForAvailability(
@@ -97,7 +98,7 @@ public sealed record FloorPlanView(
         List<FloorPlanMarker> markers,
         IReadOnlyList<FloorPlanAreaShape> areas,
         int unplaced) =>
-        new(FloorPlanEndpoints.ImageUrl(layout.FloorPlanId, layout.ImageVersion), caption, layout.Width, layout.Height, markers, areas, unplaced);
+        new(FloorPlanEndpoints.ImageUrl(layout.FloorPlanId, layout.ImageVersion), caption, layout.Width, layout.Height, markers, areas, unplaced, layout.ShowDeskLabels);
 
     private static List<FloorPlanAreaShape> AreaShapes(FloorPlanLayout layout, IEnumerable<(Guid Id, string Name)> areas) =>
         [.. areas.Where(a => layout.Areas.ContainsKey(a.Id)).Select(a => new FloorPlanAreaShape(a.Name, layout.Areas[a.Id]))];

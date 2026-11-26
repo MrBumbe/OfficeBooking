@@ -30,6 +30,17 @@ public class LocationTests
         Assert.False(site.ShowBookedBy);
     }
 
+    [Fact]
+    public void Site_ShowDeskLabelsOnPlan_DefaultsToOff_AndCanBeTurnedOn()
+    {
+        var site = Site.Create("Site Alpha", "ALPHA", "Europe/Stockholm");
+        Assert.False(site.ShowDeskLabelsOnPlan);
+
+        site.SetShowDeskLabelsOnPlan(true);
+
+        Assert.True(site.ShowDeskLabelsOnPlan);
+    }
+
     [Theory]
     [InlineData("Not/AZone")]
     [InlineData("W. Europe Standard Time")] // Windows id – IANA required

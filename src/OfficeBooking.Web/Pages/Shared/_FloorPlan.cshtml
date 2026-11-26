@@ -1,7 +1,8 @@
 @model FloorPlanView
 @using System.Globalization
 @* Floor plan with desk markers (T17b). Status is in each marker's accessible name and title, never colour only; the desk
-   grid below the plan remains the full list (keyboard / screen reader fallback). Zoom and pan: floor-plan.js. *@
+   grid below the plan remains the full list (keyboard / screen reader fallback). Zoom and pan: floor-plan.js.
+   Desk codes as marker text only when the site's setting is on (T17e); otherwise markers are dots. *@
 @{
     var inv = CultureInfo.InvariantCulture;
 }
@@ -28,18 +29,19 @@
                 }
                 @foreach (var m in Model.Markers)
                 {
-                    var css = $"ob-plan-desk ob-plan-desk-{m.Status}{(m.IsCurrent ? " is-current" : "")}";
+                    var css = $"ob-plan-desk ob-plan-desk-{m.Status}{(m.IsCurrent ? " is-current" : "")}{(Model.ShowLabels ? "" : " is-unlabelled")}";
+                    var text = Model.ShowLabels ? m.Code : null;
                     var pos = $"left: {FloorPlanView.Percent(m.Position.X)}; top: {FloorPlanView.Percent(m.Position.Y)};";
                     if (m.Href is { } href)
                     {
                         <a class="@css is-bookable" href="@href" style="@pos" title="@m.Description"
                            data-ob-book="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.ActionLabel"
-                           data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@m.Code</a>
+                           data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</a>
                     }
                     else
                     {
                         <span class="@css" style="@pos" title="@m.Description" role="img" aria-label="@m.Description"
-                              data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@m.Code</span>
+                              data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</span>
                     }
                 }
             </div>

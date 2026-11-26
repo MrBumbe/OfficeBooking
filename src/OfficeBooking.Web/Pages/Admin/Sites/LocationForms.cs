@@ -28,7 +28,11 @@ public sealed class SiteForm
     [Display(Name = "Show who booked a desk")]
     public bool ShowBookedBy { get; set; } = true;
 
-    public SiteInput ToInput() => new(Name, Code, TimeZoneId, Address, ShowBookedBy);
+    /// <summary>Desk codes as text on floor plan markers (T17e). New sites: off.</summary>
+    [Display(Name = "Show desk codes on floor plans")]
+    public bool ShowDeskLabelsOnPlan { get; set; }
+
+    public SiteInput ToInput() => new(Name, Code, TimeZoneId, Address, ShowBookedBy, ShowDeskLabelsOnPlan);
 }
 
 /// <summary>Building create/edit form.</summary>

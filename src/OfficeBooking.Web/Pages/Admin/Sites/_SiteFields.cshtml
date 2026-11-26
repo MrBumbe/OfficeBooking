@@ -50,4 +50,14 @@
             that a desk is taken; admins and managers of the site still see names, and everyone sees their own bookings.
         </div>
     </div>
+    <div class="col-12">
+        <div class="form-check">
+            <input asp-for="ShowDeskLabelsOnPlan" class="form-check-input" type="checkbox" aria-describedby="desk-labels-help" data-testid="site-show-desk-labels" />
+            <label asp-for="ShowDeskLabelsOnPlan" class="form-check-label"></label>
+        </div>
+        <div id="desk-labels-help" class="form-text">
+            When on, each desk on the floor plan shows its code. When off, desks are plain coloured dots; the code is still
+            shown on hover and in the booking dialog. The floor plan editor always shows codes.
+        </div>
+    </div>
 </div>

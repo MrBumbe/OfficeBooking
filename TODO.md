@@ -253,13 +253,16 @@
   - Follow-ups: T22 CSP must allow the inline `style` positions of plan markers/areas; several plans per floor (relax
     `ix_floor_plans_floor_id`, plan picker) when large offices need it; optional desk labels/tooltips on touch.
 
-- [ ] **T17e – Floor plan: hide desk labels (per-site setting)** *(deps: T17b)*
+- [x] **T17e – Floor plan: hide desk labels (per-site setting)** *(deps: T17b)*
   - Owner 2026-11-26: desk codes on the plan markers are rarely relevant → per-site setting
     `Site.ShowDeskLabelsOnPlan` (Site Admin / Global Admin, next to `ShowBookedBy`), **default hidden** (new and
     existing sites; migration). Hidden = marker without text; code/name still in the title, accessible name and the
     booking dialog. Editor always shows labels. Audited like other site settings.
   - **Done when:** allowed/forbidden tests for changing the setting; plan renders with and without labels (desktop +
     mobile screenshots); docs (ADR, DATABASE.md) updated.
+  - Done 2026-11-26 (ADR-040): migration `SiteShowDeskLabelsOnPlan`, site form checkbox + details row,
+    `FloorPlanLayout.ShowDeskLabels`, `is-unlabelled` dot markers. Tests: 117 domain, 153 application, 376 integration.
+    GUI: booking/occupancy plan off + on, site edit/details, click on a dot opens the booking dialog (desktop + mobile).
 
 - [ ] **T17f – Desk equipment tags + desk details on click** *(deps: T17b, T17e)*
   - Owner 2026-11-26: **tags + free text**. Per-site equipment list managed by Site Admin / Site Manager (e.g. "Dual

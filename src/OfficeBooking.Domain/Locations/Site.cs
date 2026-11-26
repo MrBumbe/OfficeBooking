@@ -38,6 +38,12 @@ public sealed class Site : SoftDeletableEntity, IAudited
     /// </summary>
     public bool ShowBookedBy { get; private set; } = true;
 
+    /// <summary>
+    /// Whether floor plan markers show the desk code as text (T17e). Default: off – codes are rarely relevant on the plan;
+    /// they stay in the marker's tooltip, accessible name and the booking dialog. The plan editor always shows them.
+    /// </summary>
+    public bool ShowDeskLabelsOnPlan { get; private set; }
+
     public static Site Create(string name, string code, string timeZoneId, string? address = null, string? externalId = null)
     {
         var site = new Site();
@@ -56,6 +62,9 @@ public sealed class Site : SoftDeletableEntity, IAudited
 
     /// <summary>Sets the privacy setting <see cref="ShowBookedBy"/>.</summary>
     public void SetShowBookedBy(bool show) => ShowBookedBy = show;
+
+    /// <summary>Sets <see cref="ShowDeskLabelsOnPlan"/>.</summary>
+    public void SetShowDeskLabelsOnPlan(bool show) => ShowDeskLabelsOnPlan = show;
 
     /// <summary>Resolves <see cref="TimeZoneId"/> to a <see cref="TimeZoneInfo"/>.</summary>
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
