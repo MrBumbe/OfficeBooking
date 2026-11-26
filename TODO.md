@@ -226,6 +226,8 @@
 
 - [ ] **T17 – Occupancy by date** *(deps: T15)*
   - Per site/floor/date overview: occupancy %, per-area grid, who sits where (respecting privacy setting).
+  - Privacy setting (owner 2026-11-26): per site, set by Site Admin / Global Admin, default "show who booked"
+    (site entity + migration + site edit page); apply it in the occupancy view and the T15 booking grid.
   - **Done when:** GUI tested; performance OK with seeded large data (see T25).
 
 - [ ] **T17b – Floor plan mapping & click-to-book** *(deps: T11, T15, T17 — required before v1.0)*

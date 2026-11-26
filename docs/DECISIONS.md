@@ -573,7 +573,10 @@ ame`, `system` outside requests), one `IClock` reading per save,
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
   mapping tool required before v1.0 (T17b); details to be agreed when the task starts.
-- Privacy: may regular users see *who* booked a desk, or only that it is occupied? (T15 shows only occupied – ADR-034.)
+- ~~Privacy: may regular users see *who* booked a desk, or only that it is occupied?~~ → answered 2026-11-26: **yes,
+  names may be shown**, but it becomes a **per-site setting** chosen by the site's Site Admin (or a Global Admin).
+  Default for new/existing sites: names shown. Users always see their own bookings; admins/managers of the site always
+  see names. Implemented in T17 (occupancy view and booking grid follow the setting).
 - UI language: English only, or localization (e.g. Swedish/German) later?
 - Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
 - Should users have a "home site" defaulted from AD office attribute?
