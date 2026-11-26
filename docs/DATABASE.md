@@ -37,6 +37,12 @@ erDiagram
     sites |o--o{ user_role_assignments : "site_id (NULL = GlobalAdmin)"
     sites |o--o{ role_group_mappings : "site_id (NULL = GlobalAdmin)"
     sites |o--o| booking_policies : "site_id (NULL = global default)"
+    floors ||--o| floor_plans : "floor_id (UK – one plan per floor for now)"
+    floor_plans ||--|| floor_plan_images : "bytes (cascade)"
+    floor_plans ||--o{ floor_plan_desks : places
+    desks ||--o| floor_plan_desks : "desk_id UK"
+    floor_plans ||--o{ floor_plan_areas : marks
+    areas ||--o{ floor_plan_areas : area_id
 
     sites { uuid id PK
         text code UK
@@ -92,6 +98,10 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `audit_entries` | Change history of `IAudited` entities (T09) | `timestamp`, `(entity_type, entity_id)`, `user_id`, `site_id` |
 | `system_logs` | Structured logs, written by the batched Serilog sink with binary `COPY` (T08, ADR-026); levels Trace…Critical; well-known properties as columns, the rest in `properties` (jsonb) | `timestamp`, `(level, timestamp)`, `correlation_id`, `site_id` |
 | `app_settings` | Runtime settings | PK `key`, `ix_app_settings_normalized_key` unique |
+| `floor_plans` | Plan image metadata of a floor (T17b, ADR-038): detected content type, pixel size, byte size, `image_sha256` (URL cache key), file name, `layout_version` | `ix_floor_plans_floor_id` unique (relax for several plans per floor) |
+| `floor_plan_images` | Image bytes (`bytea`), 1:1 with the plan, **not audited**, deleted by FK cascade with the plan | PK `floor_plan_id` |
+| `floor_plan_desks` | Desk marker position `x`, `y` (fractions 0–1 of the image, 4 decimals) | `ix_floor_plan_desks_desk_id` unique (a desk is on one plan), `ix_floor_plan_desks_floor_plan_id` |
+| `floor_plan_areas` | Area rectangle `x`, `y`, `width`, `height` (fractions) | `ix_floor_plan_areas_floor_plan_id_area_id` unique, `ix_floor_plan_areas_area_id` |
 | `integration_outbox_messages` | Transactional outbox; T14 writes `BookingCreated`/`BookingCancelled`/`BookingRescheduled` (payload: ADR-033) | `(processed_at, occurred_at)` |
 
 ## 4. Constraints beyond keys and FKs

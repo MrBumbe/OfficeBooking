@@ -46,6 +46,34 @@ internal sealed partial class PageClient : IDisposable
         return new PostResult(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync());
     }
 
+    /// <summary>Posts a multipart form with one file (<paramref name="fileField"/>) and the antiforgery token of <paramref name="tokenSourceHtml"/>.</summary>
+    public async Task<PostResult> PostFileAsync(
+        string path,
+        string tokenSourceHtml,
+        string fileField,
+        string fileName,
+        byte[] content,
+        string contentType = "application/octet-stream")
+    {
+        var token = AntiforgeryToken().Match(tokenSourceHtml).Groups["token"].Value;
+        Assert.False(string.IsNullOrEmpty(token), "antiforgery token missing in the source page");
+
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(file, fileField, fileName);
+        form.Add(new StringContent(token), "__RequestVerificationToken");
+        using var response = await _client.PostAsync(new Uri(path, UriKind.Relative), form);
+        return new PostResult(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>GET returning the raw response (headers + bytes), e.g. for images.</summary>
+    public async Task<(HttpStatusCode Status, byte[] Body, HttpResponseMessage Response)> GetRawAsync(string path)
+    {
+        var response = await _client.GetAsync(new Uri(path, UriKind.Relative));
+        return (response.StatusCode, await response.Content.ReadAsByteArrayAsync(), response);
+    }
+
     public void Dispose() => _client.Dispose();
 
     /// <summary>Value of the hidden <c>RowVersion</c> field of an edit form.</summary>

@@ -12,7 +12,7 @@ namespace OfficeBooking.Web.Pages.MyBookings;
 /// shows where the booking can go (the booking itself does not block its desk) and a free desk is confirmed like on the
 /// booking page. Other users' bookings are 404 here.
 /// </summary>
-public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQueries availability, IBookingService bookings) : PageModel
+public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQueries availability, IBookingService bookings, IFloorPlanQueries plans) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "id")]
     public Guid Id { get; set; }
@@ -46,6 +46,9 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
     public FloorAvailability? Availability { get; private set; }
 
     public DeskAvailability? ConfirmDesk { get; private set; }
+
+    /// <summary>The floor's plan (T17b), when it has one.</summary>
+    public FloorPlanLayout? Plan { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -85,6 +88,7 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
         ConfirmDesk = ConfirmDeskId is { } deskId && Availability is { CanBook: true }
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == deskId && d.Status == DeskStatus.Free)
             : null;
+        Plan = Availability is null ? null : await plans.GetLayoutAsync(floor.Id, cancellationToken);
         return Page();
     }
 

@@ -171,6 +171,11 @@
     </div>
 </div>
 
+@if (Model.Plan is { } plan)
+{
+    <partial name="_FloorPlan" model="@FloorPlanView.ForOccupancy(plan, floor)" />
+}
+
 @if (floor.Areas.Count == 0)
 {
     <div class="card"><div class="card-body text-body-secondary" data-testid="no-desks">This floor has no desks.</div></div>
@@ -224,4 +229,8 @@
 
 @section Scripts {
     <script src="~/js/occupancy.js" asp-append-version="true"></script>
+    @if (Model.Plan is not null)
+    {
+        <script src="~/js/floor-plan.js" asp-append-version="true"></script>
+    }
 }

@@ -89,3 +89,63 @@ internal sealed class DeskConfiguration : IEntityTypeConfiguration<Desk>
         builder.HasOne<Area>().WithMany().HasForeignKey(e => e.AreaId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class FloorPlanConfiguration : IEntityTypeConfiguration<FloorPlan>
+{
+    public void Configure(EntityTypeBuilder<FloorPlan> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasAuditableStamps();
+        builder.Property(e => e.ImageContentType).HasMaxLength(FloorPlan.ContentTypeMaxLength).IsRequired();
+        builder.Property(e => e.ImageSha256).HasMaxLength(FloorPlan.Sha256Length).IsRequired();
+        builder.Property(e => e.FileName).HasMaxLength(FloorPlan.FileNameMaxLength);
+
+        // One plan per floor for now (ADR-038) – relax this index to allow several plans per floor.
+        builder.HasIndex(e => e.FloorId).IsUnique();
+
+        builder.HasOne<Floor>().WithMany().HasForeignKey(e => e.FloorId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>Image bytes in their own table so plan metadata queries never load them (binary column type is provider-neutral).</summary>
+internal sealed class FloorPlanImageConfiguration : IEntityTypeConfiguration<FloorPlanImage>
+{
+    public void Configure(EntityTypeBuilder<FloorPlanImage> builder)
+    {
+        builder.HasKey(e => e.FloorPlanId);
+        builder.Property(e => e.FloorPlanId).ValueGeneratedNever();
+        builder.Property(e => e.Data).IsRequired();
+
+        // Not audited, so the database may delete it together with its plan.
+        builder.HasOne<FloorPlan>().WithOne().HasForeignKey<FloorPlanImage>(e => e.FloorPlanId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class FloorPlanDeskConfiguration : IEntityTypeConfiguration<FloorPlanDesk>
+{
+    public void Configure(EntityTypeBuilder<FloorPlanDesk> builder)
+    {
+        builder.HasEntityKey();
+
+        // A desk sits in one place – even when a floor gets several plans.
+        builder.HasIndex(e => e.DeskId).IsUnique();
+        builder.HasIndex(e => e.FloorPlanId);
+
+        // Restrict: placements are audited, so the services remove them as tracked changes (no database cascade).
+        builder.HasOne<FloorPlan>().WithMany().HasForeignKey(e => e.FloorPlanId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Desk>().WithMany().HasForeignKey(e => e.DeskId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class FloorPlanAreaConfiguration : IEntityTypeConfiguration<FloorPlanArea>
+{
+    public void Configure(EntityTypeBuilder<FloorPlanArea> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasIndex(e => new { e.FloorPlanId, e.AreaId }).IsUnique();
+        builder.HasIndex(e => e.AreaId);
+
+        builder.HasOne<FloorPlan>().WithMany().HasForeignKey(e => e.FloorPlanId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Area>().WithMany().HasForeignKey(e => e.AreaId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

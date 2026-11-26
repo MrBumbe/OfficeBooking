@@ -618,12 +618,54 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** the audit viewer (T19) can link to `/Admin/Logs?cid=<correlation id>`. If the table grows beyond
   what the retention job (T20) keeps small, `COUNT(*)` for the page total is the first thing to revisit (T25).
 
+## ADR-038 – Floor plans: mapping tool and click-to-book (T17b)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Context:** Before v1.0 admins must be able to map desks on a floor plan and users book by clicking a desk. Details
+  agreed with the product owner 2026-11-26: raster images (PNG/JPEG/WebP), areas as **rectangles**, **zoom + pan**,
+  **one plan per floor** for now – larger offices (several buildings, floors per building, maybe several plans per
+  floor) may come later, so the model should not block that.
+- **Decision:**
+  - **Model:** `floor_plans` (metadata, unique `floor_id`), `floor_plan_images` (bytes, 1:1), `floor_plan_desks`
+    (desk position, unique `desk_id`) and `floor_plan_areas` (rectangle per area). Placements reference the *plan*,
+    not the floor, so several plans per floor only need the unique index on `floor_plans.floor_id` relaxed (plus UI).
+    Positions are **fractions 0–1 of the image** (4 decimals, `double`): replacing the image with another resolution
+    keeps the layout.
+  - **Storage:** image bytes in the database (`bytea`, own table so metadata queries never load them) – no file store
+    to back up, secure or share between IIS nodes; plans are few and ≤ 10 MB. Not re-encoded (no image library).
+  - **Upload validation:** max 10 MB (request limit 10.5 MB on the editor page); the type is **detected from the file
+    header** (PNG IHDR, JPEG SOFn, WebP VP8/VP8L/VP8X) – the browser's content type and the extension are ignored; SVG,
+    GIF and everything else are rejected (SVG can carry script). Size 50–16 384 px per side. SHA-256 is stored.
+  - **Serving:** `GET /floor-plans/{planId}/image?v=<hash prefix>` (signed-in users; fallback policy). Visible while
+    the floor, building and site are active, and always to those who manage the site (the editor). Sent with the
+    detected content type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,
+    an ETag, and `private, max-age=1y, immutable` when the version matches (a new image = new URL).
+  - **Audit:** `FloorPlan`, `FloorPlanDesk`, `FloorPlanArea` are audited (site resolved via floor / desk / plan); the
+    image bytes are not (the audited `ImageSha256` records a replacement). A layout save increments
+    `FloorPlan.LayoutVersion`, so it is an audited change of the plan and is guarded by the plan's row version
+    (stale editor → conflict message).
+  - **Access:** same as the location hierarchy (Global Admin, Site Admin, Site Manager of the floor's site – ADR-032);
+    page `/Admin/Sites/Floors/Plan/{floorId}`, linked from the floor page.
+  - **Editor** (`floor-plan-editor.js`): desks mode – select a desk in the list or on the plan, click to place, drag
+    to move, arrow keys nudge, Delete removes; areas mode – select an area and drag a rectangle, drag to move. The whole
+    layout is posted as JSON on "Save layout" (desks/areas not listed come off the plan); the server checks every desk
+    and area belongs to the floor. Without JavaScript only upload/remove work.
+  - **Clean-up:** deleting a desk or area removes its placement, deleting a floor removes its plan, moving a desk to
+    another floor takes it off the old plan, removing the plan removes the layout (all tracked EF changes).
+  - **Viewing** (`_FloorPlan` partial + `floor-plan.js`): shown above the desk grid on the booking page, the reschedule
+    page and the occupancy view when the floor has a plan. Markers use the grid's statuses/colours and its
+    confirmation dialog (`data-ob-book`); their accessible name/title carry the status (and who booked, when the
+    privacy setting allows). Zoom with buttons, Ctrl/⌘ + wheel or pinch; drag pans once zoomed; a drag never books.
+    The grid stays below as the complete, keyboard-friendly list (desks not on the plan are counted in a hint).
+- **Consequences:** marker and area positions are inline `style` attributes – T22's CSP must allow them (or the
+  positions move to a script). Large floors with many desks get small markers on phones (zoom helps). A second plan
+  per floor needs: relax the index, a plan picker in the editor and the views.
+
 ---
 
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
-  mapping tool required before v1.0 (T17b); details to be agreed when the task starts.
+  mapping tool required before v1.0 (T17b); details agreed 2026-11-26 and implemented in T17b (ADR-038).
 - ~~Privacy: may regular users see *who* booked a desk, or only that it is occupied?~~ → answered 2026-11-26: **yes,
   names may be shown**, but it becomes a **per-site setting** chosen by the site's Site Admin (or a Global Admin).
   Default for new/existing sites: names shown. Users always see their own bookings; admins/managers of the site always

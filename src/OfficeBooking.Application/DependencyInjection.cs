@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IUserAccessResolver, UserAccessResolver>();
         services.AddScoped<IAdminOverviewQueries, AdminOverviewQueries>();
         services.AddScoped<ILocationAdminService, LocationAdminService>();
+        services.AddScoped<IFloorPlanAdminService, FloorPlanAdminService>();
         services.AddScoped<IPolicyAdminService, PolicyAdminService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
@@ -30,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<IDeskAvailabilityQueries, DeskAvailabilityQueries>();
         services.AddScoped<IMyBookingsQueries, MyBookingsQueries>();
         services.AddScoped<IOccupancyQueries, OccupancyQueries>();
+        services.AddScoped<IFloorPlanQueries, FloorPlanQueries>();
         services.AddScoped<ISystemLogQueries, SystemLogQueries>();
         services.AddSingleton<ITimeZoneCatalog, TimeZoneCatalog>();
         services.TryAddSingleton<IUserAccessCache, NoUserAccessCache>(); // the web host registers the real cache first

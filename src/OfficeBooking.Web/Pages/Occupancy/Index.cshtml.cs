@@ -10,7 +10,7 @@ namespace OfficeBooking.Web.Pages.Occupancy;
 /// chosen floor, who sits where per area (names only when the site's privacy setting allows it). Read only – booking
 /// happens on <c>/</c>. Without a floor in the query the floor remembered by the booking page is used when it is on the site.
 /// </summary>
-public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries occupancy) : PageModel
+public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries occupancy, IFloorPlanQueries plans) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "site")]
     public Guid? SiteId { get; set; }
@@ -28,6 +28,9 @@ public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries oc
     public SiteOccupancy? Summary { get; private set; }
 
     public FloorOccupancy? Floor { get; private set; }
+
+    /// <summary>The floor's plan (T17b), when it has one.</summary>
+    public FloorPlanLayout? Plan { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -54,6 +57,7 @@ public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries oc
         }
 
         Floor = await occupancy.GetFloorOccupancyAsync(floor.Id, Summary.Date, cancellationToken);
+        Plan = Floor is null ? null : await plans.GetLayoutAsync(floor.Id, cancellationToken);
         return Page();
     }
 

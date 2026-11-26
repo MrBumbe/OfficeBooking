@@ -236,7 +236,7 @@
     site admin toggle). Perf: 5 000 desks / ~515k bookings → `/Occupancy` 60–95 ms.
   - Follow-ups: AM/PM or hourly breakdown in the occupancy view if wanted; T17b floor plan reuses `FloorOccupancy`.
 
-- [ ] **T17b – Floor plan mapping & click-to-book** *(deps: T11, T15, T17 — required before v1.0)*
+- [x] **T17b – Floor plan mapping & click-to-book** *(deps: T11, T15, T17 — required before v1.0)*
   - Admin tool per floor: upload a floor plan image (stored in DB/file store, validated type/size), place and
     move desks on the plan (drag & drop, position X/Y relative to image), mark areas; audited.
   - Booking UI: floor plan view next to the grid – desks coloured by status (free/booked/mine/unavailable),
@@ -244,6 +244,14 @@
   - **Details to be discussed with the product owner before starting** (image format/SVG, area shapes,
     zoom/pan, multiple plans per floor).
   - **Done when:** admin can map desks on a floor and a user can book by clicking a desk; GUI tested desktop + mobile.
+  - Done 2026-11-26 (ADR-038; owner: PNG/JPEG/WebP, rectangles, zoom + pan, one plan per floor – keep room for more):
+    `floor_plans` + `floor_plan_images` + `floor_plan_desks` + `floor_plan_areas` (migration `FloorPlans`),
+    `FloorPlanImageInspector` (type from header), `IFloorPlanAdminService`, `IFloorPlanQueries`, image endpoint
+    `/floor-plans/{id}/image`, editor `/Admin/Sites/Floors/Plan/{floorId}` (`floor-plan-editor.js`), `_FloorPlan` partial
+    + `floor-plan.js` on booking, reschedule and occupancy pages. Tests: 116 domain, 127 application, 333 integration.
+    GUI driven desktop + mobile (upload, place 11 desks, draw 2 areas, save, book by clicking a marker, zoom/pan).
+  - Follow-ups: T22 CSP must allow the inline `style` positions of plan markers/areas; several plans per floor (relax
+    `ix_floor_plans_floor_id`, plan picker) when large offices need it; optional desk labels/tooltips on touch.
 
 ## PoC milestone – external test with colleagues
 
@@ -300,7 +308,7 @@
 ## Phase 5 – Hardening & deployment
 
 - [ ] **T22 – Security hardening** *(deps: T15)*
-  - Security headers/CSP (`/Dev/StyleGuide` swatches use inline `style`; all assets incl. icon font are local), HSTS, remove server headers, review antiforgery, vulnerable packages scan,
+  - Security headers/CSP (`/Dev/StyleGuide` swatches and floor plan markers/areas use inline `style`; all assets incl. icon font are local), HSTS, remove server headers, review antiforgery, vulnerable packages scan,
     walk SECURITY.md checklist; fix findings.
 
 - [ ] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*

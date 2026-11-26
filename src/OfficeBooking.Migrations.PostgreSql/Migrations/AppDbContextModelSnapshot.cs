@@ -522,6 +522,196 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                     b.ToTable("floors", (string)null);
                 });
 
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid>("FloorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("floor_id");
+
+                    b.Property<string>("ImageContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("image_content_type");
+
+                    b.Property<int>("ImageHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("image_height");
+
+                    b.Property<string>("ImageSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("image_sha256");
+
+                    b.Property<int>("ImageSizeBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("image_size_bytes");
+
+                    b.Property<int>("ImageWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("image_width");
+
+                    b.Property<int>("LayoutVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("layout_version");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_floor_plans");
+
+                    b.HasIndex("FloorId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_floor_plans_floor_id");
+
+                    b.ToTable("floor_plans", (string)null);
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanArea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("area_id");
+
+                    b.Property<Guid>("FloorPlanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("floor_plan_id");
+
+                    b.Property<double>("Height")
+                        .HasColumnType("double precision")
+                        .HasColumnName("height");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<double>("Width")
+                        .HasColumnType("double precision")
+                        .HasColumnName("width");
+
+                    b.Property<double>("X")
+                        .HasColumnType("double precision")
+                        .HasColumnName("x");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("double precision")
+                        .HasColumnName("y");
+
+                    b.HasKey("Id")
+                        .HasName("pk_floor_plan_areas");
+
+                    b.HasIndex("AreaId")
+                        .HasDatabaseName("ix_floor_plan_areas_area_id");
+
+                    b.HasIndex("FloorPlanId", "AreaId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_floor_plan_areas_floor_plan_id_area_id");
+
+                    b.ToTable("floor_plan_areas", (string)null);
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanDesk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DeskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("desk_id");
+
+                    b.Property<Guid>("FloorPlanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("floor_plan_id");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<double>("X")
+                        .HasColumnType("double precision")
+                        .HasColumnName("x");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("double precision")
+                        .HasColumnName("y");
+
+                    b.HasKey("Id")
+                        .HasName("pk_floor_plan_desks");
+
+                    b.HasIndex("DeskId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_floor_plan_desks_desk_id");
+
+                    b.HasIndex("FloorPlanId")
+                        .HasDatabaseName("ix_floor_plan_desks_floor_plan_id");
+
+                    b.ToTable("floor_plan_desks", (string)null);
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanImage", b =>
+                {
+                    b.Property<Guid>("FloorPlanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("floor_plan_id");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("FloorPlanId")
+                        .HasName("pk_floor_plan_images");
+
+                    b.ToTable("floor_plan_images", (string)null);
+                });
+
             modelBuilder.Entity("OfficeBooking.Domain.Locations.Site", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1137,6 +1327,60 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_floors_buildings_building_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlan", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Floor", null)
+                        .WithMany()
+                        .HasForeignKey("FloorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_floor_plans_floors_floor_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanArea", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Area", null)
+                        .WithMany()
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_floor_plan_areas_areas_area_id");
+
+                    b.HasOne("OfficeBooking.Domain.Locations.FloorPlan", null)
+                        .WithMany()
+                        .HasForeignKey("FloorPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_floor_plan_areas_floor_plans_floor_plan_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanDesk", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Desk", null)
+                        .WithMany()
+                        .HasForeignKey("DeskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_floor_plan_desks_desks_desk_id");
+
+                    b.HasOne("OfficeBooking.Domain.Locations.FloorPlan", null)
+                        .WithMany()
+                        .HasForeignKey("FloorPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_floor_plan_desks_floor_plans_floor_plan_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanImage", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.FloorPlan", null)
+                        .WithOne()
+                        .HasForeignKey("OfficeBooking.Domain.Locations.FloorPlanImage", "FloorPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_floor_plan_images_floor_plans_floor_plan_id");
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Policies.BookingPolicy", b =>

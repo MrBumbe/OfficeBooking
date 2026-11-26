@@ -28,6 +28,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
 
     public DbSet<Desk> Desks => Set<Desk>();
 
+    public DbSet<FloorPlan> FloorPlans => Set<FloorPlan>();
+
+    public DbSet<FloorPlanImage> FloorPlanImages => Set<FloorPlanImage>();
+
+    public DbSet<FloorPlanDesk> FloorPlanDesks => Set<FloorPlanDesk>();
+
+    public DbSet<FloorPlanArea> FloorPlanAreas => Set<FloorPlanArea>();
+
     public DbSet<User> Users => Set<User>();
 
     public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();

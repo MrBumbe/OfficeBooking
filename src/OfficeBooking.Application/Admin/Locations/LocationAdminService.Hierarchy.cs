@@ -117,6 +117,13 @@ public sealed partial class LocationAdminService
     {
         var floor = await db.Floors.FirstOrDefaultAsync(f => f.Id == floorId, cancellationToken).ConfigureAwait(false);
         var siteId = floor is null ? null : await SiteOfBuildingAsync(floor.BuildingId, cancellationToken).ConfigureAwait(false);
+
+        // The floor plan goes with the floor (only staged: nothing is saved unless the delete is allowed).
+        if (floor is not null && await db.FloorPlans.FirstOrDefaultAsync(p => p.FloorId == floorId, cancellationToken).ConfigureAwait(false) is { } plan)
+        {
+            await FloorPlanRemoval.RemoveAsync(db, plan, cancellationToken).ConfigureAwait(false);
+        }
+
         return await DeleteCoreAsync(
             db.Floors, floor, siteId, "Floor",
             () => db.Areas.AnyAsync(a => a.FloorId == floorId, cancellationToken),
@@ -178,6 +185,8 @@ public sealed partial class LocationAdminService
     {
         var area = await db.Areas.FirstOrDefaultAsync(a => a.Id == areaId, cancellationToken).ConfigureAwait(false);
         var siteId = area is null ? null : await SiteOfFloorAsync(area.FloorId, cancellationToken).ConfigureAwait(false);
+        db.FloorPlanAreas.RemoveRange(
+            await db.FloorPlanAreas.Where(s => s.AreaId == areaId).ToListAsync(cancellationToken).ConfigureAwait(false));
         return await DeleteCoreAsync(
             db.Areas, area, siteId, "Area",
             () => db.Desks.AnyAsync(d => d.AreaId == areaId, cancellationToken),
@@ -324,6 +333,7 @@ public sealed partial class LocationAdminService
             return AdminResult.Invalid(nameof(DeskInput.AreaId), "Select an area on this desk's site.");
         }
 
+        var oldAreaId = desk.AreaId;
         try
         {
             desk.Update(input.AreaId, input.Code!, input.Name, desk.ResourceType, desk.Capacity);
@@ -331,6 +341,14 @@ public sealed partial class LocationAdminService
         catch (DomainValidationException ex)
         {
             return Invalid(ex);
+        }
+
+        // A desk moved to another floor leaves its old floor's plan (it must be placed again on the new one).
+        if (oldAreaId != input.AreaId && await FloorOfAreaAsync(oldAreaId, cancellationToken).ConfigureAwait(false)
+                != await FloorOfAreaAsync(input.AreaId, cancellationToken).ConfigureAwait(false))
+        {
+            db.FloorPlanDesks.RemoveRange(
+                await db.FloorPlanDesks.Where(p => p.DeskId == deskId).ToListAsync(cancellationToken).ConfigureAwait(false));
         }
 
         desk.SetBookable(input.IsBookable);
@@ -389,6 +407,8 @@ public sealed partial class LocationAdminService
     public async Task<AdminResult> DeleteDeskAsync(Guid deskId, CancellationToken cancellationToken = default)
     {
         var desk = await db.Desks.FirstOrDefaultAsync(d => d.Id == deskId, cancellationToken).ConfigureAwait(false);
+        db.FloorPlanDesks.RemoveRange(
+            await db.FloorPlanDesks.Where(p => p.DeskId == deskId).ToListAsync(cancellationToken).ConfigureAwait(false));
         return await DeleteCoreAsync(
             db.Desks, desk, desk?.SiteId, "Desk",
             () => db.Bookings.AnyAsync(b => b.DeskId == deskId, cancellationToken),
@@ -615,6 +635,9 @@ public sealed partial class LocationAdminService
          where f.Id == floorId
          join b in db.Buildings on f.BuildingId equals b.Id
          select (Guid?)b.SiteId).FirstOrDefaultAsync(cancellationToken);
+
+    private Task<Guid?> FloorOfAreaAsync(Guid areaId, CancellationToken cancellationToken) =>
+        db.Areas.Where(a => a.Id == areaId).Select(a => (Guid?)a.FloorId).FirstOrDefaultAsync(cancellationToken);
 
     private Task<Guid?> SiteOfAreaAsync(Guid areaId, CancellationToken cancellationToken) =>
         (from a in db.Areas

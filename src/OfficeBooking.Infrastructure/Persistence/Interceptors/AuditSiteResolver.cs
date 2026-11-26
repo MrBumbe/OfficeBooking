@@ -9,7 +9,8 @@ namespace OfficeBooking.Infrastructure.Persistence.Interceptors;
 
 /// <summary>
 /// Finds the site an audited entity belongs to (<c>audit_entries.site_id</c>, used to scope the audit viewer per site).
-/// Floors, areas and bookings only reference their parent (area → floor → building → site, booking → desk), so the hierarchy is walked: first through the entities the
+/// Floors, areas, bookings and floor plans only reference their parent (area → floor → building → site, booking → desk,
+/// plan → floor, plan area → plan), so the hierarchy is walked: first through the entities the
 /// context tracks (also ones added or deleted in this save), then with one database query per missing level.
 /// </summary>
 /// <remarks>Usage: <see cref="Collect"/> all entries, <see cref="Load"/>/<see cref="LoadAsync"/>, then <see cref="Resolve"/>.</remarks>
@@ -18,13 +19,16 @@ internal sealed class AuditSiteResolver
     private readonly Dictionary<Guid, Guid> _buildingSite = [];
     private readonly Dictionary<Guid, Guid> _floorBuilding = [];
     private readonly Dictionary<Guid, Guid> _deskSite = [];
+    private readonly Dictionary<Guid, Guid> _planFloor = [];
 
     // Loaded from the database (parent chain not tracked).
     private readonly Dictionary<Guid, Guid> _floorSite = [];
+    private readonly Dictionary<Guid, Guid> _planSite = [];
 
     private readonly HashSet<Guid> _missingBuildings = [];
     private readonly HashSet<Guid> _missingFloors = [];
     private readonly HashSet<Guid> _missingDesks = [];
+    private readonly HashSet<Guid> _missingPlans = [];
 
     public AuditSiteResolver(DbContext db)
     {
@@ -40,6 +44,9 @@ internal sealed class AuditSiteResolver
                     break;
                 case Desk d:
                     _deskSite[d.Id] = d.SiteId;
+                    break;
+                case FloorPlan p:
+                    _planFloor[p.Id] = p.FloorId;
                     break;
                 default:
                     break;
@@ -61,6 +68,7 @@ internal sealed class AuditSiteResolver
         Fill(_buildingSite, _missingBuildings, ids => BuildingSites(db, ids).ToList());
         Fill(_floorSite, _missingFloors, ids => FloorSites(db, ids).ToList());
         Fill(_deskSite, _missingDesks, ids => DeskSites(db, ids).ToList());
+        Fill(_planSite, _missingPlans, ids => PlanSites(db, ids).ToList());
     }
 
     public async Task LoadAsync(AppDbContext db, CancellationToken cancellationToken)
@@ -68,6 +76,7 @@ internal sealed class AuditSiteResolver
         await FillAsync(_buildingSite, _missingBuildings, ids => BuildingSites(db, ids).ToListAsync(cancellationToken)).ConfigureAwait(false);
         await FillAsync(_floorSite, _missingFloors, ids => FloorSites(db, ids).ToListAsync(cancellationToken)).ConfigureAwait(false);
         await FillAsync(_deskSite, _missingDesks, ids => DeskSites(db, ids).ToListAsync(cancellationToken)).ConfigureAwait(false);
+        await FillAsync(_planSite, _missingPlans, ids => PlanSites(db, ids).ToListAsync(cancellationToken)).ConfigureAwait(false);
     }
 
     /// <summary>The site of the entity, or <c>null</c> for global entities (e.g. app settings, global default policy).</summary>
@@ -82,12 +91,18 @@ internal sealed class AuditSiteResolver
         UserRoleAssignment assignment => assignment.SiteId,
         RoleGroupMapping mapping => mapping.SiteId,
         BookingPolicy policy => policy.SiteId,
+        FloorPlan plan => SiteOfFloor(plan.FloorId),
+        FloorPlanDesk placement => SiteOfDesk(placement.DeskId),
+        FloorPlanArea shape => SiteOfPlan(shape.FloorPlanId),
         _ => null,
     };
 
     private Guid? SiteOfBuilding(Guid buildingId) => Lookup(_buildingSite, _missingBuildings, buildingId);
 
     private Guid? SiteOfDesk(Guid deskId) => Lookup(_deskSite, _missingDesks, deskId);
+
+    private Guid? SiteOfPlan(Guid planId) =>
+        _planFloor.TryGetValue(planId, out var floorId) ? SiteOfFloor(floorId) : Lookup(_planSite, _missingPlans, planId);
 
     private Guid? SiteOfFloor(Guid floorId)
     {
@@ -147,6 +162,13 @@ internal sealed class AuditSiteResolver
 
     private static IQueryable<SiteLink> DeskSites(AppDbContext db, Guid[] ids) =>
         db.Desks.AsNoTracking().Where(d => ids.Contains(d.Id)).Select(d => new SiteLink(d.Id, d.SiteId));
+
+    private static IQueryable<SiteLink> PlanSites(AppDbContext db, Guid[] ids) =>
+        from p in db.FloorPlans.AsNoTracking()
+        join f in db.Floors.AsNoTracking() on p.FloorId equals f.Id
+        join b in db.Buildings.AsNoTracking() on f.BuildingId equals b.Id
+        where ids.Contains(p.Id)
+        select new SiteLink(p.Id, b.SiteId);
 
     private sealed record SiteLink(Guid Id, Guid SiteId);
 }

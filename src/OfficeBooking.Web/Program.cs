@@ -3,6 +3,7 @@ using OfficeBooking.Application;
 using OfficeBooking.Infrastructure;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Web;
+using OfficeBooking.Web.Endpoints;
 using OfficeBooking.Web.Logging;
 using OfficeBooking.Web.Security;
 
@@ -70,6 +71,7 @@ app.MapStaticAssets()
    .AllowAnonymous();
 app.MapRazorPages()
    .WithStaticAssets();
+app.MapFloorPlanEndpoints();
 app.MapDevEndpoints(); // Development/Testing only
 
 await app.RunAsync();

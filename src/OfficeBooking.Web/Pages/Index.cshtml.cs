@@ -13,7 +13,7 @@ namespace OfficeBooking.Web.Pages;
 /// floor as free / booked / mine / unavailable and a free desk is booked after a confirmation. The last floor is
 /// remembered in a cookie.
 /// </summary>
-public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookings) : PageModel
+public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookings, IFloorPlanQueries plans) : PageModel
 {
     /// <summary>Cookie with the id of the floor shown last (functional, not personal data).</summary>
     public const string LastFloorCookie = "ob.lastFloor";
@@ -54,6 +54,9 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
     /// <summary>Free desk picked for confirmation (no-JavaScript path), if any.</summary>
     public DeskAvailability? ConfirmDesk { get; private set; }
 
+    /// <summary>The floor's plan (T17b), when it has one.</summary>
+    public FloorPlanLayout? Plan { get; private set; }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         Locations = await queries.GetLocationsAsync(cancellationToken);
@@ -71,6 +74,7 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
         }
 
         RememberFloor(floorId);
+        Plan = await plans.GetLayoutAsync(floorId, cancellationToken);
         ConfirmDesk = ConfirmDeskId is { } deskId && Availability.CanBook
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == deskId && d.Status == DeskStatus.Free)
             : null;

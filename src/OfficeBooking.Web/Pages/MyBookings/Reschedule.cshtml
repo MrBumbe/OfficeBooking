@@ -154,6 +154,11 @@
     </div>
 }
 
+@if (Model.Plan is { } plan)
+{
+    <partial name="_FloorPlan" model="@FloorPlanView.ForAvailability(plan, a, id => Url.Page("/MyBookings/Reschedule", null, Model.RouteFor(id), null, null, "confirm")!, "Move to desk", b.DeskId)" />
+}
+
 <partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/MyBookings/Reschedule", null, Model.RouteFor(id), null, null, "confirm")!, "Move to desk", b.DeskId))" />
 
 @if (a.CanBook)
@@ -189,4 +194,8 @@
 
 @section Scripts {
     <script src="~/js/booking.js" asp-append-version="true"></script>
+    @if (Model.Plan is not null)
+    {
+        <script src="~/js/floor-plan.js" asp-append-version="true"></script>
+    }
 }

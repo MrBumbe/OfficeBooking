@@ -2,7 +2,7 @@ using OfficeBooking.Domain.Common;
 
 namespace OfficeBooking.Domain.Locations;
 
-/// <summary>A floor in a building. Floor plan image/mapping is added in T17b.</summary>
+/// <summary>A floor in a building. Its floor plan (T17b) is a separate <see cref="FloorPlan"/>.</summary>
 public sealed class Floor : SoftDeletableEntity, IAudited
 {
     public const int NameMaxLength = 100;

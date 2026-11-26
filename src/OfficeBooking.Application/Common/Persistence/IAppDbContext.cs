@@ -32,6 +32,15 @@ public interface IAppDbContext
 
     DbSet<Desk> Desks { get; }
 
+    DbSet<FloorPlan> FloorPlans { get; }
+
+    /// <summary>Image bytes – query only by id, never together with lists.</summary>
+    DbSet<FloorPlanImage> FloorPlanImages { get; }
+
+    DbSet<FloorPlanDesk> FloorPlanDesks { get; }
+
+    DbSet<FloorPlanArea> FloorPlanAreas { get; }
+
     DbSet<User> Users { get; }
 
     DbSet<UserRoleAssignment> UserRoleAssignments { get; }
