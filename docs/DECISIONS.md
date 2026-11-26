@@ -696,7 +696,12 @@ ame`, `system` outside requests), one `IClock` reading per save,
   Default for new/existing sites: names shown. Users always see their own bookings; admins/managers of the site always
   see names. Implemented in T17 (occupancy view and booking grid follow the setting).
 - UI language: English only, or localization (e.g. Swedish/German) later?
-- Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?
+- ~~Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?~~ → answered
+  2026-11-26: yes – **per-site tag list + optional free-text note per desk**, shown in the booking dialog when a desk
+  is clicked (plan or grid); booked/unavailable desks show the same dialog with details only. Filter by tag later
+  (backlog). Planned as T17f.
+- ~~Desk labels on the floor plan~~ → answered 2026-11-26: rarely relevant → **per-site setting**, default hidden;
+  the code stays in the tooltip, accessible name and dialog. Planned as T17e.
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.

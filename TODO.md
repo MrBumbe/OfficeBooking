@@ -253,6 +253,25 @@
   - Follow-ups: T22 CSP must allow the inline `style` positions of plan markers/areas; several plans per floor (relax
     `ix_floor_plans_floor_id`, plan picker) when large offices need it; optional desk labels/tooltips on touch.
 
+- [ ] **T17e – Floor plan: hide desk labels (per-site setting)** *(deps: T17b)*
+  - Owner 2026-11-26: desk codes on the plan markers are rarely relevant → per-site setting
+    `Site.ShowDeskLabelsOnPlan` (Site Admin / Global Admin, next to `ShowBookedBy`), **default hidden** (new and
+    existing sites; migration). Hidden = marker without text; code/name still in the title, accessible name and the
+    booking dialog. Editor always shows labels. Audited like other site settings.
+  - **Done when:** allowed/forbidden tests for changing the setting; plan renders with and without labels (desktop +
+    mobile screenshots); docs (ADR, DATABASE.md) updated.
+
+- [ ] **T17f – Desk equipment tags + desk details on click** *(deps: T17b, T17e)*
+  - Owner 2026-11-26: **tags + free text**. Per-site equipment list managed by Site Admin / Site Manager (e.g. "Dual
+    monitors", "Height-adjustable", "Docking station"; deactivate once used, no hardcoded tags) + per desk: tick tags
+    and an optional free-text note (length-limited, plain text, encoded on output). All audited.
+  - Click behaviour: clicking a desk (plan marker or grid) opens the **existing booking dialog**, which now also shows
+    the desk's details (name/code, area, tags, note); booked/unavailable desks open the same dialog with details only
+    (no book button). Nothing entered → only the basic details (code/name, area). Still one click + confirm to book.
+  - **Done when:** tag CRUD + desk assignment tests (allowed/forbidden, scope via `IAccessScope`, cross-site tag
+    rejected); dialog shows details for free/booked/unavailable desks; GUI tested desktop + mobile; ADR + DATABASE.md.
+  - Follow-up (backlog): filter desks by tag on the booking page.
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
@@ -337,7 +356,7 @@
 
 ## Backlog (future – not scheduled)
 
-- Desk features/equipment tags + filter.
+- Filter desks by equipment tag on the booking page (tags themselves: T17f).
 - REST API `/api/v1` (read endpoints + booking) with API docs.
 - Outbox dispatcher → Microsoft Graph (Outlook calendar events), Teams notifications.
 - QR-code check-in + auto-release of no-shows.
