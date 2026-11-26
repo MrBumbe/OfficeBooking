@@ -34,12 +34,15 @@ internal static class TestData
         return (site, area, desks);
     }
 
-    /// <summary>Adds a user with a unique fake SID (not saved).</summary>
+    /// <summary>
+    /// Adds a user with a unique fake SID (not saved). The name sorts after the seeded <c>DOMAIN\test.*</c> users, so
+    /// user lists capped by name (e.g. the dev user switcher) keep showing the seeded accounts however many tests ran.
+    /// </summary>
     public static User AddUser(AppDbContext db)
     {
         var suffix = UniqueSuffix();
         var rid = Random.Shared.NextInt64(100_000, 999_999_999).ToString(CultureInfo.InvariantCulture);
-        var user = User.Create($"S-1-5-21-1-2-3-{rid}", $"DOMAIN\\test.{suffix.ToLowerInvariant()}", "Test " + suffix, null, null, Now);
+        var user = User.Create($"S-1-5-21-1-2-3-{rid}", $"DOMAIN\\zz.test.{suffix.ToLowerInvariant()}", "Test " + suffix, null, null, Now);
         db.Users.Add(user);
         return user;
     }

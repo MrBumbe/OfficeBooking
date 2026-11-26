@@ -4,6 +4,7 @@ using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Admin.Policies;
 using OfficeBooking.Application.Admin.Users;
+using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Common.TimeZones;
 using OfficeBooking.Application.Policies;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IPolicyAdminService, PolicyAdminService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
+        services.AddScoped<IBookingService, BookingService>();
         services.AddSingleton<ITimeZoneCatalog, TimeZoneCatalog>();
         services.TryAddSingleton<IUserAccessCache, NoUserAccessCache>(); // the web host registers the real cache first
         return services;

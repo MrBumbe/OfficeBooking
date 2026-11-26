@@ -91,7 +91,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `audit_entries` | Change history of `IAudited` entities (T09) | `timestamp`, `(entity_type, entity_id)`, `user_id`, `site_id` |
 | `system_logs` | Structured logs, written by the batched Serilog sink with binary `COPY` (T08, ADR-026); levels Trace…Critical; well-known properties as columns, the rest in `properties` (jsonb) | `timestamp`, `(level, timestamp)`, `correlation_id`, `site_id` |
 | `app_settings` | Runtime settings | PK `key`, `ix_app_settings_normalized_key` unique |
-| `integration_outbox_messages` | Transactional outbox | `(processed_at, occurred_at)` |
+| `integration_outbox_messages` | Transactional outbox; T14 writes `BookingCreated`/`BookingCancelled`/`BookingRescheduled` (payload: ADR-033) | `(processed_at, occurred_at)` |
 
 ## 4. Constraints beyond keys and FKs
 

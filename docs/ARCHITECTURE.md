@@ -99,6 +99,11 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   detail, site roles (Site Admin / Site Manager) for users and AD groups, Global Admin assignments and GUI groups,
   deactivate/reactivate, refresh from AD; refuses removing the last way to become Global Admin. After a change it calls
   `IUserAccessCache` (`InvalidateUser(sid)` / `InvalidateAll()` for group mappings) so roles apply on the next request.
+- Bookings (T14, ADR-033): `Bookings/BookingService` (`IBookingService`) – create (for oneself, or for another user by a
+  manager of the desk's site), cancel, reschedule. Policy via `IBookingPolicyResolver`, overlap pre-check, ownership via
+  `BookingAccess.RoleFor` (owner / manager = `CanManageSite`), outbox messages from `BookingEvents` in the same save,
+  `BookingResult` outcomes, `BookingSummary` with site-local times. Retries a save aborted with
+  `TransientDatabaseException` (deadlock of two simultaneous conflicting inserts).
 - Authorization checks expressed via `IAccessScope`: `CanAdministerSite` (Site Admin/Global Admin: settings, policy,
   admins) vs. `CanManageSite` (adds Site Managers: locations); query filters `WhereAdministrable` / `WhereManageable`.
 - Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
@@ -112,7 +117,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - `Persistence/PostgreSql/`: registration (`UseNpgsql`, snake_case, migrations assembly, history table
   `__ef_migrations_history`), `PostgreSqlModelCustomizer` (btree_gist, jsonb, `xmin` row versions, NULLS NOT DISTINCT,
   check constraints), `PostgreSqlExceptionTranslator` (`23P01` → `BookingConflictException`, `23505` →
-  `UniqueConstraintViolationException`), `PostgreSqlConstraintNames`.
+  `UniqueConstraintViolationException`, `23503` → `ReferenceConstraintViolationException`, `40P01`/`40001` →
+  `TransientDatabaseException`), `PostgreSqlConstraintNames`.
 - `Persistence/DatabaseInitializer` (startup: migrate if `Database:MigrateAtStartup`, seed if `Database:SeedDevData`) and
   `Persistence/Seeding/DevDataSeeder` (fictional data, Development/Testing only – startup guard).
   Schema details: [DATABASE.md](DATABASE.md).
@@ -227,7 +233,8 @@ Key entities:
    - `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')`
    - same on `user_id` – always on: a user can never hold two overlapping active bookings (product owner 2026-11-24).
 3. A violated constraint (SQLSTATE `23P01`) is translated in Infrastructure to `BookingConflictException` → user message
-   "Desk already booked" and logged as a Warning/Error with action `Create Booking`.
+   "Desk already booked" and logged as a Warning with module `Booking`, action `CreateBooking` (T14). Simultaneous
+   conflicting inserts may instead deadlock (`40P01`); the booking service retries and then gets the `23P01`.
 
 Times are stored as UTC `timestamptz`; the UI converts using the **site's** time zone
 (a user in Site B booking Site A sees Site A local time).

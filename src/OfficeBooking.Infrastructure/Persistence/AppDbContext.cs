@@ -56,6 +56,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
         {
             throw translated;
         }
+        catch (InvalidOperationException ex) when (TranslateTransient(ex) is { } translated)
+        {
+            throw translated;
+        }
     }
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
@@ -68,7 +72,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
         {
             throw translated;
         }
+        catch (InvalidOperationException ex) when (TranslateTransient(ex) is { } translated)
+        {
+            throw translated;
+        }
     }
+
+    /// <summary>
+    /// The execution strategy wraps errors it classifies as transient (e.g. a deadlock) in an
+    /// <see cref="InvalidOperationException"/> around the <see cref="DbUpdateException"/>; translate those too.
+    /// </summary>
+    private Exception? TranslateTransient(InvalidOperationException exception) =>
+        exception.InnerException is DbUpdateException inner and not DbUpdateConcurrencyException
+            ? exceptionTranslator.Translate(inner)
+            : null;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

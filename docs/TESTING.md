@@ -25,6 +25,13 @@
 - Tests share that database: create your own data with `Fixtures/TestData` (unique codes/SIDs, bookings in 2031) and
   never assume empty tables or delete seeded rows.
 - `factory.CreateDbContext()` returns a scope + `AppDbContext`; use separate scopes to simulate concurrent users.
+- `TestData.AddUser` names users `DOMAIN\zz.test.<suffix>` so they sort after the seeded `DOMAIN\test.*` accounts (lists
+  capped by name, e.g. the dev user switcher, keep showing the seeded users).
+- Service-level tests as a given user (T14): `Fixtures/BookingActor.Act(factory, user, clock, roleClaims)` sets an
+  `HttpContext` with the user's app claims on `IHttpContextAccessor` (real access scope, audit actor, correlation id, log
+  enricher) and builds the service with a `FakeClock`. Call it synchronously in the flow that uses it; for parallel
+  callers create one per task (`Bookings/BookingServiceTests` – concurrent double booking, a race lost at the database
+  made deterministic with an uncommitted conflicting insert in a second transaction).
 - Tests that need a broken or different configuration build their own `WebApplicationFactory` and switch off
   migrate/seed.
 - Logging (T08): the fixture writes the rolling file to `factory.LogDirectory` (temp, deleted after the run) and flushes

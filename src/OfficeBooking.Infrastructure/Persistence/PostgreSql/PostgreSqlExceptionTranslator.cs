@@ -25,6 +25,8 @@ internal sealed class PostgreSqlExceptionTranslator : IDbExceptionTranslator
                 new BookingConflictException(BookingConflictKind.User, exception),
             PostgresErrorCodes.UniqueViolation => new UniqueConstraintViolationException(pg.ConstraintName, exception),
             PostgresErrorCodes.ForeignKeyViolation => new ReferenceConstraintViolationException(pg.ConstraintName, exception),
+            PostgresErrorCodes.DeadlockDetected => new TransientDatabaseException("deadlock", exception),
+            PostgresErrorCodes.SerializationFailure => new TransientDatabaseException("serialization failure", exception),
             _ => null,
         };
     }

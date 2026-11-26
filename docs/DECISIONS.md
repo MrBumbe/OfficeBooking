@@ -482,6 +482,37 @@ ame`, `system` outside requests), one `IClock` reading per save,
   should scope `RoleGroupMapping`/`UserRoleAssignment` entries by `site_id` (already set). Adding people before their
   first sign-in would need a directory lookup by name (not built).
 
+## ADR-033 – Booking application service (T14)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Decision:**
+  - `IBookingService` (Application/Bookings) has three commands: create, cancel, reschedule. Results are a
+    `BookingResult` (`Success`/`NotFound`/`Forbidden`/`Unavailable`/`PolicyViolation`/`Conflict`/`Concurrency`/
+    `InvalidState`) with a user-facing English message – expected failures are never exceptions for the caller.
+  - **Ownership:** users create bookings for themselves and change only their own. Site Managers, Site Admins (of the
+    desk's site) and Global Admins (`CanManageSite`) may book for another active user and cancel/reschedule any booking on
+    their sites; moving someone else's booking to another site requires managing that site too. The site id comes from the
+    desk row in the database. Not allowed → `Forbidden` (logged as Warning).
+  - **Policy:** the effective policy of the desk's site (`IBookingPolicyResolver`) applies to every new slot, also for
+    managers. `MaxActiveBookingsPerUser` counts the user's upcoming active bookings **on that site** (excluding the one
+    being moved). The cancellation cutoff applies to owners on cancel **and** reschedule (moving gives up the slot like a
+    cancellation); managers are not bound by it, including for their own bookings. The count is best effort (two
+    simultaneous requests may both pass the limit).
+  - **Bookable desk:** desk active and bookable, and its area, floor, building and site active.
+  - **Overlap:** pre-check (desk first, then user; the booking being moved is excluded) for a friendly message; the
+    exclusion constraints are the guarantee. A race lost at the database: `23P01` → `BookingConflictException` →
+    `Conflict`. Two conflicting inserts at the same instant can make PostgreSQL abort one with a **deadlock (40P01)**;
+    Infrastructure translates deadlock/serialization failure to `TransientDatabaseException` (also when EF's execution
+    strategy wraps it in `InvalidOperationException`) and the booking service retries the save (3 attempts), which then
+    reports the ordinary conflict.
+  - **Concurrency:** cancel/reschedule accept the row version the user saw (optional); stale → `Concurrency`.
+  - **Outbox:** `BookingCreated`, `BookingCancelled`, `BookingRescheduled` in `integration_outbox_messages`, same
+    SaveChanges as the booking. Payload (camelCase JSON, `version: 1`): bookingId, deskId, siteId, userId, startUtc,
+    endUtc, status, actorUserId – add fields, never rename. No dispatcher yet.
+  - **Logging:** module `Booking`, actions `CreateBooking`/`CancelBooking`/`RescheduleBooking`, site id in scope; success
+    Information, rule failures Warning (conflicts say whether the pre-check or the database detected them).
+- **Consequences:** T15/T16 call the service and map outcomes to UI messages; `BookingSummary` already carries site-local
+  times. A future SQL Server provider must also map its deadlock error (1205) to `TransientDatabaseException`.
+
 ---
 
 ## Open questions (to clarify with product owner)

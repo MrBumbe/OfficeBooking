@@ -187,11 +187,19 @@
 
 ## Phase 3 – Booking
 
-- [ ] **T14 – Booking application service** *(deps: T04, T09, T12)*
+- [x] **T14 – Booking application service** *(deps: T04, T09, T12)*
   - Create/cancel/reschedule with policy validation, overlap pre-check, 23P01 → `BookingConflictException` (translated in Infrastructure, ADR-019),
     concurrency handling, site time-zone conversion, ownership rules. Logging with Module=Booking.
   - Outbox message on create/cancel (no dispatcher yet).
   - **Done when:** unit + integration tests incl. concurrent double-booking race (parallel inserts → one wins).
+  - Done 2026-11-26 (ADR-033): `IBookingService` (Application/Bookings: `BookingService`, `BookingResult`, `BookingAccess`,
+    `BookingEvents`); managers (`CanManageSite`) book for others and change any booking on their sites, owners are bound by
+    the cancellation cutoff (cancel + reschedule); outbox also for reschedule. Found on the way: simultaneous conflicting
+    inserts can **deadlock (40P01)** in PostgreSQL → new `TransientDatabaseException` + retry in the service.
+    Tests: 10 application, 26 service integration tests (8 parallel contenders → one wins; race lost at the DB made
+    deterministic; roles allowed/forbidden; audit, outbox, logs) + deadlock translation test. No UI, no migration.
+  - Follow-ups: T15 maps `BookingResult` outcomes to messages; T16 needs a "my bookings" query (service has commands only);
+    T21/T25 may want a DB-level guard for `MaxActiveBookingsPerUser` if the best-effort count proves too weak.
 
 - [ ] **T15 – Booking UI: find & book a desk** *(deps: T14, T06)*
   - Choose site → building → floor (remember last choice), date picker, mode per policy (full/AM/PM/custom).
