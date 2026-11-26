@@ -46,7 +46,7 @@ public class EditModel(ILocationAdminService service, ITimeZoneCatalog timeZones
         Id = site.Id;
         SiteName = site.Name;
         RowVersion = site.RowVersion;
-        Input = new SiteForm { Name = site.Name, Code = site.Code, TimeZoneId = site.TimeZoneId, Address = site.Address, ShowBookedBy = site.ShowBookedBy, ShowDeskLabelsOnPlan = site.ShowDeskLabelsOnPlan };
+        Input = new SiteForm { Name = site.Name, Code = site.Code, TimeZoneId = site.TimeZoneId, Address = site.Address, ShowBookedBy = site.ShowBookedBy, ShowDeskLabelsOnPlan = site.ShowDeskLabelsOnPlan, PlanDeskFill = site.PlanDeskFill };
         LoadTimeZones();
         return Page();
     }

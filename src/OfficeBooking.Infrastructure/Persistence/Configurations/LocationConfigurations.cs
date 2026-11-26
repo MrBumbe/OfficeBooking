@@ -17,6 +17,12 @@ internal sealed class SiteConfiguration : IEntityTypeConfiguration<Site>
         builder.Property(e => e.Address).HasMaxLength(Site.AddressMaxLength);
         builder.Property(e => e.ExternalId).HasMaxLength(Site.ExternalIdMaxLength);
 
+        // T17g: existing sites get the default (translucent) through the migration's column default.
+        builder.Property(e => e.PlanDeskFill)
+            .HasConversion<string>()
+            .HasMaxLength(ConfigurationExtensions.EnumMaxLength)
+            .IsRequired();
+
         builder.HasIndex(e => e.Code).IsUnique();
 
         // Case-sensitive in the database; the admin service additionally rejects case-insensitive duplicates (T10).

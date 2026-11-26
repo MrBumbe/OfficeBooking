@@ -44,6 +44,12 @@ public sealed class Site : SoftDeletableEntity, IAudited
     /// </summary>
     public bool ShowDeskLabelsOnPlan { get; private set; }
 
+    /// <summary>
+    /// How desk shapes on floor plans are filled with their status colour (T17g): translucent (the drawing shows through,
+    /// default) or solid.
+    /// </summary>
+    public PlanDeskFill PlanDeskFill { get; private set; } = PlanDeskFill.Translucent;
+
     public static Site Create(string name, string code, string timeZoneId, string? address = null, string? externalId = null)
     {
         var site = new Site();
@@ -65,6 +71,11 @@ public sealed class Site : SoftDeletableEntity, IAudited
 
     /// <summary>Sets <see cref="ShowDeskLabelsOnPlan"/>.</summary>
     public void SetShowDeskLabelsOnPlan(bool show) => ShowDeskLabelsOnPlan = show;
+
+    /// <summary>Sets <see cref="PlanDeskFill"/>.</summary>
+    public void SetPlanDeskFill(PlanDeskFill fill) => PlanDeskFill = Enum.IsDefined(fill)
+        ? fill
+        : throw new DomainValidationException("PlanDeskFill.Invalid", "Choose how desk shapes are filled on floor plans.");
 
     /// <summary>Resolves <see cref="TimeZoneId"/> to a <see cref="TimeZoneInfo"/>.</summary>
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);

@@ -280,7 +280,7 @@
     `booking.js`). Tests: 124 domain, 153 application, 387 integration. GUI: tag admin, desk form, dialog for free /
     booked / own desks from grid, plan marker and keyboard (desktop + mobile), reschedule dialog.
 
-- [ ] **T17g – Floor plan: desks as sized, rotatable shapes coloured by status** *(deps: T17b, T17e)*
+- [x] **T17g – Floor plan: desks as sized, rotatable shapes coloured by status** *(deps: T17b, T17e)*
   - Owner 2026-11-26: instead of a dot, a desk can cover its real footprint on the plan so the whole desk shows the
     status colour (green free, red booked, blue mine, hatched not bookable).
   - Model: `floor_plan_desks` gets optional `width`, `height` (both as fractions of the image **width**, so the aspect

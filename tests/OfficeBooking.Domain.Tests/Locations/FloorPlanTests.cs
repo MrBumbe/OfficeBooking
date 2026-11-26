@@ -90,6 +90,91 @@ public class FloorPlanTests
         Assert.Throws<DomainValidationException>(() => FloorPlanArea.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), x, y, width, height));
     }
 
+    // ---- desk shapes (T17g) ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Desk_WithoutShape_IsADot()
+    {
+        var placement = FloorPlanDesk.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), 0.5, 0.5);
+
+        Assert.False(placement.HasShape);
+        Assert.Equal((null, null, 0d), (placement.Width, placement.Height, placement.Rotation));
+    }
+
+    [Fact]
+    public void Desk_SetShape_StoresRoundedSizeAndRotation()
+    {
+        var placement = FloorPlanDesk.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), 0.5, 0.5);
+
+        placement.SetShape(0.041234, 0.02, 92.34);
+
+        Assert.True(placement.HasShape);
+        Assert.Equal((0.0412, 0.02, 92.3), (placement.Width!.Value, placement.Height!.Value, placement.Rotation));
+    }
+
+    [Fact]
+    public void Desk_ResetToDot_ClearsSizeAndRotation()
+    {
+        var placement = FloorPlanDesk.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), 0.5, 0.5);
+        placement.SetShape(0.04, 0.02, 90);
+
+        placement.SetShape(null, null, 45);
+
+        Assert.False(placement.HasShape);
+        Assert.Equal(0, placement.Rotation);
+    }
+
+    [Theory]
+    [InlineData(0.04, null)]
+    [InlineData(null, 0.02)]
+    [InlineData(0.001, 0.02)]   // below the minimum
+    [InlineData(0.04, 0.51)]    // above the maximum
+    [InlineData(-0.04, 0.02)]
+    [InlineData(double.NaN, 0.02)]
+    public void Desk_InvalidShape_Throws(double? width, double? height)
+    {
+        var placement = FloorPlanDesk.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), 0.5, 0.5);
+
+        Assert.Throws<DomainValidationException>(() => placement.SetShape(width, height, 0));
+        Assert.False(placement.HasShape);
+    }
+
+    [Theory]
+    [InlineData(FloorPlanDesk.MinSize)]
+    [InlineData(FloorPlanDesk.MaxSize)]
+    public void Desk_ShapeAtTheBounds_IsAccepted(double side)
+    {
+        var placement = FloorPlanDesk.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), 0.5, 0.5);
+
+        placement.SetShape(side, side, 0);
+
+        Assert.Equal(side, placement.Width);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(90, 90)]
+    [InlineData(359.9, 359.9)]
+    [InlineData(360, 0)]
+    [InlineData(450, 90)]
+    [InlineData(-90, 270)]
+    [InlineData(-0.01, 0)]
+    [InlineData(359.96, 0)]
+    [InlineData(-720.5, 359.5)]
+    [InlineData(12.34, 12.3)]
+    public void Rotation_IsNormalisedTo0To360(double degrees, double expected)
+    {
+        Assert.Equal(expected, PlanRotation.Normalize(degrees));
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void Rotation_NotANumber_Throws(double degrees)
+    {
+        Assert.Throws<DomainValidationException>(() => PlanRotation.Normalize(degrees));
+    }
+
     [Fact]
     public void Image_RejectsEmptyData()
     {

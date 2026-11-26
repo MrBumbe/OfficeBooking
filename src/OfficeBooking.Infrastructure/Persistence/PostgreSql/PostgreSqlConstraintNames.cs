@@ -19,4 +19,7 @@ public static class PostgreSqlConstraintNames
     public const string RoleGroupMappingScope = "ck_role_group_mappings_scope";
 
     public const string DeskCapacity = "ck_desks_capacity";
+
+    /// <summary>A desk shape on a floor plan has both sides or none (T17g).</summary>
+    public const string FloorPlanDeskShape = "ck_floor_plan_desks_shape";
 }

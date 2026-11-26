@@ -237,6 +237,58 @@ public class LocationAdminTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task EditSite_DeskFillSetting_SiteAdminCanChooseSolid_SiteManagerCannot_UnknownValueRejected()
+    {
+        var (siteId, admin) = await NewSiteWithAdminAsync();
+        string manager;
+        await using (var arrange = factory.CreateDbContext().Scope)
+        {
+            var db = arrange.ServiceProvider.GetRequiredService<Infrastructure.Persistence.AppDbContext>();
+            var user = TestData.AddUser(db);
+            db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteManager(user.Id, siteId));
+            await db.SaveChangesAsync();
+            manager = user.DomainUsername;
+        }
+
+        var site = await FindSiteAsync(s => s.Id == siteId);
+        Assert.Equal(PlanDeskFill.Translucent, site!.PlanDeskFill); // default for new sites (T17g)
+
+        // Forbidden: the site's manager may neither open the site form nor post it (ADR-032).
+        using (var managerClient = new PageClient(factory, manager))
+        {
+            var (getStatus, _) = await managerClient.GetAsync($"/Admin/Sites/Edit/{siteId}");
+            Assert.Equal(HttpStatusCode.Forbidden, getStatus);
+            var tokenPage = await managerClient.GetPageAsync($"/Admin/Sites/{siteId}/Equipment");
+            var forbidden = await managerClient.PostAsync($"/Admin/Sites/Edit/{siteId}", tokenPage,
+                ("Input.Name", site.Name), ("Input.Code", site.Code), ("Input.TimeZoneId", site.TimeZoneId),
+                ("Input.ShowBookedBy", "true"), ("Input.PlanDeskFill", "Solid"), ("RowVersion", "1"));
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
+        }
+
+        Assert.Equal(PlanDeskFill.Translucent, (await FindSiteAsync(s => s.Id == siteId))!.PlanDeskFill);
+
+        using var client = new PageClient(factory, admin);
+        var form = await client.GetPageAsync($"/Admin/Sites/Edit/{siteId}");
+        Assert.Contains("data-testid=\"site-desk-fill-solid\"", form, StringComparison.Ordinal);
+
+        var invalid = await client.PostAsync($"/Admin/Sites/Edit/{siteId}", form,
+            ("Input.Name", site.Name), ("Input.Code", site.Code), ("Input.TimeZoneId", site.TimeZoneId),
+            ("Input.ShowBookedBy", "true"), ("Input.PlanDeskFill", "Purple"), ("RowVersion", PageClient.RowVersionIn(form)));
+        Assert.Equal(HttpStatusCode.OK, invalid.Status); // form shown again with an error
+        Assert.Equal(PlanDeskFill.Translucent, (await FindSiteAsync(s => s.Id == siteId))!.PlanDeskFill);
+
+        var post = await client.PostAsync($"/Admin/Sites/Edit/{siteId}", form,
+            ("Input.Name", site.Name), ("Input.Code", site.Code), ("Input.TimeZoneId", site.TimeZoneId),
+            ("Input.ShowBookedBy", "true"), ("Input.PlanDeskFill", "Solid"), ("RowVersion", PageClient.RowVersionIn(form)));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.Equal(PlanDeskFill.Solid, (await FindSiteAsync(s => s.Id == siteId))!.PlanDeskFill);
+        Assert.Contains("\"PlanDeskFill\": \"Solid\"", (await AuditAsync(siteId)).Last().NewValues, StringComparison.Ordinal);
+        var details = await client.GetPageAsync($"/Admin/Sites/Details/{siteId}");
+        Assert.Contains("data-testid=\"site-desk-fill\">Solid colour<", details, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EditSite_IsForbiddenForSiteAdminOfAnotherSite()
     {
         var betaId = await SiteIdAsync("BETA");

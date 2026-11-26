@@ -1,6 +1,7 @@
 using System.Globalization;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Bookings;
+using OfficeBooking.Domain.Locations;
 using OfficeBooking.Web.Endpoints;
 
 namespace OfficeBooking.Web.Ui;
@@ -18,7 +19,8 @@ public sealed record FloorPlanView(
     IReadOnlyList<FloorPlanMarker> Markers,
     IReadOnlyList<FloorPlanAreaShape> Areas,
     int UnplacedCount,
-    bool ShowLabels = false)
+    bool ShowLabels = false,
+    PlanDeskFill DeskFill = PlanDeskFill.Translucent)
 {
     /// <summary>Markers that cannot be booked open the desk dialog with details only (T17f; pages with that dialog).</summary>
     public bool OpensDetails { get; init; }
@@ -96,13 +98,34 @@ public sealed record FloorPlanView(
     /// <summary>CSS percentage of a plan fraction (invariant culture, 2 decimals).</summary>
     public static string Percent(double fraction) => (fraction * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
+    /// <summary>
+    /// Inline style of a desk marker: its centre, and for a desk shape (T17g) its width (% of the image width – the stage
+    /// is as wide as the image), its proportions (<c>aspect-ratio</c>, both sides are fractions of the image width) and its
+    /// rotation (<c>--ob-desk-rot</c>, used by the CSS transform).
+    /// </summary>
+    public static string MarkerStyle(PlanDeskPlacement placement)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        var style = $"left: {Percent(placement.X)}; top: {Percent(placement.Y)};";
+        if (placement is not { Width: { } width, Height: { } height })
+        {
+            return style;
+        }
+
+        var inv = CultureInfo.InvariantCulture;
+        return style
+            + $" width: {(width * 100).ToString("0.###", inv)}%;"
+            + $" aspect-ratio: {width.ToString("0.####", inv)} / {height.ToString("0.####", inv)};"
+            + $" --ob-desk-rot: {placement.Rotation.ToString("0.#", inv)}deg;";
+    }
+
     private static FloorPlanView Create(
         FloorPlanLayout layout,
         string caption,
         List<FloorPlanMarker> markers,
         IReadOnlyList<FloorPlanAreaShape> areas,
         int unplaced) =>
-        new(FloorPlanEndpoints.ImageUrl(layout.FloorPlanId, layout.ImageVersion), caption, layout.Width, layout.Height, markers, areas, unplaced, layout.ShowDeskLabels);
+        new(FloorPlanEndpoints.ImageUrl(layout.FloorPlanId, layout.ImageVersion), caption, layout.Width, layout.Height, markers, areas, unplaced, layout.ShowDeskLabels, layout.DeskFill);
 
     private static List<FloorPlanAreaShape> AreaShapes(FloorPlanLayout layout, IEnumerable<(Guid Id, string Name)> areas) =>
         [.. areas.Where(a => layout.Areas.ContainsKey(a.Id)).Select(a => new FloorPlanAreaShape(a.Name, layout.Areas[a.Id]))];
@@ -113,11 +136,15 @@ public sealed record FloorPlanMarker(
     Guid DeskId,
     string Code,
     string Label,
-    PlanPoint Position,
+    PlanDeskPlacement Position,
     string Status,
     string Description,
     string? Href,
     string? ActionLabel,
-    bool IsCurrent);
+    bool IsCurrent)
+{
+    /// <summary>The desk is drawn as a sized, rotated shape (T17g) instead of a dot/label marker.</summary>
+    public bool IsShape => Position.HasShape;
+}
 
 public sealed record FloorPlanAreaShape(string Name, PlanRect Rect);

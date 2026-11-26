@@ -32,7 +32,11 @@ public sealed class SiteForm
     [Display(Name = "Show desk codes on floor plans")]
     public bool ShowDeskLabelsOnPlan { get; set; }
 
-    public SiteInput ToInput() => new(Name, Code, TimeZoneId, Address, ShowBookedBy, ShowDeskLabelsOnPlan);
+    /// <summary>Fill of desk shapes on floor plans (T17g). New sites: translucent.</summary>
+    [Display(Name = "Desk shapes on floor plans")]
+    public PlanDeskFill PlanDeskFill { get; set; } = PlanDeskFill.Translucent;
+
+    public SiteInput ToInput() => new(Name, Code, TimeZoneId, Address, ShowBookedBy, ShowDeskLabelsOnPlan, PlanDeskFill);
 }
 
 /// <summary>Building create/edit form.</summary>

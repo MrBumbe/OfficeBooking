@@ -724,6 +724,31 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** Filtering desks by tag is backlog. T22's CSP: the JSON data block is not executed and needs no
   `script-src` exception. Without JavaScript the details are not shown (the grid and inline confirmation still work).
 
+## ADR-042 – Desks as sized, rotatable shapes on floor plans (T17g)
+- **Date:** 2026-11-26 · **Status:** Accepted (product owner 2026-11-26: size by dragging corners + "apply size to
+  selected desks", free rotation with snap, fill style per site)
+- **Decision:**
+  - **Model:** `FloorPlanDesk.Width`/`Height` (nullable, fractions of the image **width** – also the height – so a shape
+    keeps its proportions when rotated on a non-square image; 0.002–0.5, both or none, DB check constraint) and
+    `Rotation` (degrees clockwise, normalised to 0 <= r < 360 with 1 decimal by `PlanRotation.Normalize`; 0 without a
+    shape). No size = the existing dot/label marker, so existing layouts are unchanged. Saved and audited with the
+    layout (same access, validation and row-version conflict handling as ADR-038); the editor posts `w`/`h`/`r` per desk.
+  - **Site setting:** `sites.plan_desk_fill` (`PlanDeskFill`: `Translucent` default – status colour over the drawing with
+    a clear border – or `Solid`), edited on the site form next to T17e's label setting: Global Admin and the site's Site
+    Admins (Site Managers cannot edit sites, ADR-032), audited with the site.
+  - **Editor:** "Draw as shape" (default = last used size), corner handles resize with the opposite corner fixed (in
+    the rotated frame), a round handle rotates and **snaps to 0/90/180/270° within 5°** (Alt = free); numeric fields for
+    width/depth (% of plan width) and rotation; Alt + arrows resize, `[`/`]` rotate 1° (Shift 15°); "Reset to dot".
+    Ctrl/⌘/Shift + click multi-selects desks (list or plan) – drag/arrow keys move them together, Delete removes them,
+    "Apply this size / rotation" copies the last selected desk's values. Snapping is client-side only.
+  - **Viewing:** a shape is positioned by its centre (`left`/`top`), `width` in % and `aspect-ratio` w/h, rotated via a
+    CSS variable (`--ob-desk-rot`); it zooms with the plan while border, label and focus ring keep their screen size.
+    The code (when T17e's setting is on) sits upright in the centre. Status stays in title / accessible name; unbookable
+    desks are hatched. An invisible `::before` hit area (1.5 rem, 2.25 rem on touch screens) keeps tiny desks tappable.
+- **Consequences:** Marker styles stay inline (`style` incl. `aspect-ratio` and a custom property) – T22's CSP must
+  allow inline styles (already noted in ADR-038). Shapes may overlap; hit areas of very small neighbouring desks can
+  overlap too – zoom helps. Creating/copying desks on the plan follows in T17h.
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -744,7 +769,7 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - ~~Desks as shapes on the floor plan~~ → answered 2026-11-26: desks may get a **size** (resize by dragging corners +
   "apply size to selected desks") and **free rotation with snap** to horizontal/vertical; the whole shape shows the
   status colour. Fill style **translucent or solid is a per-site setting** (Site Admin decides). Desks without a size
-  keep the dot marker. Planned as T17g.
+  keep the dot marker. Implemented in T17g (ADR-042).
 - ~~Create/delete desks directly in the floor plan editor~~ → raised 2026-11-26 (plans often have no desks drawn):
   add/copy/delete desks on the plan, same rules as the area pages (booked desks only deactivated). Planned as T17h.
 - Should users have a "home site" defaulted from AD office attribute?

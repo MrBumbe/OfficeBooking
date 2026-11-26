@@ -938,6 +938,95 @@ body {
   }
 }
 
+/* Desk shapes (T17g): a desk with a size covers its footprint on the plan. Positioned by its centre (left/top), width
+   in % of the image, proportions via aspect-ratio and rotation via --ob-desk-rot (inline style). The shape zooms with
+   the plan; border and label keep their on-screen size. Fill: translucent (default) or solid (.is-fill-solid, site
+   setting). ::before is an invisible hit area so even small desks are easy to tap. */
+.ob-plan-desk.is-shape {
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  background: color-mix(in srgb, var(--ob-desk-color) 42%, transparent);
+  border: calc(2px / var(--ob-plan-scale, 1)) solid var(--ob-desk-color);
+  border-radius: calc(2px / var(--ob-plan-scale, 1));
+  box-shadow: none;
+  transform: translate(-50%, -50%) rotate(var(--ob-desk-rot, 0deg));
+}
+
+.ob-plan.is-fill-solid .ob-plan-desk.is-shape {
+  background: var(--ob-desk-color);
+  border-color: color-mix(in srgb, var(--ob-desk-color) 70%, #000);
+}
+
+.ob-plan-desk.is-shape.ob-plan-desk-unavailable {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ob-desk-unavailable) 45%, transparent) 0 .2rem, transparent .2rem .4rem);
+  border-color: var(--ob-desk-unavailable);
+}
+
+.ob-plan.is-fill-solid .ob-plan-desk.is-shape.ob-plan-desk-unavailable {
+  background: repeating-linear-gradient(135deg, var(--ob-surface) 0 .2rem, #c9ced6 .2rem .4rem);
+}
+
+.ob-plan-desk.is-shape::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, calc(1.5rem / var(--ob-plan-scale, 1)));
+  height: max(100%, calc(1.5rem / var(--ob-plan-scale, 1)));
+  content: "";
+  transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+  .ob-plan-desk.is-shape::before {
+    width: max(100%, calc(2.25rem / var(--ob-plan-scale, 1)));
+    height: max(100%, calc(2.25rem / var(--ob-plan-scale, 1)));
+  }
+}
+
+/* The code stays upright and keeps its size whatever the desk's rotation and the zoom. */
+.ob-plan-desk-code {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 .2rem;
+  font-size: .62rem;
+  line-height: 1.25;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--ob-desk-color);
+  border-radius: .2rem;
+  transform: translate(-50%, -50%) rotate(calc(-1 * var(--ob-desk-rot, 0deg))) scale(calc(1 / var(--ob-plan-scale, 1)));
+}
+
+.ob-plan-desk-unavailable .ob-plan-desk-code {
+  color: var(--ob-text);
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-desk-unavailable);
+}
+
+.ob-plan-desk.is-shape.is-bookable:hover,
+.ob-plan-desk.is-shape.is-bookable:focus-visible,
+.ob-plan-desk.is-shape.is-details:hover {
+  background: color-mix(in srgb, var(--ob-desk-color) 62%, transparent);
+  box-shadow: 0 0 0 calc(3px / var(--ob-plan-scale, 1)) color-mix(in srgb, var(--ob-desk-color) 35%, transparent);
+}
+
+.ob-plan.is-fill-solid .ob-plan-desk.is-shape.is-bookable:hover,
+.ob-plan.is-fill-solid .ob-plan-desk.is-shape.is-bookable:focus-visible,
+.ob-plan.is-fill-solid .ob-plan-desk.is-shape.is-details:hover {
+  background: var(--ob-desk-color);
+}
+
+.ob-plan-desk.is-shape:focus-visible,
+.ob-plan-desk.is-shape.is-current {
+  outline-width: calc(2px / var(--ob-plan-scale, 1));
+  outline-offset: calc(2px / var(--ob-plan-scale, 1));
+}
+
 /* Floor plan editor (T17b) */
 .ob-plan-editor .ob-plan-desk {
   cursor: grab;
@@ -947,6 +1036,66 @@ body {
 .ob-plan-editor .ob-plan-desk.is-selected {
   z-index: 3;
   box-shadow: 0 0 0 3px var(--ob-surface), 0 0 0 5px var(--ob-text);
+}
+
+.ob-plan-editor .ob-plan-desk.is-shape.is-selected {
+  box-shadow: none;
+  outline: calc(2px / var(--ob-plan-scale, 1)) solid var(--ob-text);
+  outline-offset: calc(2px / var(--ob-plan-scale, 1));
+}
+
+.ob-plan-editor .ob-plan-desk.is-shape.is-primary {
+  outline-style: solid;
+  outline-color: var(--ob-primary);
+}
+
+/* Resize (corners) and rotate (stalk above the top edge) handles of the selected desk shape (T17g). They sit inside the
+   rotated desk, so they rotate with it, and keep their on-screen size. */
+.ob-plan-handle {
+  position: absolute;
+  z-index: 4;
+  width: calc(.75rem / var(--ob-plan-scale, 1));
+  height: calc(.75rem / var(--ob-plan-scale, 1));
+  padding: 0;
+  background: var(--ob-surface);
+  border: calc(2px / var(--ob-plan-scale, 1)) solid var(--ob-primary);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+}
+
+.ob-plan-handle[data-ob-handle="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+.ob-plan-handle[data-ob-handle="ne"] { top: 0; left: 100%; cursor: nesw-resize; }
+.ob-plan-handle[data-ob-handle="se"] { top: 100%; left: 100%; cursor: nwse-resize; }
+.ob-plan-handle[data-ob-handle="sw"] { top: 100%; left: 0; cursor: nesw-resize; }
+
+.ob-plan-handle[data-ob-handle="rotate"] {
+  top: calc(-1.6rem / var(--ob-plan-scale, 1));
+  left: 50%;
+  border-radius: 50%;
+  cursor: grab;
+}
+
+.ob-plan-handle[data-ob-handle="rotate"]::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: calc(2px / var(--ob-plan-scale, 1));
+  height: calc(1.6rem / var(--ob-plan-scale, 1) - .75rem / var(--ob-plan-scale, 1) / 2);
+  content: "";
+  background: var(--ob-primary);
+  transform: translateX(-50%);
+}
+
+@media (pointer: coarse) {
+  .ob-plan-handle {
+    width: calc(1.1rem / var(--ob-plan-scale, 1));
+    height: calc(1.1rem / var(--ob-plan-scale, 1));
+  }
+}
+
+.ob-plan-editor .ob-shape-fields .form-control {
+  max-width: 6.5rem;
 }
 
 .ob-plan-editor.is-mode-areas .ob-plan-area {

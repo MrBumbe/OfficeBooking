@@ -762,11 +762,23 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("floor_plan_id");
 
+                    b.Property<double?>("Height")
+                        .HasColumnType("double precision")
+                        .HasColumnName("height");
+
+                    b.Property<double>("Rotation")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rotation");
+
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<double?>("Width")
+                        .HasColumnType("double precision")
+                        .HasColumnName("width");
 
                     b.Property<double>("X")
                         .HasColumnType("double precision")
@@ -786,7 +798,10 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                     b.HasIndex("FloorPlanId")
                         .HasDatabaseName("ix_floor_plan_desks_floor_plan_id");
 
-                    b.ToTable("floor_plan_desks", (string)null);
+                    b.ToTable("floor_plan_desks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_floor_plan_desks_shape", "(width IS NULL) = (height IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Locations.FloorPlanImage", b =>
@@ -865,6 +880,12 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
+
+                    b.Property<string>("PlanDeskFill")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("plan_desk_fill");
 
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()

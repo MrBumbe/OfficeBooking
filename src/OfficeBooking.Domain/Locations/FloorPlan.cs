@@ -1,3 +1,4 @@
+using System.Globalization;
 using OfficeBooking.Domain.Common;
 
 namespace OfficeBooking.Domain.Locations;
@@ -118,9 +119,19 @@ public sealed class FloorPlanImage
     }
 }
 
-/// <summary>Position of a desk's marker on a floor plan (centre of the marker). A desk is on at most one plan.</summary>
+/// <summary>
+/// Position of a desk on a floor plan (centre of the marker). A desk is on at most one plan. Optionally the desk has a
+/// <em>shape</em> (T17g, ADR-042): a rectangle of <see cref="Width"/> × <see cref="Height"/> rotated by
+/// <see cref="Rotation"/> around the centre; without one it is shown as a dot/label marker.
+/// </summary>
 public sealed class FloorPlanDesk : Entity, IAudited
 {
+    /// <summary>Smallest side of a desk shape (fraction of the image width).</summary>
+    public const double MinSize = 0.002;
+
+    /// <summary>Largest side of a desk shape (fraction of the image width).</summary>
+    public const double MaxSize = 0.5;
+
     private FloorPlanDesk()
     {
     }
@@ -129,11 +140,27 @@ public sealed class FloorPlanDesk : Entity, IAudited
 
     public Guid DeskId { get; private set; }
 
-    /// <summary>Horizontal position as a fraction of the image width (0 = left edge).</summary>
+    /// <summary>Horizontal position of the centre as a fraction of the image width (0 = left edge).</summary>
     public double X { get; private set; }
 
-    /// <summary>Vertical position as a fraction of the image height (0 = top edge).</summary>
+    /// <summary>Vertical position of the centre as a fraction of the image height (0 = top edge).</summary>
     public double Y { get; private set; }
+
+    /// <summary>
+    /// Width of the desk shape before rotation as a fraction of the image <b>width</b>; <c>null</c> = dot marker.
+    /// </summary>
+    public double? Width { get; private set; }
+
+    /// <summary>
+    /// Height (depth) of the desk shape before rotation – also a fraction of the image <b>width</b>, so the shape keeps its
+    /// proportions when rotated on a non-square image. <c>null</c> = dot marker.
+    /// </summary>
+    public double? Height { get; private set; }
+
+    /// <summary>Clockwise rotation in degrees, 0 ≤ value &lt; 360 (1 decimal). Always 0 without a shape.</summary>
+    public double Rotation { get; private set; }
+
+    public bool HasShape => Width is not null && Height is not null;
 
     public static FloorPlanDesk Create(Guid floorPlanId, Guid deskId, double x, double y)
     {
@@ -150,6 +177,67 @@ public sealed class FloorPlanDesk : Entity, IAudited
     {
         X = PlanCoordinate.Check(x, nameof(X));
         Y = PlanCoordinate.Check(y, nameof(Y));
+    }
+
+    /// <summary>
+    /// Sets the desk's shape. Both sizes <c>null</c> = dot marker (rotation reset to 0); otherwise both must be between
+    /// <see cref="MinSize"/> and <see cref="MaxSize"/>. The rotation is normalised to 0–360°.
+    /// </summary>
+    public void SetShape(double? width, double? height, double rotation)
+    {
+        if (width is null && height is null)
+        {
+            ResetToDot();
+            return;
+        }
+
+        if (width is null || height is null)
+        {
+            throw new DomainValidationException("Desk.ShapeIncomplete", "A desk shape needs both a width and a height.");
+        }
+
+        var w = CheckSize(width.Value, nameof(Width));
+        var h = CheckSize(height.Value, nameof(Height));
+        (Width, Height, Rotation) = (w, h, PlanRotation.Normalize(rotation));
+    }
+
+    /// <summary>Removes the shape: the desk is shown as a dot/label marker again.</summary>
+    public void ResetToDot() => (Width, Height, Rotation) = (null, null, 0);
+
+    private static double CheckSize(double value, string field)
+    {
+        if (!double.IsFinite(value) || value < MinSize - PlanCoordinate.Tolerance || value > MaxSize + PlanCoordinate.Tolerance)
+        {
+            throw new DomainValidationException(
+                $"Desk.{field}.OutOfRange",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The desk {field.ToLowerInvariant()} must be between {MinSize * 100:0.#} % and {MaxSize * 100:0} % of the plan width."));
+        }
+
+        return Math.Clamp(Math.Round(value, PlanCoordinate.Decimals, MidpointRounding.AwayFromZero), MinSize, MaxSize);
+    }
+}
+
+/// <summary>Rotation of a desk shape: degrees, clockwise, normalised to 0 ≤ value &lt; 360 with 1 decimal.</summary>
+public static class PlanRotation
+{
+    public const int Decimals = 1;
+
+    public static double Normalize(double degrees)
+    {
+        if (!double.IsFinite(degrees))
+        {
+            throw new DomainValidationException("Desk.Rotation.Invalid", "The desk rotation must be a number of degrees.");
+        }
+
+        var value = Math.Round(degrees % 360, Decimals, MidpointRounding.AwayFromZero);
+        if (value < 0)
+        {
+            value += 360;
+        }
+
+        return value >= 360 ? 0 : value + 0.0; // + 0.0 turns -0 into 0
     }
 }
 

@@ -3,9 +3,11 @@
 @* Floor plan with desk markers (T17b). Status is in each marker's accessible name and title, never colour only; the desk
    grid below the plan remains the full list (keyboard / screen reader fallback). Zoom and pan: floor-plan.js.
    Desk codes as marker text only when the site's setting is on (T17e); otherwise markers are dots. With OpensDetails
-   (booking / reschedule) every marker opens the desk dialog (T17f). *@
+   (booking / reschedule) every marker opens the desk dialog (T17f). Desks with a size are rotated shapes filled with the
+   status colour (T17g; translucent or solid per site), the code in their centre when labels are on. *@
 @{
     var inv = CultureInfo.InvariantCulture;
+    Func<dynamic, object> shapeLabel = @<span class="ob-plan-desk-code">@item</span>;
 }
 
 <section class="card mb-4" aria-label="Floor plan" data-testid="floor-plan">
@@ -18,7 +20,7 @@
         </div>
     </div>
     <div class="card-body p-2">
-        <div class="ob-plan" data-ob-plan style="--ob-plan-w: @Model.Width.ToString(inv); --ob-plan-h: @Model.Height.ToString(inv);">
+        <div class="ob-plan@(Model.DeskFill == OfficeBooking.Domain.Locations.PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan style="--ob-plan-w: @Model.Width.ToString(inv); --ob-plan-h: @Model.Height.ToString(inv);">
             <div class="ob-plan-stage" data-ob-plan-stage>
                 <img class="ob-plan-image" src="@Model.ImageUrl" alt="@Model.Caption" width="@Model.Width" height="@Model.Height" draggable="false" data-testid="floor-plan-image" />
                 @foreach (var area in Model.Areas)
@@ -30,9 +32,10 @@
                 }
                 @foreach (var m in Model.Markers)
                 {
-                    var css = $"ob-plan-desk ob-plan-desk-{m.Status}{(m.IsCurrent ? " is-current" : "")}{(Model.ShowLabels ? "" : " is-unlabelled")}";
-                    var text = Model.ShowLabels ? m.Code : null;
-                    var pos = $"left: {FloorPlanView.Percent(m.Position.X)}; top: {FloorPlanView.Percent(m.Position.Y)};";
+                    var shape = m.IsShape ? " is-shape" : Model.ShowLabels ? "" : " is-unlabelled";
+                    var css = $"ob-plan-desk ob-plan-desk-{m.Status}{(m.IsCurrent ? " is-current" : "")}{shape}";
+                    var pos = FloorPlanView.MarkerStyle(m.Position);
+                    var text = !Model.ShowLabels ? null : m.IsShape ? shapeLabel(m.Code) : m.Code;
                     if (m.Href is { } href)
                     {
                         <a class="@css is-bookable" href="@href" style="@pos" title="@m.Description"

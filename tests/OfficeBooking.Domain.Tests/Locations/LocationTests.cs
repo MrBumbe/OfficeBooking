@@ -41,6 +41,19 @@ public class LocationTests
         Assert.True(site.ShowDeskLabelsOnPlan);
     }
 
+    [Fact]
+    public void Site_PlanDeskFill_DefaultsToTranslucent_RejectsUnknownValues()
+    {
+        var site = Site.Create("Site Alpha", "ALPHA", "Europe/Stockholm");
+        Assert.Equal(PlanDeskFill.Translucent, site.PlanDeskFill);
+
+        site.SetPlanDeskFill(PlanDeskFill.Solid);
+
+        Assert.Equal(PlanDeskFill.Solid, site.PlanDeskFill);
+        Assert.Throws<DomainValidationException>(() => site.SetPlanDeskFill((PlanDeskFill)7));
+        Assert.Equal(PlanDeskFill.Solid, site.PlanDeskFill);
+    }
+
     [Theory]
     [InlineData("Not/AZone")]
     [InlineData("W. Europe Standard Time")] // Windows id – IANA required

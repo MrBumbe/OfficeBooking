@@ -92,6 +92,9 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
             bookable = d.IsBookable,
             x = d.Position?.X,
             y = d.Position?.Y,
+            w = d.Position?.Width,
+            h = d.Position?.Height,
+            r = d.Position?.Rotation,
         }),
         areas = Editor.Areas.Select(a => new
         {
@@ -121,7 +124,7 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
             }
 
             return new FloorPlanLayoutInput(
-                [.. (posted.Desks ?? []).Select(d => new DeskPlacementInput(d.Id, d.X, d.Y))],
+                [.. (posted.Desks ?? []).Select(d => new DeskPlacementInput(d.Id, d.X, d.Y, d.W, d.H, d.R ?? 0))],
                 [.. (posted.Areas ?? []).Select(a => new AreaShapeInput(a.Id, a.X, a.Y, a.W, a.H))]);
         }
         catch (JsonException)
@@ -153,7 +156,7 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
 
     private sealed record PostedLayout(List<PostedDesk>? Desks, List<PostedArea>? Areas);
 
-    private sealed record PostedDesk(Guid Id, double X, double Y);
+    private sealed record PostedDesk(Guid Id, double X, double Y, double? W, double? H, double? R);
 
     private sealed record PostedArea(Guid Id, double X, double Y, double W, double H);
 }

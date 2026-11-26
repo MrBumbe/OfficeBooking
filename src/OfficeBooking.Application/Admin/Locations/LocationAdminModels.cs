@@ -1,12 +1,20 @@
+using OfficeBooking.Domain.Locations;
+
 namespace OfficeBooking.Application.Admin.Locations;
 
 /// <summary>
 /// Editable site fields. <see cref="TimeZoneId"/> is an IANA id (e.g. <c>Europe/Stockholm</c>); <see cref="ShowBookedBy"/>
 /// is the privacy setting (who booked a desk is visible to every user, T17); <see cref="ShowDeskLabelsOnPlan"/> shows desk
-/// codes as text on floor plan markers (T17e).
+/// codes as text on floor plan markers (T17e); <see cref="PlanDeskFill"/> is how desk shapes on plans are filled (T17g).
 /// </summary>
 public sealed record SiteInput(
-    string? Name, string? Code, string? TimeZoneId, string? Address, bool ShowBookedBy = true, bool ShowDeskLabelsOnPlan = false);
+    string? Name,
+    string? Code,
+    string? TimeZoneId,
+    string? Address,
+    bool ShowBookedBy = true,
+    bool ShowDeskLabelsOnPlan = false,
+    PlanDeskFill PlanDeskFill = PlanDeskFill.Translucent);
 
 /// <summary>Editable fields of a building, floor or area (name unique among its siblings).</summary>
 public sealed record LocationNameInput(string? Name, int SortOrder);
@@ -68,7 +76,8 @@ public sealed record SiteDetails(
     string RowVersion,
     IReadOnlyList<BuildingListItem> Buildings,
     bool ShowBookedBy = true,
-    bool ShowDeskLabelsOnPlan = false);
+    bool ShowDeskLabelsOnPlan = false,
+    PlanDeskFill PlanDeskFill = PlanDeskFill.Translucent);
 
 /// <summary>A building with its floors.</summary>
 public sealed record BuildingDetails(

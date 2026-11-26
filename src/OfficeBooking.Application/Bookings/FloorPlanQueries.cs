@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Domain.Locations;
 
 namespace OfficeBooking.Application.Bookings;
 
@@ -20,8 +21,8 @@ public interface IFloorPlanQueries
 }
 
 /// <summary>
-/// A floor plan with desk positions (by desk id) and area rectangles. <see cref="ShowDeskLabels"/> is the site's setting
-/// for desk codes as text on the markers (T17e).
+/// A floor plan with desk placements (by desk id) and area rectangles. <see cref="ShowDeskLabels"/> is the site's setting
+/// for desk codes as text on the markers (T17e), <see cref="DeskFill"/> how desk shapes are filled (T17g).
 /// </summary>
 public sealed record FloorPlanLayout(
     Guid FloorPlanId,
@@ -29,9 +30,10 @@ public sealed record FloorPlanLayout(
     int Width,
     int Height,
     string ImageVersion,
-    IReadOnlyDictionary<Guid, PlanPoint> Desks,
+    IReadOnlyDictionary<Guid, PlanDeskPlacement> Desks,
     IReadOnlyDictionary<Guid, PlanRect> Areas,
-    bool ShowDeskLabels = false);
+    bool ShowDeskLabels = false,
+    PlanDeskFill DeskFill = PlanDeskFill.Translucent);
 
 public sealed record FloorPlanImageContent(byte[] Data, string ContentType, string Sha256);
 
@@ -50,7 +52,7 @@ public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope) : IFl
 
         var desks = await db.FloorPlanDesks.AsNoTracking()
             .Where(p => p.FloorPlanId == plan.Id)
-            .Select(p => new { p.DeskId, p.X, p.Y })
+            .Select(p => new { p.DeskId, p.X, p.Y, p.Width, p.Height, p.Rotation })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         var areas = await db.FloorPlanAreas.AsNoTracking()
@@ -65,9 +67,10 @@ public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope) : IFl
             plan.Width,
             plan.Height,
             plan.Sha256[..16],
-            desks.ToDictionary(d => d.DeskId, d => new PlanPoint(d.X, d.Y)),
+            desks.ToDictionary(d => d.DeskId, d => new PlanDeskPlacement(d.X, d.Y, d.Width, d.Height, d.Rotation)),
             areas.ToDictionary(a => a.AreaId, a => new PlanRect(a.X, a.Y, a.Width, a.Height)),
-            plan.ShowDeskLabels);
+            plan.ShowDeskLabels,
+            plan.DeskFill);
     }
 
     public async Task<FloorPlanImageContent?> GetImageAsync(Guid floorPlanId, CancellationToken cancellationToken = default)
@@ -96,7 +99,7 @@ public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope) : IFl
         join f in db.Floors on p.FloorId equals f.Id
         join b in db.Buildings on f.BuildingId equals b.Id
         join s in db.Sites on b.SiteId equals s.Id
-        select new PlanRow(p.Id, p.FloorId, s.Id, f.IsActive && b.IsActive && s.IsActive, p.ImageWidth, p.ImageHeight, p.ImageSha256, p.ImageContentType, s.ShowDeskLabelsOnPlan);
+        select new PlanRow(p.Id, p.FloorId, s.Id, f.IsActive && b.IsActive && s.IsActive, p.ImageWidth, p.ImageHeight, p.ImageSha256, p.ImageContentType, s.ShowDeskLabelsOnPlan, s.PlanDeskFill);
 
-    private sealed record PlanRow(Guid Id, Guid FloorId, Guid SiteId, bool Active, int Width, int Height, string Sha256, string ContentType, bool ShowDeskLabels);
+    private sealed record PlanRow(Guid Id, Guid FloorId, Guid SiteId, bool Active, int Width, int Height, string Sha256, string ContentType, bool ShowDeskLabels, PlanDeskFill DeskFill);
 }

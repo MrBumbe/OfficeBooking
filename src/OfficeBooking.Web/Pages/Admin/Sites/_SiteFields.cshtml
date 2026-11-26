@@ -56,8 +56,23 @@
             <label asp-for="ShowDeskLabelsOnPlan" class="form-check-label"></label>
         </div>
         <div id="desk-labels-help" class="form-text">
-            When on, each desk on the floor plan shows its code. When off, desks are plain coloured dots; the code is still
-            shown on hover and in the booking dialog. The floor plan editor always shows codes.
+            When on, each desk on the floor plan shows its code. When off, desks are plain coloured dots or shapes; the code
+            is still shown on hover and in the booking dialog. The floor plan editor always shows codes.
         </div>
     </div>
+    <fieldset class="col-12" aria-describedby="desk-fill-help">
+        <legend class="form-label fs-6 mb-1">Desk shapes on floor plans</legend>
+        <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" asp-for="PlanDeskFill" value="@nameof(OfficeBooking.Domain.Locations.PlanDeskFill.Translucent)" id="desk-fill-translucent" data-testid="site-desk-fill-translucent" />
+            <label class="form-check-label" for="desk-fill-translucent">Translucent</label>
+        </div>
+        <div class="form-check form-check-inline">
+            <input class="form-check-input" type="radio" asp-for="PlanDeskFill" value="@nameof(OfficeBooking.Domain.Locations.PlanDeskFill.Solid)" id="desk-fill-solid" data-testid="site-desk-fill-solid" />
+            <label class="form-check-label" for="desk-fill-solid">Solid</label>
+        </div>
+        <div id="desk-fill-help" class="form-text">
+            Desks drawn with their real size on the plan are filled with their status colour (free, booked, yours).
+            Translucent keeps the drawing visible under the colour; solid makes the status stand out more.
+        </div>
+    </fieldset>
 </div>

@@ -55,7 +55,8 @@ public sealed partial class FloorPlanAdminService(
                 select new
                 {
                     d.Id, d.Code, d.Name, d.AreaId, AreaName = a.Name, Active = d.IsActive && a.IsActive, d.IsBookable,
-                    Position = db.FloorPlanDesks.Where(p => p.DeskId == d.Id && p.FloorPlanId == planId).Select(p => new { p.X, p.Y }).FirstOrDefault(),
+                    Position = db.FloorPlanDesks.Where(p => p.DeskId == d.Id && p.FloorPlanId == planId)
+                        .Select(p => new { p.X, p.Y, p.Width, p.Height, p.Rotation }).FirstOrDefault(),
                 })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -81,10 +82,12 @@ public sealed partial class FloorPlanAdminService(
             info,
             [.. desks.Select(d => new PlanDeskItem(
                 d.Id, d.Code, d.Name, d.AreaId, d.AreaName, d.Active, d.IsBookable,
-                d.Position is null || info is null ? null : new PlanPoint(d.Position.X, d.Position.Y)))],
+                d.Position is null || info is null ? null
+                    : new PlanDeskPlacement(d.Position.X, d.Position.Y, d.Position.Width, d.Position.Height, d.Position.Rotation)))],
             [.. areas.Select(a => new PlanAreaItem(
                 a.Id, a.Name, a.IsActive,
-                a.Shape is null || info is null ? null : new PlanRect(a.Shape.X, a.Shape.Y, a.Shape.Width, a.Shape.Height)))]));
+                a.Shape is null || info is null ? null : new PlanRect(a.Shape.X, a.Shape.Y, a.Shape.Width, a.Shape.Height)))],
+            floor.DeskFill));
     }
 
     public async Task<AdminResult> UploadImageAsync(Guid floorId, FloorPlanUpload upload, CancellationToken cancellationToken = default)
@@ -255,6 +258,7 @@ public sealed partial class FloorPlanAdminService(
             if (byDesk.Remove(desk.DeskId, out var placement) && placement.FloorPlanId == planId)
             {
                 placement.MoveTo(desk.X, desk.Y);
+                placement.SetShape(desk.Width, desk.Height, desk.Rotation);
             }
             else
             {
@@ -263,7 +267,9 @@ public sealed partial class FloorPlanAdminService(
                     db.FloorPlanDesks.Remove(placement); // still on another plan (desk moved floors meanwhile)
                 }
 
-                db.FloorPlanDesks.Add(FloorPlanDesk.Create(planId, desk.DeskId, desk.X, desk.Y));
+                var created = FloorPlanDesk.Create(planId, desk.DeskId, desk.X, desk.Y);
+                created.SetShape(desk.Width, desk.Height, desk.Rotation);
+                db.FloorPlanDesks.Add(created);
             }
         }
 
@@ -301,6 +307,7 @@ public sealed partial class FloorPlanAdminService(
          select new FloorRow(
              f.Name,
              f.IsActive,
+             s.PlanDeskFill,
              new LocationPath(
                  s.Id, s.Name, b.Id, b.Name, f.Id, f.Name, null, null,
                  !s.IsActive ? s.Name : !b.IsActive ? b.Name : !f.IsActive ? f.Name : null))).FirstOrDefaultAsync(cancellationToken);
@@ -352,7 +359,7 @@ public sealed partial class FloorPlanAdminService(
         return AdminResult<FloorPlanLayoutSaved>.From(AdminResult.Conflict());
     }
 
-    private sealed record FloorRow(string Name, bool IsActive, LocationPath Path);
+    private sealed record FloorRow(string Name, bool IsActive, PlanDeskFill DeskFill, LocationPath Path);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Floor plan {FloorPlanId} image stored for floor {FloorId}: {ContentType} {Width}x{Height}, {SizeBytes} bytes (replaced: {Replaced})")]
     private partial void LogImageStored(Guid floorPlanId, Guid floorId, string contentType, int width, int height, int sizeBytes, bool replaced);

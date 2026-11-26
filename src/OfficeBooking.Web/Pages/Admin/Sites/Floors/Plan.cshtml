@@ -85,12 +85,21 @@
                         </div>
                     </div>
                     <div class="card-body p-2">
-                        <div class="ob-plan" data-ob-plan data-ob-plan-editor style="--ob-plan-w: @plan.Width.ToString(inv); --ob-plan-h: @plan.Height.ToString(inv);" data-testid="plan-canvas">
+                        <div class="ob-plan@(e.DeskFill == PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan data-ob-plan-editor style="--ob-plan-w: @plan.Width.ToString(inv); --ob-plan-h: @plan.Height.ToString(inv);" data-testid="plan-canvas">
                             <div class="ob-plan-stage" data-ob-plan-stage>
                                 <img class="ob-plan-image" src="@FloorPlanEndpoints.ImageUrl(plan.Id, plan.ImageVersion)" alt="Floor plan of @e.FloorName" width="@plan.Width" height="@plan.Height" draggable="false" />
                             </div>
                         </div>
                         <p class="small text-body-secondary mt-2 mb-0" data-ob-editor-help aria-live="polite">Select a desk in the list, then click its place on the plan. Drag markers to move them.</p>
+                        <details class="small text-body-secondary mt-1" data-testid="plan-editor-keys">
+                            <summary>Mouse and keyboard</summary>
+                            <ul class="mb-0 ps-3">
+                                <li>Ctrl/Shift + click: select several desks (in the list or on the plan); dragging one moves them all.</li>
+                                <li>Arrow keys move the selection (Shift: larger steps), Delete takes it off the plan.</li>
+                                <li>Desk shapes: drag a corner to resize, the round handle to rotate – it snaps to 0/90/180/270° (hold Alt to rotate freely).</li>
+                                <li>Alt + arrow keys change width/depth, [ and ] rotate by 1° (Shift: 15°).</li>
+                            </ul>
+                        </details>
                     </div>
                 </section>
             </div>
@@ -104,6 +113,43 @@
                         <button type="button" class="btn btn-sm btn-outline-danger" data-ob-remove disabled data-testid="plan-remove-item">
                             <i class="bi bi-x-lg" aria-hidden="true"></i> Remove from plan
                         </button>
+                    </div>
+                    <div class="card-body border-top pt-2" data-ob-shape-panel hidden data-testid="plan-shape-panel">
+                        <div class="small text-body-secondary mb-2" data-ob-shape-help>
+                            Shown as a dot. Give the desk its real size on the plan to colour its whole footprint.
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-ob-make-shape data-testid="plan-make-shape">
+                                <i class="bi bi-aspect-ratio" aria-hidden="true"></i> Draw as shape
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-ob-reset-dot data-testid="plan-reset-dot">
+                                <i class="bi bi-record-circle" aria-hidden="true"></i> Reset to dot
+                            </button>
+                        </div>
+                        <div class="row g-2 ob-shape-fields" data-ob-shape-fields>
+                            <div class="col-auto">
+                                <label class="form-label small mb-0" for="shape-w">Width (% of plan width)</label>
+                                <input class="form-control form-control-sm" type="number" id="shape-w" min="0.2" max="50" step="0.1" data-ob-shape-field="w" data-testid="plan-shape-w" />
+                            </div>
+                            <div class="col-auto">
+                                <label class="form-label small mb-0" for="shape-h">Depth (% of plan width)</label>
+                                <input class="form-control form-control-sm" type="number" id="shape-h" min="0.2" max="50" step="0.1" data-ob-shape-field="h" data-testid="plan-shape-h" />
+                            </div>
+                            <div class="col-auto">
+                                <label class="form-label small mb-0" for="shape-r">Rotation (°)</label>
+                                <input class="form-control form-control-sm" type="number" id="shape-r" min="0" max="359.9" step="1" data-ob-shape-field="r" data-testid="plan-shape-r" />
+                            </div>
+                        </div>
+                        <div class="mt-2" data-ob-multi hidden>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-ob-apply="size" data-testid="plan-apply-size">
+                                    <i class="bi bi-copy" aria-hidden="true"></i> <span data-ob-apply-label>Apply this size to selected desks</span>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-ob-apply="rotation" data-testid="plan-apply-rotation">
+                                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Apply this rotation
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </section>
 

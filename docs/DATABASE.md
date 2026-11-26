@@ -52,7 +52,8 @@ erDiagram
         text name
         text time_zone_id
         bool show_booked_by
-        bool show_desk_labels_on_plan }
+        bool show_desk_labels_on_plan
+        text plan_desk_fill }
     desks { uuid id PK
         uuid site_id FK
         uuid area_id FK
@@ -98,7 +99,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 
 | Table | Purpose | Notable columns / indexes |
 |-------|---------|---------------------------|
-| `sites` | Location root, own IANA time zone; `show_booked_by` = privacy setting (T17, default true); `show_desk_labels_on_plan` = desk codes as text on plan markers (T17e, default false) | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
+| `sites` | Location root, own IANA time zone; `show_booked_by` = privacy setting (T17, default true); `show_desk_labels_on_plan` = desk codes as text on plan markers (T17e, default false); `plan_desk_fill` = `Translucent`/`Solid` fill of desk shapes on plans (T17g, default Translucent) | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
 | `buildings` | Hierarchy, `sort_order`, soft delete | `ix_buildings_site_id_name` unique (T10) |
 | `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
 | `desks` | Bookable resource; `note` = optional plain-text note for the booking dialog (T17f, max 500) | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
@@ -112,7 +113,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `app_settings` | Runtime settings | PK `key`, `ix_app_settings_normalized_key` unique |
 | `floor_plans` | Plan image metadata of a floor (T17b, ADR-038): detected content type, pixel size, byte size, `image_sha256` (URL cache key), file name, `layout_version` | `ix_floor_plans_floor_id` unique (relax for several plans per floor) |
 | `floor_plan_images` | Image bytes (`bytea`), 1:1 with the plan, **not audited**, deleted by FK cascade with the plan | PK `floor_plan_id` |
-| `floor_plan_desks` | Desk marker position `x`, `y` (fractions 0–1 of the image, 4 decimals) | `ix_floor_plan_desks_desk_id` unique (a desk is on one plan), `ix_floor_plan_desks_floor_plan_id` |
+| `floor_plan_desks` | Desk marker position `x`, `y` (centre, fractions 0–1 of the image, 4 decimals); optional shape (T17g): `width`, `height` (fractions of the image **width**, 0.002–0.5, both or none – `ck_floor_plan_desks_shape`) and `rotation` (degrees 0–<360, 1 decimal, 0 without a shape) | `ix_floor_plan_desks_desk_id` unique (a desk is on one plan), `ix_floor_plan_desks_floor_plan_id` |
 | `floor_plan_areas` | Area rectangle `x`, `y`, `width`, `height` (fractions) | `ix_floor_plan_areas_floor_plan_id_area_id` unique, `ix_floor_plan_areas_area_id` |
 | `equipment_tags` | Per-site equipment list (T17f, ADR-041), `sort_order`, soft delete (deactivated once used) | `ix_equipment_tags_site_id_name` unique (case-insensitive duplicates rejected by the service) |
 | `desk_equipment` | Desk ↔ tag (T17f); hard-deleted (audited) when unticked or the desk is deleted; FKs `RESTRICT` | `ix_desk_equipment_desk_id_equipment_tag_id` unique, `ix_desk_equipment_equipment_tag_id` |
@@ -161,5 +162,7 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   `SiteManagerRoleAndGroupMappings` (T13), `SiteShowBookedBy` (T17: `sites.show_booked_by boolean not null`, existing
   rows default `true` – the default is only in the migration, not in the EF model, so `false` is never swallowed as a
   CLR default), `SiteShowDeskLabelsOnPlan` (T17e: `sites.show_desk_labels_on_plan boolean not null`, existing rows
-  default `false`), `DeskEquipmentAndNotes` (T17f: `desks.note`, tables `equipment_tags` and `desk_equipment`).
+  default `false`), `DeskEquipmentAndNotes` (T17f: `desks.note`, tables `equipment_tags` and `desk_equipment`), `DeskShapesOnPlan` (T17g:
+  `floor_plan_desks.width/height` nullable, `rotation` default 0, check `ck_floor_plan_desks_shape`;
+  `sites.plan_desk_fill varchar(32) not null`, existing rows default `Translucent`).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

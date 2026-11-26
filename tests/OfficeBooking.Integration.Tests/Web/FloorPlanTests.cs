@@ -172,6 +172,115 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
         Assert.False(await QueryAsync(db => db.FloorPlanDesks.AnyAsync(p => p.DeskId == site.DeskIds[0] || p.DeskId == other.DeskIds[0])));
     }
 
+    // ---- desk shapes (T17g) ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task SaveLayout_DeskShapes_AreStoredNormalisedAndAudited_ResetToDotClearsThem()
+    {
+        var site = await NewSiteAsync(deskCount: 2);
+        using var client = new PageClient(factory, site.Admin);
+        await UploadAsync(client, site, TestImages.Png(400, 300));
+
+        var page = await SaveLayoutAsync(client, site, ShapeLayout(
+            (site.DeskIds[0], 0.3, 0.4, 0.06, 0.03, -90.0),
+            (site.DeskIds[1], 0.6, 0.4, null, null, null)));
+
+        Assert.Contains("Layout saved: 2 desks", page, StringComparison.Ordinal);
+        var shaped = await QueryAsync(db => db.FloorPlanDesks.AsNoTracking().SingleAsync(p => p.DeskId == site.DeskIds[0]));
+        var dot = await QueryAsync(db => db.FloorPlanDesks.AsNoTracking().SingleAsync(p => p.DeskId == site.DeskIds[1]));
+        Assert.Equal((0.06, 0.03, 270d), (shaped.Width!.Value, shaped.Height!.Value, shaped.Rotation));
+        Assert.False(dot.HasShape);
+        var created = (await AuditAsync(shaped.Id)).Single();
+        Assert.Contains("\"Width\": 0.06", created.NewValues, StringComparison.Ordinal);
+        Assert.Contains("\"Rotation\": 270", created.NewValues, StringComparison.Ordinal);
+
+        // The editor gets the shape back (w/h/r) to continue editing.
+        Assert.Contains("\"w\":0.06,\"h\":0.03,\"r\":270", page, StringComparison.Ordinal);
+
+        // Reset to dot: the editor posts the desk without w/h.
+        await SaveLayoutAsync(client, site, ShapeLayout((site.DeskIds[0], 0.3, 0.4, null, null, null)));
+
+        var reset = await QueryAsync(db => db.FloorPlanDesks.AsNoTracking().SingleAsync(p => p.DeskId == site.DeskIds[0]));
+        Assert.Equal((null, null, 0d), (reset.Width, reset.Height, reset.Rotation));
+        var modified = (await AuditAsync(shaped.Id)).Last();
+        Assert.Equal(AuditActions.Modified, modified.Action);
+        Assert.Contains("\"Width\": null", modified.NewValues, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.06, null, "needs both a width and a height")]
+    [InlineData(0.6, 0.03, "between 0.2 % and 50 % of the plan width")]
+    [InlineData(0.0005, 0.03, "between 0.2 % and 50 % of the plan width")]
+    public async Task SaveLayout_InvalidDeskShape_IsRejected_NothingStored(double? width, double? height, string message)
+    {
+        var site = await NewSiteAsync(deskCount: 1);
+        using var client = new PageClient(factory, site.Admin);
+        await UploadAsync(client, site, TestImages.Png(400, 300));
+
+        var page = await SaveLayoutAsync(client, site, ShapeLayout((site.DeskIds[0], 0.5, 0.5, width, height, 10.0)));
+
+        Assert.Contains(message, page, StringComparison.Ordinal);
+        Assert.False(await QueryAsync(db => db.FloorPlanDesks.AnyAsync(p => p.DeskId == site.DeskIds[0])));
+    }
+
+    [Fact]
+    public async Task SaveLayout_WithShapes_IsForbiddenForOtherSitesAdmin()
+    {
+        var site = await NewSiteAsync(deskCount: 1);
+        var other = await NewSiteAsync();
+        using var admin = new PageClient(factory, site.Admin);
+        await UploadAsync(admin, site, TestImages.Png(400, 300));
+        using var foreignAdmin = new PageClient(factory, other.Admin);
+        var tokenPage = await foreignAdmin.GetPageAsync(PlanPath(other));
+        var rowVersion = RowVersionOf(await admin.GetPageAsync(PlanPath(site)));
+
+        var post = await foreignAdmin.PostAsync($"{PlanPath(site)}?handler=SaveLayout", tokenPage,
+            ("layout", ShapeLayout((site.DeskIds[0], 0.5, 0.5, 0.05, 0.02, 0.0))), ("rowVersion", rowVersion));
+
+        Assert.Equal(HttpStatusCode.Forbidden, post.Status);
+        Assert.False(await QueryAsync(db => db.FloorPlanDesks.AnyAsync(p => p.DeskId == site.DeskIds[0])));
+    }
+
+    [Theory]
+    [InlineData(PlanDeskFill.Translucent, false)]
+    [InlineData(PlanDeskFill.Solid, true)]
+    public async Task PlanViews_RenderDeskShapes_RotatedByTheirCentre_WithTheSitesFill(PlanDeskFill fill, bool labels)
+    {
+        var site = await NewSiteAsync(deskCount: 2);
+        using var admin = new PageClient(factory, site.Admin);
+        await UploadAsync(admin, site, TestImages.Png(400, 300));
+        await SaveLayoutAsync(admin, site, ShapeLayout(
+            (site.DeskIds[0], 0.25, 0.5, 0.08, 0.04, 90.0),
+            (site.DeskIds[1], 0.75, 0.5, null, null, null)));
+        await QueryAsync(async db =>
+        {
+            var entity = await db.Sites.SingleAsync(s => s.Id == site.SiteId);
+            entity.SetPlanDeskFill(fill);
+            entity.SetShowDeskLabelsOnPlan(labels);
+            return await db.SaveChangesAsync();
+        });
+        using var user = new PageClient(factory, User);
+
+        var booking = await user.GetPageAsync($"/?floor={site.FloorId}&date={DayText}&slot=FullDay");
+        var occupancy = await user.GetPageAsync($"/Occupancy?site={site.SiteId}&floor={site.FloorId}&date={DayText}");
+        var editor = await admin.GetPageAsync(PlanPath(site));
+
+        foreach (var html in new[] { booking, occupancy })
+        {
+            Assert.Equal(2, MarkerCodes(html).Count);
+            Assert.Contains("style=\"left: 25%; top: 50%; width: 8%; aspect-ratio: 0.08 / 0.04; --ob-desk-rot: 90deg;\"", html, StringComparison.Ordinal);
+            Assert.Contains("style=\"left: 75%; top: 50%;\"", html, StringComparison.Ordinal); // no size = dot marker
+            Assert.Matches("class=\"ob-plan-desk ob-plan-desk-free is-shape[^\"]*\"", html);
+            Assert.Equal(fill == PlanDeskFill.Solid, html.Contains("class=\"ob-plan is-fill-solid\"", StringComparison.Ordinal));
+            Assert.Equal(labels, html.Contains("<span class=\"ob-plan-desk-code\">D01</span>", StringComparison.Ordinal));
+            Assert.Contains("D01: Free", html, StringComparison.Ordinal); // status in title / accessible name, not colour only
+        }
+
+        Assert.Contains($"data-ob-book=\"{site.DeskIds[0]}\"", booking, StringComparison.Ordinal); // a shape books like a dot
+        Assert.Equal(fill == PlanDeskFill.Solid, editor.Contains("class=\"ob-plan is-fill-solid\"", StringComparison.Ordinal));
+        Assert.Contains("data-testid=\"plan-shape-panel\"", editor, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task SaveLayout_StaleRowVersion_IsAConflict()
     {
@@ -404,6 +513,13 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
         {
             desks = (desks ?? []).Select(d => new { id = d.Id, x = d.X, y = d.Y }),
             areas = (areas ?? []).Select(a => new { id = a.Id, x = a.X, y = a.Y, w = a.W, h = a.H }),
+        });
+
+    private static string ShapeLayout(params (Guid Id, double X, double Y, double? W, double? H, double? R)[] desks) =>
+        JsonSerializer.Serialize(new
+        {
+            desks = desks.Select(d => new { id = d.Id, x = d.X, y = d.Y, w = d.W, h = d.H, r = d.R }),
+            areas = Array.Empty<object>(),
         });
 
     private static string RowVersionOf(string html)
