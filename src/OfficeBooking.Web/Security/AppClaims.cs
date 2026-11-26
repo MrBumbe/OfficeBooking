@@ -114,4 +114,11 @@ public static class ClaimsPrincipalExtensions
         ArgumentNullException.ThrowIfNull(principal);
         return principal.Identities.Any(i => i.IsAuthenticated && i.AuthenticationType == DevImpersonationDefaults.AuthenticationScheme);
     }
+
+    /// <summary><c>true</c> when the request is authenticated through the temporary demo login (ADR-044).</summary>
+    public static bool IsDemoLogin(this ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        return principal.Identities.Any(i => i.IsAuthenticated && i.AuthenticationType == DemoLoginDefaults.AuthenticationScheme);
+    }
 }

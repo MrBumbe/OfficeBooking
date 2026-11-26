@@ -46,6 +46,24 @@ public sealed class ServerSettingsTests : IDisposable
         Assert.Equal("File", builder.Configuration["Serilog:WriteTo:File:Name"]);
     }
 
+    [Fact]
+    public void DemoLoginFile_NextToSettingsFile_IsOptionalAndOverridesIt()
+    {
+        var path = WriteSettings("""{ "DemoLogin": { "Enabled": false, "ExpiresAt": "2026-01-01T00:00:00Z" } }""");
+        var builder = new ConfigurationBuilder().AddEnvironmentVariables();
+
+        builder.AddServerSettingsFile(path);
+        Assert.Equal("False", builder.Build()["DemoLogin:Enabled"], ignoreCase: true);
+
+        File.WriteAllText(Path.Combine(_directory, ServerSettings.DemoLoginFileName), """{ "DemoLogin": { "Enabled": true } }""");
+        var withDemo = new ConfigurationBuilder().AddEnvironmentVariables();
+        withDemo.AddServerSettingsFile(path);
+        var configuration = withDemo.Build();
+
+        Assert.Equal("True", configuration["DemoLogin:Enabled"], ignoreCase: true);
+        Assert.Equal("2026-01-01T00:00:00Z", configuration["DemoLogin:ExpiresAt"]);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

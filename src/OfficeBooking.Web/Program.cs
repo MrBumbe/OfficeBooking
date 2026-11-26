@@ -30,6 +30,8 @@ builder.Services.AddAppAuthentication(builder.Configuration, builder.Environment
 builder.Services.AddAppAuthorization(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
+// Temporary demo login for the external PoC test – off unless DemoLogin:Enabled (ADR-023, ADR-044).
+builder.Services.AddDemoLogin(builder.Configuration);
 
 await using var app = builder.Build();
 
@@ -47,6 +49,8 @@ catch (Exception ex) when (ex is not OperationCanceledException)
     throw;
 }
 
+// Demo tunnel only: client IP + https scheme from the loopback tunnel client, before anything logs or redirects.
+app.UseDemoLoginForwardedHeaders();
 // Outermost: one summary event per request, with the final status code (also for handled exceptions).
 app.UseAppRequestLogging();
 // Outside Development: log unhandled exceptions once (Error + stack trace), then /Error page or ProblemDetails.
@@ -64,6 +68,7 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication(); // includes user provisioning (UserProvisioningClaimsTransformation)
 app.UseAuthorization();  // fallback policy: every endpoint needs a provisioned user unless [AllowAnonymous]; /Admin needs an admin role
+app.UseRateLimiter();    // demo login POST (ADR-044)
 
 // Anonymous by design: /health exposes no details; static assets are needed by the friendly 401/403 pages.
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteAsync })

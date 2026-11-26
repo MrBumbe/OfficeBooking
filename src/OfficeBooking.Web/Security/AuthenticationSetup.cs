@@ -39,11 +39,15 @@ public static class AuthenticationSetup
         services.AddSingleton<IUserAccessCache>(sp => sp.GetRequiredService<UserAccessCache>());
 
         var authentication = services.AddAuthentication(SelectorScheme)
-            .AddPolicyScheme(SelectorScheme, "Windows or development impersonation", o =>
+            .AddPolicyScheme(SelectorScheme, "Windows, demo login or development impersonation", o =>
             {
-                o.ForwardDefaultSelector = context => impersonation.GetRequestedUser(context) is not null
-                    ? DevImpersonationDefaults.AuthenticationScheme
-                    : NegotiateDefaults.AuthenticationScheme;
+                // Demo host (ADR-044): cookie login only – never a Negotiate challenge or impersonation there.
+                o.ForwardDefaultSelector = context =>
+                    context.RequestServices.GetService<DemoLoginGate>()?.IsDemoHost(context.Request) == true
+                        ? DemoLoginDefaults.AuthenticationScheme
+                        : impersonation.GetRequestedUser(context) is not null
+                            ? DevImpersonationDefaults.AuthenticationScheme
+                            : NegotiateDefaults.AuthenticationScheme;
             })
             // Kestrel: Negotiate (Kerberos/NTLM). In IIS it forwards to the server's Windows Authentication.
             .AddNegotiate();

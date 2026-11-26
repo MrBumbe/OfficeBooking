@@ -8,6 +8,7 @@
     var isSignedIn = User.GetUserId() is not null;
     var displayName = User.Identity?.IsAuthenticated == true ? User.GetDisplayName() : null;
     var isImpersonated = User.IsImpersonated();
+    var isDemoLogin = User.IsDemoLogin();
     var isAdmin = User.GetUserId() is not null && User.IsAnyAdmin();
     var canImpersonate = Impersonation.Value.Enabled && !Environment.IsProduction();
 }
@@ -35,6 +36,24 @@
                     <strong>Impersonation active</strong> – acting as <code>@User.Identity!.Name</code> (development only)
                 </span>
                 <a class="link-light fw-semibold" asp-page="/Dev/Impersonate">Switch user</a>
+            </div>
+        </div>
+    }
+
+    @if (isDemoLogin)
+    {
+        <div class="ob-demo-banner" role="status" data-testid="demo-banner">
+            <div class="container-xl d-flex align-items-center justify-content-between gap-2">
+                <span class="text-truncate">
+                    <i class="bi bi-cone-striped" aria-hidden="true"></i>
+                    <strong>Demo login</strong><span class="d-none d-md-inline"> – temporary test environment, signed in as</span>
+                    <code>@User.Identity!.Name</code>
+                </span>
+                <form method="post" asp-page="/TempLogin" asp-page-handler="Logout" class="m-0 flex-shrink-0">
+                    <button type="submit" class="btn btn-sm btn-light fw-semibold py-0" data-testid="demo-logout">
+                        <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out
+                    </button>
+                </form>
             </div>
         </div>
     }

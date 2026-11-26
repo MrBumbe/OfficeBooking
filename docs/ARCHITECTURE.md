@@ -286,6 +286,10 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   cookie `ob.dev-impersonate`; tests use header `X-Dev-Impersonate`; optional `DevImpersonation:DefaultUser`). It issues
   a Windows-like principal (name + SID), so provisioning and roles behave exactly as for real users. Red banner while
   active; startup fails if enabled outside Development/Testing (see [SECURITY.md](SECURITY.md)).
+- PoC test only: **demo login** (`DemoLogin` section, ADR-044) – on configured demo hosts the policy scheme selector
+  forwards to the cookie scheme `DemoLogin` (`/templogin`, local accounts → `DEMO\name` + fictional SID, so provisioning
+  and roles are unchanged); `DemoDirectoryService` decorates `IDirectoryService` for the demo SIDs. Reached through a
+  Cloudflare quick tunnel on a loopback-only IIS binding; how-to in [DEMO-LOGIN.md](DEMO-LOGIN.md).
 
 ## 6. Logging, errors, audit
 

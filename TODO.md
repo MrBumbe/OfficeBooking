@@ -324,7 +324,7 @@
 > The test runs on one **agreed commit** (git tag `poc-test-N`, chosen together), may be repeated after fixes found by
 > the test group, and the demo login is archived when the PoC tests are over (ADR-023).
 
-- [ ] **T17c – Demo login for the external PoC test (Cloudflare tunnel)** *(deps: T08b, T16, T17b)*
+- [x] **T17c – Demo login for the external PoC test (Cloudflare tunnel)** *(deps: T08b, T16, T17b)*
   - Temporary forms login `/templogin` in parallel with Windows Authentication (ADR-023): a few **local demo accounts**
     (user, site admin, global admin) with long random passwords, stored as password hashes in server configuration
     (never in git, never AD credentials); each maps to a fictional SID so provisioning/roles work unchanged.
@@ -336,8 +336,15 @@
     invited addresses only) in front; setup notes in `.local/` (host names, accounts) and a generic how-to in docs.
   - **Done when:** tests cover valid/invalid password, disabled, expired, wrong host; demo reachable through the tunnel
     from an outside browser; Windows login on the internal host unaffected.
+  - Done 2026-11-26 (ADR-044): no Cloudflare account/domain → **quick tunnel** (`*.trycloudflare.com`, new address per
+    start) **without Cloudflare Access**; demo settings in a separate `appsettings.DemoLogin.json`; scripts
+    `deploy/New-DemoLoginAccount.ps1`, `Set-DemoLogin.ps1`, `DemoTunnel.ps1`; how-to `docs/DEMO-LOGIN.md`. cloudflared
+    isolated (loopback-only IIS binding, firewall blocks private networks except DNS:53, LOCAL SERVICE). Follow-ups:
+    switch to named tunnel + Access if an account becomes available; antiforgery cookie without `Secure` flag (T22).
 
 - [ ] **T17d – PoC test round(s)** *(deps: T17c)*
+  - The lab has almost no location data (one site, no floors/desks/plan) – set up a realistic demo site with a floor
+    plan first (as a demo Global Admin through the GUI). Tunnel address changes on every start – send the new link.
   - Agree the commit with the product owner, tag `poc-test-N`, deploy that tag to the lab, enable demo login with an
     end date, hand out accounts; collect findings as new TODO tasks; repeat with a new tag after fixes.
   - After the last round: set `DemoLogin:Enabled=false`, stop the tunnel, remove Cloudflare Access app + demo accounts,
@@ -381,7 +388,8 @@
 
 - [ ] **T22 – Security hardening** *(deps: T15)*
   - Security headers/CSP (`/Dev/StyleGuide` swatches and floor plan markers/areas use inline `style`; all assets incl. icon font are local), HSTS, remove server headers, review antiforgery, vulnerable packages scan,
-    walk SECURITY.md checklist; fix findings.
+    walk SECURITY.md checklist; fix findings. Antiforgery cookie: `SecurePolicy=Always` (found in T17c – it has no
+    `Secure` flag today).
 
 - [ ] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*
   - Tests for: book/cancel as user, forbidden admin as user, site admin scope, global admin CRUD, logs portal.

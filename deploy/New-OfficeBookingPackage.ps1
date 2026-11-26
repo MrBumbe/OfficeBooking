@@ -7,6 +7,7 @@
         app/                       framework-dependent publish output (win-x64, Release)
         migrations/efbundle.exe    EF Core migration bundle (ADR-014) - run by Install-OfficeBooking.ps1
         Install-OfficeBooking.ps1  installer (run on the IIS server as administrator)
+        Set-DemoLogin.ps1, DemoTunnel.ps1, New-DemoLoginAccount.ps1   temporary PoC demo login + tunnel (ADR-044)
         version.txt                git commit + build time
     and a zip of that folder next to it.
 
@@ -51,6 +52,7 @@ finally { Pop-Location }
 Remove-Item (Join-Path $OutputDirectory 'app\appsettings.Development.json') -ErrorAction SilentlyContinue
 
 Copy-Item (Join-Path $PSScriptRoot 'Install-OfficeBooking.ps1') $OutputDirectory
+foreach ($script in 'Set-DemoLogin.ps1', 'DemoTunnel.ps1', 'New-DemoLoginAccount.ps1') { Copy-Item (Join-Path $PSScriptRoot $script) $OutputDirectory }
 "commit=$commit$dirty`nbuilt=$((Get-Date).ToUniversalTime().ToString('o'))" | Set-Content (Join-Path $OutputDirectory 'version.txt') -Encoding utf8
 
 $zip = "$OutputDirectory.zip"

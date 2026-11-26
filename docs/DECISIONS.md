@@ -246,7 +246,8 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   access to user objects). Role checks (T07) can read groups from the Windows token or `IDirectoryService`.
 
 ## ADR-023 – Temporary demo login for the external PoC test
-- **Date:** 2026-11-25 · **Status:** Accepted (product owner) – implementation planned as T17c
+- **Date:** 2026-11-25 · **Status:** Accepted (product owner) – implemented in T17c; **amended by ADR-044** (quick
+  tunnel without Cloudflare Access, as no Cloudflare account/domain is available)
 - **Context:** Colleagues will test the PoC from their own (company, domain-joined) machines through a temporary
   Cloudflare tunnel to the lab. Windows Authentication does not work there (no reachable domain controller, NTLM does
   not survive the proxy), and the app becomes reachable from the internet.
@@ -778,6 +779,47 @@ ame`, `system` outside requests), one `IClock` reading per save,
     "Undo" for a marked selection. "Remove from plan" stays separate (takes a desk off the plan only; drops a new desk).
 - **Consequences:** Code suggestion is client-side only (the server just validates). Codes freed by deleting a desk can
   be reused only after that save. Renaming existing desks or editing other desk fields stays on the desk page.
+
+## ADR-044 – Demo login + Cloudflare quick tunnel for the PoC test (T17c)
+- **Date:** 2026-11-26 · **Status:** Accepted (product owner 2026-11-26: no Cloudflare account/domain → quick tunnel;
+  the tunnel client may only reach the OfficeBooking site, nothing else in the lab)
+- **Context:** ADR-023 planned a named tunnel with **Cloudflare Access** in front. That needs a Cloudflare account with a
+  domain, which the product owner does not have. A *quick tunnel* (`*.trycloudflare.com`) needs no account but cannot
+  have Access, and gets a new random address on every start.
+- **Decision:**
+  - **App:** `/templogin` (Razor page, anonymous) + cookie scheme `DemoLogin` (`ob.demo-auth`: HttpOnly, Secure,
+    SameSite=Lax, 8 h sliding, never past `ExpiresAt`). The policy scheme selector forwards to it for requests whose
+    host matches `DemoLogin:Hosts` (exact name or `*.domain.tld`) while `DemoLogin:Enabled` – those requests never get
+    a Negotiate challenge or impersonation; unauthenticated ones are redirected to the login page. Every other host is
+    unchanged (Windows auth; `/templogin` = 404). Every request re-validates the session (enabled, before `ExpiresAt`,
+    demo host, account still configured) and signs out otherwise; after `ExpiresAt` the page shows "The demo has ended".
+  - **Accounts:** configuration only (`DemoLogin:Accounts`: username, display name, fictional SID, PBKDF2-SHA256 hash
+    with ≥ 100 000 iterations – `deploy/New-DemoLoginAccount.ps1` makes 600 000 and a 24-character random password).
+    The principal is `DEMO\username` + SID, so provisioning, roles and audit work unchanged; a directory decorator
+    answers the demo SIDs from configuration (display name) instead of AD. Roles are granted in the app's admin pages
+    like for anyone else. Startup fails on invalid configuration (missing end date, `*`/`*.com` hosts, weak/malformed
+    hashes, duplicate usernames/SIDs). Unknown usernames cost the same PBKDF2 time as known ones.
+  - **Protections without Access:** long random passwords, never AD passwords (the form cannot be used to guess or lock
+    out domain accounts); fixed-window rate limit on the login POST per client IP (10 per 5 min, 429); antiforgery;
+    login success/failure logged (Warning on failure, with client IP); amber "Demo login" banner with sign-out; end date
+    required and limited to 45 days ahead by `deploy/Set-DemoLogin.ps1` (90 max).
+  - **Server settings:** the section lives in the optional `appsettings.DemoLogin.json` next to the server settings
+    file (loaded right after it), written by `deploy/Set-DemoLogin.ps1` with the same ACL – the installer, which rewrites
+    `appsettings.Server.json`, never touches it; `-Disable` (or deleting the file) switches the demo off.
+  - **Tunnel isolation** (`deploy/DemoTunnel.ps1`): cloudflared runs as a scheduled task under `LOCAL SERVICE` with a
+    single origin `http://127.0.0.1:<port>` – an IIS binding of the OfficeBooking site on **loopback only**, so no
+    other site can be reached and nobody on the network can use the plain-HTTP binding. No config file, no account
+    credentials, no private-network (WARP) routing. Windows Firewall blocks the cloudflared binary outbound to all
+    private, CGNAT, link-local and multicast ranges (IPv4 + IPv6) except the configured DNS servers on port 53
+    (cloudflared resolves names itself), and all inbound. Verified in the lab: from that binary path the DC, PostgreSQL,
+    client VM, the host LAN and router are unreachable; loopback origin and the internet work.
+  - **Forwarded headers** (`X-Forwarded-For/-Proto`) are honoured only when the demo login is enabled and only from
+    loopback proxies (framework default), so the app sees the visitor's IP and `https` behind the tunnel.
+- **Consequences:** The public address changes on every tunnel start (testers need the new link; the host pattern
+  `*.trycloudflare.com` keeps the app configuration stable). Quick tunnels have no uptime guarantee and Cloudflare
+  rate-limits creating them (HTTP 429 after several restarts in a short time). Anyone with the link reaches the login
+  form – the passwords are the protection. With a Cloudflare account later, switch to a named tunnel + Access (the app
+  part stays; set `Hosts` to the fixed name). Removal is part of T17d.
 
 ---
 

@@ -206,6 +206,25 @@ body {
   border-radius: .25rem;
 }
 
+/* Temporary demo login (ADR-044): amber, distinct from the red impersonation banner. */
+.ob-demo-banner {
+  background: #fdb022;
+  color: #1d1d1f;
+  font-size: .875rem;
+  padding-block: .3rem;
+}
+
+.ob-demo-banner code {
+  color: inherit;
+  background: rgba(0, 0, 0, .08);
+  padding: .05rem .35rem;
+  border-radius: .25rem;
+}
+
+.ob-demo-login {
+  max-width: 26rem;
+}
+
 .ob-user-name {
   max-width: 16rem;
   overflow: hidden;

@@ -13,7 +13,14 @@ public static class ServerSettings
     public const string FileVariable = "OFFICEBOOKING_SETTINGS_FILE";
 
     /// <summary>
-    /// Adds the file named by <see cref="FileVariable"/> as a required JSON source. It is inserted before the
+    /// Optional file next to the settings file with the <c>DemoLogin</c> section (ADR-044). Kept separate so the
+    /// installer, which rewrites the settings file, never touches it, and deleting it switches the demo off.
+    /// </summary>
+    public const string DemoLoginFileName = "appsettings.DemoLogin.json";
+
+    /// <summary>
+    /// Adds the file named by <see cref="FileVariable"/> as a required JSON source, followed by the optional
+    /// <see cref="DemoLoginFileName"/> in the same folder. They are inserted before the
     /// environment variable sources so environment variables and the command line can still override single values.
     /// Does nothing when the variable is not set (development, tests).
     /// </summary>
@@ -32,6 +39,13 @@ public static class ServerSettings
 
         var source = new JsonConfigurationSource { Path = path, Optional = false, ReloadOnChange = false };
         source.ResolveFileProvider();
+        var demoLogin = new JsonConfigurationSource
+        {
+            Path = Path.Combine(Path.GetDirectoryName(path)!, DemoLoginFileName),
+            Optional = true,
+            ReloadOnChange = false,
+        };
+        demoLogin.ResolveFileProvider();
 
         // WebApplicationBuilder also has prefixed (DOTNET_/ASPNETCORE_) environment sources *before* appsettings.json:
         // the file belongs after appsettings.{Environment}.json, i.e. before the last unprefixed environment source.
@@ -40,10 +54,12 @@ public static class ServerSettings
         if (index < 0)
         {
             configuration.Sources.Add(source);
+            configuration.Sources.Add(demoLogin);
         }
         else
         {
             configuration.Sources.Insert(index, source);
+            configuration.Sources.Insert(index + 1, demoLogin);
         }
 
         return configuration;

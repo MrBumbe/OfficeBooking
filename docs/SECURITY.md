@@ -31,6 +31,13 @@
   - `Directory:Provider=Fake` (fictional accounts) is likewise refused outside Development/Testing.
   - Covered by integration tests: Production/Staging refuse to start with it enabled; Production ignores the header/cookie.
 
+- **Temporary demo login** (PoC test only, ADR-023/ADR-044): off by default (`DemoLogin:Enabled`), only on configured
+  demo host names, required end date (`ExpiresAt`), local accounts with PBKDF2 hashes in the ACL-protected
+  `appsettings.DemoLogin.json` (never AD passwords, never in git), rate-limited + antiforgery-protected login POST,
+  logged logins, amber banner. Internal hosts keep Windows authentication only (`/templogin` = 404). The Cloudflare
+  tunnel client is isolated (loopback-only IIS binding, firewall blocks private networks, `LOCAL SERVICE`) – see
+  `docs/DEMO-LOGIN.md`. Must never be enabled on the production intranet installation.
+
 ## 3. Authorization
 
 - Roles: `User`, `SiteManager` (locations of its sites only), `SiteAdmin` (scoped to site ids), `GlobalAdmin` (ADR-032).
