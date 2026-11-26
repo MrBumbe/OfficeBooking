@@ -40,4 +40,14 @@
         <textarea asp-for="Address" class="form-control" rows="2"></textarea>
         <span asp-validation-for="Address" class="invalid-feedback d-block"></span>
     </div>
+    <div class="col-12">
+        <div class="form-check">
+            <input asp-for="ShowBookedBy" class="form-check-input" type="checkbox" aria-describedby="booked-by-help" data-testid="site-show-booked-by" />
+            <label asp-for="ShowBookedBy" class="form-check-label"></label>
+        </div>
+        <div id="booked-by-help" class="form-text">
+            When on, everyone can see who booked a desk on this site (booking grid and occupancy). When off, users only see
+            that a desk is taken; admins and managers of the site still see names, and everyone sees their own bookings.
+        </div>
+    </div>
 </div>

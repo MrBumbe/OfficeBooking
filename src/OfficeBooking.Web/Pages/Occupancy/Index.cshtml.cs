@@ -1,11 +1,94 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using OfficeBooking.Application.Bookings;
 
 namespace OfficeBooking.Web.Pages.Occupancy;
 
-/// <summary>Placeholder – filled in by T17.</summary>
-public class IndexModel : PageModel
+/// <summary>
+/// Occupancy by date (T17): pick a site, a floor and a day; shows the occupancy of every floor of the site and, for the
+/// chosen floor, who sits where per area (names only when the site's privacy setting allows it). Read only – booking
+/// happens on <c>/</c>. Without a floor in the query the floor remembered by the booking page is used when it is on the site.
+/// </summary>
+public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries occupancy) : PageModel
 {
-    public void OnGet()
+    [BindProperty(SupportsGet = true, Name = "site")]
+    public Guid? SiteId { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "floor")]
+    public Guid? FloorId { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "date")]
+    public DateOnly? Date { get; set; }
+
+    public BookingLocations Locations { get; private set; } = new([]);
+
+    public SiteOption? Site { get; private set; }
+
+    public SiteOccupancy? Summary { get; private set; }
+
+    public FloorOccupancy? Floor { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
+        Locations = await locations.GetLocationsAsync(cancellationToken);
+
+        var requested = Locations.FindFloor(FloorId);
+        var remembered = Guid.TryParse(Request.Cookies[LastFloorCookie], out var last) ? Locations.FindFloor(last) : null;
+        Site = Locations.FindSite(SiteId) ?? requested?.Site ?? remembered?.Site ?? Locations.Sites.FirstOrDefault();
+        if (Site is null)
+        {
+            return Page();
+        }
+
+        var floors = Site.Buildings.SelectMany(b => b.Floors).ToList();
+        var floor = floors.FirstOrDefault(f => f.Id == FloorId)
+            ?? floors.FirstOrDefault(f => f.Id == remembered?.Floor.Id)
+            ?? floors[0];
+        FloorId = floor.Id;
+
+        Summary = await occupancy.GetSiteOccupancyAsync(Site.Id, Date, cancellationToken);
+        if (Summary is null)
+        {
+            return Page(); // deactivated between the two queries
+        }
+
+        Floor = await occupancy.GetFloorOccupancyAsync(floor.Id, Summary.Date, cancellationToken);
+        return Page();
     }
+
+    /// <summary>Query values for this view on another day (or the same day when <paramref name="days"/> is 0).</summary>
+    public Dictionary<string, string> RouteFor(int days = 0, Guid? floorId = null)
+    {
+        var values = new Dictionary<string, string>();
+        if (Site is { } site)
+        {
+            values["site"] = site.Id.ToString();
+        }
+
+        if ((floorId ?? FloorId) is { } floor)
+        {
+            values["floor"] = floor.ToString();
+        }
+
+        if (Summary is { } summary)
+        {
+            values["date"] = summary.Date.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        return values;
+    }
+
+    /// <summary>Link values for booking a desk on the shown floor and day (only for today or later).</summary>
+    public Dictionary<string, string>? BookingRoute() =>
+        Floor is { } floor && Summary is { } summary && summary.Date >= summary.Today
+            ? new Dictionary<string, string>
+            {
+                ["floor"] = floor.FloorId.ToString(),
+                ["date"] = summary.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            }
+            : null;
+
+    /// <summary>Floor remembered by the booking page (read only here).</summary>
+    private const string LastFloorCookie = Pages.IndexModel.LastFloorCookie;
 }

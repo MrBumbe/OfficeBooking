@@ -527,8 +527,8 @@ ame`, `system` outside requests), one `IClock` reading per save,
     policy violations are shown above the grid (desks stay visible, booking is disabled).
   - **Remember last choice:** the last floor shown is kept in a functional cookie `ob.lastFloor` (HttpOnly, SameSite=Lax,
     1 year, validated against the location tree) – no schema change. Date and slot are not remembered.
-  - **Privacy (open question):** until the product owner decides, the grid shows only *whether* a desk is taken
-    (`Booked`/`Yours`), never by whom – for every role. T17 (occupancy) will apply the decided privacy setting.
+  - **Privacy:** originally the grid showed only *whether* a desk is taken – superseded by ADR-036 (per-site setting,
+    names shown by default).
   - **Booking:** a free desk opens a confirmation dialog (desk, place, time in site local time + zone); the POST calls
     `IBookingService.CreateAsync` for the signed-in user only (booking for others stays in the service, UI later).
     Result → PRG redirect to the same grid with a toast: success = green, conflict (e.g. "Desk already booked for the
@@ -566,6 +566,30 @@ ame`, `system` outside requests), one `IClock` reading per save,
     `Ui/BookingDisplay` (outcome → toast: conflict = warning, other failures = danger).
 - **Consequences:** moving a booking to another site means cancel + book again for now. A manager view of other users'
   bookings (T21 or own task) can reuse `MyBookingItem`-like rows with a site-scoped query.
+
+## ADR-036 – Occupancy by date and the "who booked" privacy setting (T17)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Decision:**
+  - **Privacy setting** (owner answer 2026-11-26): `sites.show_booked_by` (default true, also for existing sites), edited on
+    the site edit page – i.e. by Site Admins of the site and Global Admins (Site Managers cannot edit site settings,
+    ADR-032). Rule (`BookedByVisibility`): names visible when the setting is on, or when the viewer can manage the site
+    (Site Admin/Site Manager of the site, Global Admin). Own bookings are always shown as "Yours"/"You". Only the AD
+    display name is shown, never the username or e-mail. Applies to the booking grid (amends ADR-034's "never by whom")
+    and the occupancy view. Occupancy figures themselves are never secret.
+  - **Occupancy view** `/Occupancy`: open to every signed-in user; filter site + floor + date (any date within ±5 years
+    of today, else today; default today in the site's time zone); prev/today/next links; read only with a "Book on
+    this floor" link for today and later.
+  - **Counting rules:** the day is the site-local calendar day (DST days are 23/25 h; a non-existent midnight starts at
+    the first valid time). A desk is *occupied* when at least one non-cancelled booking (Active, Completed, NoShow – ended
+    bookings are history and count) overlaps that day; several bookings on one desk count once. *Capacity* = active
+    bookable desks plus not-bookable desks that are occupied anyway. Only active desks (type Desk) in active
+    areas/floors/buildings count. Percent rounds half away from zero and is capped at 100.
+  - **Performance:** the site summary is two aggregate queries (desks per floor; occupied desks per floor via `EXISTS`
+    on the `(desk_id, start_utc)` index); the floor view loads one floor's desks and that day's bookings. Measured on
+    the dev machine with 5 000 desks on one site (500 per floor) and ~515 000 bookings: `/Occupancy` 60–95 ms,
+    booking grid ~20 ms (full page incl. rendering).
+- **Consequences:** the admin dashboard (T21) and Power BI views can reuse the counting rules (`Occupancy`). A per-slot
+  (AM/PM) or hourly occupancy breakdown is not part of v1.
 
 ---
 

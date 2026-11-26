@@ -31,6 +31,13 @@ public sealed class Site : SoftDeletableEntity, IAudited
     /// <summary>Identifier in an external system (future integrations).</summary>
     public string? ExternalId { get; private set; }
 
+    /// <summary>
+    /// Privacy setting (T17): whether every signed-in user may see <em>who</em> booked a desk on this site (occupancy view
+    /// and booking grid). When off, regular users only see that a desk is taken; their own bookings and the site's
+    /// admins/managers always see names. Default: on.
+    /// </summary>
+    public bool ShowBookedBy { get; private set; } = true;
+
     public static Site Create(string name, string code, string timeZoneId, string? address = null, string? externalId = null)
     {
         var site = new Site();
@@ -46,6 +53,9 @@ public sealed class Site : SoftDeletableEntity, IAudited
         TimeZoneId = ValidateTimeZone(timeZoneId);
         Address = Guard.Optional(address, nameof(Address), AddressMaxLength);
     }
+
+    /// <summary>Sets the privacy setting <see cref="ShowBookedBy"/>.</summary>
+    public void SetShowBookedBy(bool show) => ShowBookedBy = show;
 
     /// <summary>Resolves <see cref="TimeZoneId"/> to a <see cref="TimeZoneInfo"/>.</summary>
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);

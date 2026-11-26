@@ -1,7 +1,10 @@
 namespace OfficeBooking.Application.Admin.Locations;
 
-/// <summary>Editable site fields. <see cref="TimeZoneId"/> is an IANA id (e.g. <c>Europe/Stockholm</c>).</summary>
-public sealed record SiteInput(string? Name, string? Code, string? TimeZoneId, string? Address);
+/// <summary>
+/// Editable site fields. <see cref="TimeZoneId"/> is an IANA id (e.g. <c>Europe/Stockholm</c>); <see cref="ShowBookedBy"/>
+/// is the privacy setting (who booked a desk is visible to every user, T17).
+/// </summary>
+public sealed record SiteInput(string? Name, string? Code, string? TimeZoneId, string? Address, bool ShowBookedBy = true);
 
 /// <summary>Editable fields of a building, floor or area (name unique among its siblings).</summary>
 public sealed record LocationNameInput(string? Name, int SortOrder);
@@ -52,7 +55,8 @@ public sealed record SiteDetails(
     bool IsActive,
     DateTimeOffset? DeactivatedAt,
     string RowVersion,
-    IReadOnlyList<BuildingListItem> Buildings);
+    IReadOnlyList<BuildingListItem> Buildings,
+    bool ShowBookedBy = true);
 
 /// <summary>A building with its floors.</summary>
 public sealed record BuildingDetails(

@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IDeskAvailabilityQueries, DeskAvailabilityQueries>();
         services.AddScoped<IMyBookingsQueries, MyBookingsQueries>();
+        services.AddScoped<IOccupancyQueries, OccupancyQueries>();
         services.AddSingleton<ITimeZoneCatalog, TimeZoneCatalog>();
         services.TryAddSingleton<IUserAccessCache, NoUserAccessCache>(); // the web host registers the real cache first
         return services;

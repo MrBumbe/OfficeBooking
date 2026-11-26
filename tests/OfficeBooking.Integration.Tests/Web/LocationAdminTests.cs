@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using OfficeBooking.Domain.Auditing;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Users;
@@ -163,6 +164,46 @@ public class LocationAdminTests(PostgresWebApplicationFactory factory)
         Assert.Equal(AuditActions.Modified, audit.Action);
         Assert.Equal(admin, audit.Username);
         Assert.Contains("America/New_York", audit.NewValues, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EditSite_PrivacySetting_SiteAdminCanHideNames_SiteManagerCannot()
+    {
+        var (siteId, admin) = await NewSiteWithAdminAsync();
+        string manager;
+        await using (var arrange = factory.CreateDbContext().Scope)
+        {
+            var db = arrange.ServiceProvider.GetRequiredService<Infrastructure.Persistence.AppDbContext>();
+            var user = TestData.AddUser(db);
+            db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteManager(user.Id, siteId));
+            await db.SaveChangesAsync();
+            manager = user.DomainUsername;
+        }
+
+        var site = await FindSiteAsync(s => s.Id == siteId);
+        Assert.True(site!.ShowBookedBy); // default for new sites
+
+        // Forbidden: the site's manager may not change site settings (ADR-032).
+        using (var managerClient = new PageClient(factory, manager))
+        {
+            var (getStatus, _) = await managerClient.GetAsync($"/Admin/Sites/Edit/{siteId}");
+            Assert.Equal(HttpStatusCode.Forbidden, getStatus);
+        }
+
+        using var client = new PageClient(factory, admin);
+        var form = await client.GetPageAsync($"/Admin/Sites/Edit/{siteId}");
+        Assert.Contains("data-testid=\"site-show-booked-by\"", form, StringComparison.Ordinal);
+
+        // An unchecked checkbox posts only the hidden "false" field.
+        var post = await client.PostAsync($"/Admin/Sites/Edit/{siteId}", form,
+            ("Input.Name", site.Name), ("Input.Code", site.Code), ("Input.TimeZoneId", site.TimeZoneId),
+            ("Input.ShowBookedBy", "false"), ("RowVersion", PageClient.RowVersionIn(form)));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.False((await FindSiteAsync(s => s.Id == siteId))!.ShowBookedBy);
+        Assert.Contains("\"ShowBookedBy\": false", (await AuditAsync(siteId)).Last().NewValues, StringComparison.Ordinal);
+        var details = await client.GetPageAsync($"/Admin/Sites/Details/{siteId}");
+        Assert.Contains("Hidden from users", details, StringComparison.Ordinal);
     }
 
     [Fact]

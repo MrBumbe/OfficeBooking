@@ -41,7 +41,8 @@ erDiagram
     sites { uuid id PK
         text code UK
         text name
-        text time_zone_id }
+        text time_zone_id
+        bool show_booked_by }
     desks { uuid id PK
         uuid site_id FK
         uuid area_id FK
@@ -79,7 +80,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 
 | Table | Purpose | Notable columns / indexes |
 |-------|---------|---------------------------|
-| `sites` | Location root, own IANA time zone | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
+| `sites` | Location root, own IANA time zone; `show_booked_by` = privacy setting (T17, default true) | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
 | `buildings` | Hierarchy, `sort_order`, soft delete | `ix_buildings_site_id_name` unique (T10) |
 | `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
 | `desks` | Bookable resource | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
@@ -132,5 +133,8 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
 - Hand-edited parts of migrations (raw SQL) must be reviewed – migration files are treated as generated code by the
   analyzers (`.editorconfig`).
 - Migrations: `InitialCreate` (T04), `LocationUniqueNames` (T10: unique site name, unique building name per site),
-  `FloorAreaUniqueNames` (T11: unique floor name per building, unique area name per floor).
+  `FloorAreaUniqueNames` (T11: unique floor name per building, unique area name per floor),
+  `SiteManagerRoleAndGroupMappings` (T13), `SiteShowBookedBy` (T17: `sites.show_booked_by boolean not null`, existing
+  rows default `true` – the default is only in the migration, not in the EF model, so `false` is never swallowed as a
+  CLR default).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

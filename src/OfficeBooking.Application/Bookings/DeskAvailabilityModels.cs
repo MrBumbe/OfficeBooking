@@ -81,6 +81,7 @@ public sealed record BookingOptions(
 
 /// <summary>Desk availability of one floor for one slot.</summary>
 /// <remarks>
+/// <c>ShowsBookedBy</c>: names of who booked are included (<see cref="DeskAvailability.BookedBy"/>).
 /// <c>Request</c> is the slot actually shown (the selection with defaults applied); <c>StartLocal</c>/<c>EndLocal</c> are
 /// its times in site local time (<c>null</c> when they cannot be resolved); <c>Violations</c> say why the user cannot book
 /// the slot (policy; empty = bookable); <c>OwnOverlappingBooking</c> is the user's own active booking (any site) that
@@ -100,7 +101,8 @@ public sealed record FloorAvailability(
     DateTime? EndLocal,
     IReadOnlyList<PolicyViolation> Violations,
     IReadOnlyList<AreaAvailability> Areas,
-    OwnBookingInfo? OwnOverlappingBooking)
+    OwnBookingInfo? OwnOverlappingBooking,
+    bool ShowsBookedBy = false)
 {
     /// <summary>True when free desks can be booked for this slot (policy allows it).</summary>
     public bool CanBook => Violations.Count == 0 && StartLocal is not null;
@@ -112,7 +114,9 @@ public sealed record FloorAvailability(
 
 public sealed record AreaAvailability(Guid Id, string Name, IReadOnlyList<DeskAvailability> Desks);
 
-public sealed record DeskAvailability(Guid Id, string Code, string? Name, DeskStatus Status)
+/// <summary>A desk tile. <c>BookedBy</c>: display name of who booked it – only when the site's privacy setting allows the
+/// current user to see it (<see cref="BookedByVisibility"/>), else <c>null</c>.</summary>
+public sealed record DeskAvailability(Guid Id, string Code, string? Name, DeskStatus Status, string? BookedBy = null)
 {
     /// <summary>Code, plus the friendly name when the desk has one.</summary>
     public string Label => string.IsNullOrEmpty(Name) ? Code : $"{Code} ({Name})";

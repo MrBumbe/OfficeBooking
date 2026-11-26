@@ -11,7 +11,8 @@ namespace OfficeBooking.Application.Bookings;
 
 /// <summary>
 /// Read side of desk booking (T15, ADR-034): where a user can book and which desks of a floor are free for a slot.
-/// Open to every signed-in user – it shows only whether a desk is taken, never by whom.
+/// Open to every signed-in user. Who booked a desk is included only when <see cref="BookedByVisibility"/> allows it
+/// (site privacy setting, T17).
 /// </summary>
 public interface IDeskAvailabilityQueries
 {
@@ -29,6 +30,7 @@ public interface IDeskAvailabilityQueries
 public sealed class DeskAvailabilityQueries(
     IAppDbContext db,
     ICurrentActor actor,
+    IAccessScope scope,
     IBookingPolicyResolver policies,
     IClock clock) : IDeskAvailabilityQueries
 {
@@ -98,6 +100,7 @@ public sealed class DeskAvailabilityQueries(
                     BuildingId = b.Id,
                     BuildingName = b.Name,
                     FloorName = f.Name,
+                    s.ShowBookedBy,
                 })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -133,31 +136,38 @@ public sealed class DeskAvailabilityQueries(
                 options, request, null, null, evaluation.Violations, Group(desks, _ => DeskStatus.Unavailable), null);
         }
 
+        var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
         var taken = await (
                 from b in db.Bookings.AsNoTracking()
                 join d in db.Desks on b.DeskId equals d.Id
                 join a in db.Areas on d.AreaId equals a.Id
+                join u in db.Users on b.UserId equals u.Id
                 where a.FloorId == floorId && b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc
                       && (ignore == null || b.Id != ignore || b.UserId != userId) // only an own booking can be ignored
-                select new { b.DeskId, b.UserId })
+                orderby b.StartUtc
+                select new { b.DeskId, b.UserId, Name = showNames ? u.DisplayName : null })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         var mine = taken.Where(t => t.UserId == userId).Select(t => t.DeskId).ToHashSet();
-        var booked = taken.Select(t => t.DeskId).ToHashSet();
+        var bookedBy = taken
+            .GroupBy(t => t.DeskId)
+            .ToDictionary(g => g.Key, g => showNames ? string.Join(", ", g.Select(t => t.Name).Distinct()) : null);
 
         var own = userId is { } ownerId
             ? await FindOwnOverlapAsync(ownerId, startUtc, endUtc, ignore, cancellationToken).ConfigureAwait(false)
             : null;
 
-        var areas = Group(desks, d =>
-            mine.Contains(d.Id) ? DeskStatus.Mine
-            : booked.Contains(d.Id) ? DeskStatus.Booked
-            : d.IsBookable ? DeskStatus.Free
-            : DeskStatus.Unavailable);
+        var areas = Group(
+            desks,
+            d => mine.Contains(d.Id) ? DeskStatus.Mine
+                : bookedBy.ContainsKey(d.Id) ? DeskStatus.Booked
+                : d.IsBookable ? DeskStatus.Free
+                : DeskStatus.Unavailable,
+            d => !mine.Contains(d.Id) && bookedBy.TryGetValue(d.Id, out var name) ? name : null);
 
         return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
             options, request, TimeZoneInfo.ConvertTime(startUtc, zone).DateTime, TimeZoneInfo.ConvertTime(endUtc, zone).DateTime,
-            evaluation.Violations, areas, own);
+            evaluation.Violations, areas, own) with { ShowsBookedBy = showNames };
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -177,10 +187,11 @@ public sealed class DeskAvailabilityQueries(
          select new DeskRow(a.Id, a.Name, d.Id, d.Code, d.Name, d.IsBookable))
         .ToListAsync(cancellationToken);
 
-    private static List<AreaAvailability> Group(List<DeskRow> desks, Func<DeskRow, DeskStatus> status) =>
+    private static List<AreaAvailability> Group(List<DeskRow> desks, Func<DeskRow, DeskStatus> status, Func<DeskRow, string?>? bookedBy = null) =>
         [.. desks
             .GroupBy(d => (d.AreaId, d.AreaName))
-            .Select(g => new AreaAvailability(g.Key.AreaId, g.Key.AreaName, [.. g.Select(d => new DeskAvailability(d.Id, d.Code, d.Name, status(d)))]))];
+            .Select(g => new AreaAvailability(g.Key.AreaId, g.Key.AreaName,
+                [.. g.Select(d => new DeskAvailability(d.Id, d.Code, d.Name, status(d), bookedBy?.Invoke(d)))]))];
 
     private async Task<OwnBookingInfo?> FindOwnOverlapAsync(
         Guid userId, DateTimeOffset startUtc, DateTimeOffset endUtc, Guid? ignore, CancellationToken cancellationToken)

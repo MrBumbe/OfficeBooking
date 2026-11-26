@@ -150,6 +150,8 @@
                         <span class="ob-multiline">@site.Address</span>
                     }
                 </dd>
+                <dt>Who booked</dt>
+                <dd data-testid="site-booked-by">@(site.ShowBookedBy ? "Visible to everyone" : "Hidden from users (admins and managers see names)")</dd>
             </dl>
         </div>
     </div>

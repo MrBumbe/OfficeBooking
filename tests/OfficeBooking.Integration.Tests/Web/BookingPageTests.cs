@@ -88,7 +88,7 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task Grid_DoesNotRevealWhoBookedADesk()
+    public async Task Grid_ShowsWhoBookedADesk_WhenTheSiteAllowsIt()
     {
         var world = await ArrangeAsync();
         using var alice = new PageClient(factory, world.Alice.DomainUsername);
@@ -98,8 +98,23 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
         var html = await bob.GetPageAsync(GridUrl(world));
 
         Assert.Contains("data-desk-code=\"D01\" data-status=\"booked\"", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(world.Alice.DisplayName!, html, StringComparison.Ordinal);
-        Assert.DoesNotContain(world.Alice.DomainUsername, html, StringComparison.Ordinal);
+        Assert.Contains(world.Alice.DisplayName, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(world.Alice.DomainUsername, html, StringComparison.Ordinal); // display name only
+    }
+
+    [Fact]
+    public async Task Grid_DoesNotRevealWhoBookedADesk_WhenTheSiteHidesNames()
+    {
+        var world = await ArrangeAsync(showBookedBy: false);
+        using var alice = new PageClient(factory, world.Alice.DomainUsername);
+        await PostBookAsync(alice, await alice.GetPageAsync(GridUrl(world)), world, world.Desks[0].Id);
+        using var bob = new PageClient(factory, world.Bob.DomainUsername);
+
+        var html = await bob.GetPageAsync(GridUrl(world));
+
+        Assert.Contains("data-desk-code=\"D01\" data-status=\"booked\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(world.Alice.DisplayName, html, StringComparison.Ordinal);
+        Assert.DoesNotContain("desk-booked-by", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -209,10 +224,11 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
     private sealed record World(Site Site, Guid FloorId, List<Desk> Desks, User Alice, User Bob);
 
     /// <summary>A fresh site (own open policy) with desks D01–D04 (D03 not bookable) and two users.</summary>
-    private async Task<World> ArrangeAsync()
+    private async Task<World> ArrangeAsync(bool showBookedBy = true)
     {
         await using var arrange = Arrange(out var db);
         var (site, area, desks) = TestData.AddSiteWithDesks(db, 4);
+        site.SetShowBookedBy(showBookedBy);
         desks[2].SetBookable(false);
         db.BookingPolicies.Add(BookingPolicy.CreateForSite(site.Id, Open));
         var world = new World(site, area.FloorId, desks, TestData.AddUser(db), TestData.AddUser(db));

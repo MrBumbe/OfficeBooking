@@ -48,6 +48,10 @@
                                     <span class="ob-desk-name">@desk.Name</span>
                                 }
                                 <span class="ob-desk-state">@DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")</span>
+                                @if (desk.BookedBy is { Length: > 0 } person)
+                                {
+                                    <span class="ob-desk-person" title="@person" data-testid="desk-booked-by">@person</span>
+                                }
                             </div>
                         }
                     </li>

@@ -92,7 +92,7 @@ public sealed partial class LocationAdminService(
 
         return AdminResult<SiteDetails>.Ok(new SiteDetails(
             site!.Id, site.Name, site.Code, site.TimeZoneId, site.Address, site.IsActive, site.DeactivatedAt,
-            RowVersions.Get(db.Sites.Entry(site)), buildings));
+            RowVersions.Get(db.Sites.Entry(site)), buildings, site.ShowBookedBy));
     }
 
     public async Task<AdminResult<Guid>> CreateSiteAsync(SiteInput input, CancellationToken cancellationToken = default)
@@ -110,6 +110,7 @@ public sealed partial class LocationAdminService(
         try
         {
             site = Site.Create(input.Name!, input.Code!, input.TimeZoneId!, input.Address);
+            site.SetShowBookedBy(input.ShowBookedBy);
         }
         catch (DomainValidationException ex)
         {
@@ -153,6 +154,7 @@ public sealed partial class LocationAdminService(
         try
         {
             site!.Update(input.Name!, input.Code!, input.TimeZoneId!, input.Address);
+            site.SetShowBookedBy(input.ShowBookedBy);
         }
         catch (DomainValidationException ex)
         {

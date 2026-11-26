@@ -582,6 +582,10 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<bool>("ShowBookedBy")
+                        .HasColumnType("boolean")
+                        .HasColumnName("show_booked_by");
+
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
                         .HasMaxLength(64)

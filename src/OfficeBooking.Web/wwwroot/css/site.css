@@ -622,6 +622,60 @@ body {
   color: color-mix(in srgb, var(--ob-desk-color) 80%, var(--ob-text));
 }
 
+/* Who booked a desk (T17, only when the site's privacy setting allows it) */
+.ob-desk-person {
+  overflow: hidden;
+  font-size: .75rem;
+  color: var(--ob-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Occupancy (T17): figure, meters, wider desk tiles listing the day's bookings */
+.ob-occupancy-figure {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-meter {
+  height: .5rem;
+  --bs-progress-bar-bg: var(--ob-desk-booked);
+  --bs-progress-bg: color-mix(in srgb, var(--ob-desk-free) 18%, var(--ob-surface));
+}
+
+.ob-occupancy-table td,
+.ob-occupancy-table th {
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-occupancy-bar-col {
+  width: 40%;
+  min-width: 5rem;
+}
+
+.ob-occupancy-grid {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.ob-desk-bookings {
+  display: grid;
+  gap: .15rem;
+  min-width: 0;
+  font-size: .75rem;
+}
+
+.ob-desk-bookings li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ob-desk-time {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Desk being moved (reschedule, T16) */
 .ob-desk.is-current {
   outline: 2px dashed var(--ob-desk-mine);

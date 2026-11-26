@@ -109,10 +109,15 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   bookings (paged) with site-local times, state and whether they can still be changed (cutoff for owners, not for
   managers), plus one own booking for the reschedule page. `BookingSelection.IgnoreBookingId` lets the availability
   query show the grid as if the booking being moved did not exist.
+- Occupancy (T17, ADR-036): `Bookings/OccupancyQueries` (`IOccupancyQueries`) – per site and site-local day the capacity
+  and occupied desks of every active floor (aggregated in SQL), and per floor the desks per area with the day's
+  non-cancelled bookings (site-local times, `IsMine`, name when visible). Rules in `Bookings/Occupancy` (`Percent`,
+  `DayUtc`); privacy rule in `Bookings/BookedByVisibility` (site `ShowBookedBy` or `CanManageSite`).
 - Booking read side (T15, ADR-034): `Bookings/DeskAvailabilityQueries` (`IDeskAvailabilityQueries`) – location tree of
   active sites/buildings/floors with active desks, and per floor + slot the status of every active desk
   (`Free`/`Booked`/`Mine`/`Unavailable`), the policy's form options (`BookingOptions`), violations for the slot and the
-  user's own overlapping booking. Never returns who booked a desk. `Normalize` fills a partial `BookingSelection` with
+  user's own overlapping booking. Who booked (`DeskAvailability.BookedBy`) only when `BookedByVisibility` allows it
+  (T17). `Normalize` fills a partial `BookingSelection` with
   policy defaults (first allowed slot, first bookable day, workday for custom times).
 - Authorization checks expressed via `IAccessScope`: `CanAdministerSite` (Site Admin/Global Admin: settings, policy,
   admins) vs. `CanManageSite` (adds Site Managers: locations); query filters `WhereAdministrable` / `WhereManageable`.
@@ -160,7 +165,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Startup: `AddInfrastructure(configuration, environment)` validates `Database:*` (unknown provider or dev seed outside
   Development/Testing fails fast), then `InitializeDatabaseAsync` runs before the app starts listening.
 - Endpoints so far: `/health` (ASP.NET Core health checks; JSON `{status, checks[{name,status,durationMs}]}`,
-  503 when unhealthy, no exception details), `/` (Book a desk), `/MyBookings`, `/Occupancy` (placeholders),
+  503 when unhealthy, no exception details), `/` (Book a desk), `/MyBookings`, `/Occupancy`,
   `/Error`, `/status/{code}`, `/Dev/StyleGuide` (Development/Testing only).
 - UI shell (T05, ADR-021): `Pages/Shared/_Layout.cshtml` (sticky navbar with sections + role-gated Admin dropdown (T07) +
   user menu, environment badge outside Production, footer with version), `_StatusMessages` (toasts),
@@ -173,7 +178,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (`HttpContext.TraceIdentifier`) but never exception details.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
-- Razor Pages, areas: `/` (booking – T15: filter site/building/floor/date/slot as GET query `site`,`building`,`floor`,`date`,`slot`,`start`,`end`; last floor in cookie `ob.lastFloor`; grid per area; `OnPostBook` → `IBookingService.CreateAsync` → PRG + toast; confirmation dialog in `wwwroot/js/booking.js`, `?desk=` inline confirmation without JavaScript; grid/slot fields shared as partials `_DeskGrid`/`_SlotPicker`), `/MyBookings` (T16: tabs `?tab=History`, `?p=` paging, `OnPostCancel` + dialog `wwwroot/js/my-bookings.js`, `?cancel=` inline confirmation), `/MyBookings/Reschedule/{id}` (own bookings only, `OnPostMove` → `RescheduleAsync`), `/Occupancy`, `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,
+- Razor Pages, areas: `/` (booking – T15: filter site/building/floor/date/slot as GET query `site`,`building`,`floor`,`date`,`slot`,`start`,`end`; last floor in cookie `ob.lastFloor`; grid per area; `OnPostBook` → `IBookingService.CreateAsync` → PRG + toast; confirmation dialog in `wwwroot/js/booking.js`, `?desk=` inline confirmation without JavaScript; grid/slot fields shared as partials `_DeskGrid`/`_SlotPicker`), `/MyBookings` (T16: tabs `?tab=History`, `?p=` paging, `OnPostCancel` + dialog `wwwroot/js/my-bookings.js`, `?cancel=` inline confirmation), `/MyBookings/Reschedule/{id}` (own bookings only, `OnPostMove` → `RescheduleAsync`), `/Occupancy` (T17: GET `site`,`floor`,`date`; site summary table + floor detail per area; reads `ob.lastFloor`; `wwwroot/js/occupancy.js` submits on change; read only, links to `/` for booking), `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,
   `/Admin/Users/GlobalAdmins` (Global Admin), `/Admin/Sites/{siteId}/Access` (admins & managers of a site) – T13, ADR-032;
   `/Dev/*` (Development/Testing).
 - Authentication (T06, ADR-022, `Web/Security/`): the default scheme is a policy scheme (`OfficeBooking`) that forwards to

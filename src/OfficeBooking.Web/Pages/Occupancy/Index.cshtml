@@ -1,15 +1,227 @@
 @page
 @model OfficeBooking.Web.Pages.Occupancy.IndexModel
+@using System.Globalization
+@using OfficeBooking.Application.Bookings
 @{
     ViewData["Title"] = "Occupancy";
+    var inv = CultureInfo.InvariantCulture;
+    var summary = Model.Summary;
+    var floor = Model.Floor;
+
+    void Meter(int percent, string label, string testId)
+    {
+        <div class="progress ob-meter" role="progressbar" aria-label="@label" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100" data-testid="@testId">
+            <div class="progress-bar" style="width: @percent.ToString(inv)%"></div>
+        </div>
+    }
 }
 
 <div class="ob-page-header">
     <div>
         <h1>Occupancy</h1>
-        <p class="ob-lead">See how busy a site or floor is on a given day.</p>
+        <p class="ob-lead">See how busy a site and its floors are on a given day, and who sits where.</p>
     </div>
 </div>
 
-<partial name="_ComingSoon" model="@(new ComingSoon("bi-bar-chart-line", "Occupancy overview is on its way",
-    "Occupancy per site, floor and area will be available here soon."))" />
+@if (Model.Site is null)
+{
+    <partial name="_ComingSoon" model="@(new ComingSoon("bi-bar-chart-line", "Nothing to show yet",
+        "No site has desks yet. Once an administrator has added desks, their occupancy is shown here."))" />
+    return;
+}
+
+<form method="get" class="card mb-4" id="occupancy-filter" data-testid="occupancy-filter">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="occ-site">Site</label>
+                <select class="form-select" id="occ-site" name="site" data-ob-reset="floor">
+                    @foreach (var site in Model.Locations.Sites)
+                    {
+                        <option value="@site.Id" selected="@(site.Id == Model.Site.Id)">@site.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="occ-floor">Floor</label>
+                <select class="form-select" id="occ-floor" name="floor">
+                    @foreach (var building in Model.Site.Buildings)
+                    {
+                        <optgroup label="@building.Name">
+                            @foreach (var f in building.Floors)
+                            {
+                                <option value="@f.Id" selected="@(f.Id == Model.FloorId)">@f.Name</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="occ-date">Date</label>
+                <input class="form-control" type="date" id="occ-date" name="date" required
+                       value="@(summary?.Date.ToString("yyyy-MM-dd", inv))" />
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="submit" class="btn btn-outline-primary" data-testid="occupancy-show">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Show
+            </button>
+            @if (summary is not null)
+            {
+                <div class="btn-group" role="group" aria-label="Change day">
+                    <a class="btn btn-outline-secondary" asp-all-route-data="Model.RouteFor(-1)" data-testid="day-prev">
+                        <i class="bi bi-chevron-left" aria-hidden="true"></i><span class="visually-hidden">Previous day</span>
+                    </a>
+                    <a class="btn btn-outline-secondary" asp-all-route-data="@(new Dictionary<string, string>(Model.RouteFor()) { ["date"] = summary.Today.ToString("yyyy-MM-dd", inv) })"
+                       data-testid="day-today">Today</a>
+                    <a class="btn btn-outline-secondary" asp-all-route-data="Model.RouteFor(1)" data-testid="day-next">
+                        <i class="bi bi-chevron-right" aria-hidden="true"></i><span class="visually-hidden">Next day</span>
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+</form>
+
+@if (summary is null)
+{
+    <div class="alert alert-warning" data-testid="site-unavailable">This site is not available right now. Pick another site.</div>
+    return;
+}
+
+<section class="card mb-4" aria-labelledby="site-summary-title" data-testid="site-summary">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+            <div class="min-w-0">
+                <h2 class="h5 mb-1" id="site-summary-title">@summary.SiteName</h2>
+                <div class="text-body-secondary small" data-testid="occupancy-date">
+                    @summary.Date.ToString("dddd d MMMM yyyy", inv)@(summary.Date == summary.Today ? " (today)" : "") · @summary.TimeZoneId
+                </div>
+            </div>
+            <div class="text-sm-end">
+                <div class="ob-occupancy-figure" data-testid="site-percent">@summary.Percent %</div>
+                <div class="text-body-secondary small">@summary.Occupied of @summary.Capacity desks occupied</div>
+            </div>
+        </div>
+        @{ Meter(summary.Percent, $"{summary.SiteName} occupancy", "site-meter"); }
+
+        @if (summary.Floors.Count > 0)
+        {
+            <div class="table-responsive mt-3">
+                <table class="table table-sm align-middle mb-0 ob-occupancy-table" data-testid="floor-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Floor</th>
+                            <th scope="col" class="text-end">Occupied</th>
+                            <th scope="col" class="ob-occupancy-bar-col"><span class="visually-hidden">Occupancy</span></th>
+                            <th scope="col" class="text-end">%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in summary.Floors)
+                        {
+                            var selected = row.FloorId == Model.FloorId;
+                            <tr class="@(selected ? "table-active" : null)" data-testid="floor-row" aria-current="@(selected ? "true" : null)">
+                                <td>
+                                    <a asp-all-route-data="Model.RouteFor(0, row.FloorId)" class="fw-semibold">@row.FloorName</a>
+                                    <div class="text-body-secondary small">@row.BuildingName</div>
+                                </td>
+                                <td class="text-end text-nowrap" data-testid="floor-occupied">@row.Occupied / @row.Capacity</td>
+                                <td class="ob-occupancy-bar-col">@{ Meter(row.Percent, $"{row.FloorName}, {row.BuildingName} occupancy", "floor-meter"); }</td>
+                                <td class="text-end text-nowrap" data-testid="floor-percent">@row.Percent %</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+@if (floor is null)
+{
+    <div class="alert alert-warning" data-testid="floor-unavailable">This floor is not available right now. Pick another floor.</div>
+    return;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+    <div class="min-w-0">
+        <h2 class="h5 mb-1" data-testid="floor-title">@floor.FloorName · @floor.BuildingName</h2>
+        <div class="text-body-secondary small">
+            <strong data-testid="floor-summary">@floor.Occupied of @floor.Capacity</strong> desks occupied (@floor.Percent %)
+            @if (!floor.ShowsBookedBy)
+            {
+                <span data-testid="names-hidden"> · names of who booked are hidden on this site</span>
+            }
+        </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <ul class="ob-legend list-unstyled mb-0" aria-label="Legend">
+            <li><span class="ob-status ob-status-free">Free</span></li>
+            <li><span class="ob-status ob-status-booked">Booked</span></li>
+            <li><span class="ob-status ob-status-mine">Yours</span></li>
+            <li><span class="ob-status ob-status-unavailable">Not bookable</span></li>
+        </ul>
+        @if (Model.BookingRoute() is { } bookRoute)
+        {
+            <a class="btn btn-primary btn-sm" asp-page="/Index" asp-all-route-data="bookRoute" data-testid="book-this-floor">
+                <i class="bi bi-calendar-plus" aria-hidden="true"></i> Book on this floor
+            </a>
+        }
+    </div>
+</div>
+
+@if (floor.Areas.Count == 0)
+{
+    <div class="card"><div class="card-body text-body-secondary" data-testid="no-desks">This floor has no desks.</div></div>
+}
+
+@foreach (var area in floor.Areas)
+{
+    <section class="card mb-3" aria-labelledby="occ-area-@area.Id" data-testid="occupancy-area">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h3 class="h6 mb-0 fw-semibold" id="occ-area-@area.Id">@area.Name</h3>
+            <span class="text-body-secondary small" data-testid="area-summary">@area.Occupied of @area.Capacity occupied · @area.Percent %</span>
+        </div>
+        <div class="card-body">
+            <ul class="ob-desk-grid ob-occupancy-grid list-unstyled mb-0">
+                @foreach (var desk in area.Desks)
+                {
+                    var mine = desk.Bookings.Any(b => b.IsMine);
+                    var status = mine ? "mine" : desk.IsOccupied ? "booked" : desk.IsBookable ? "free" : "unavailable";
+                    var statusText = mine ? "Yours" : desk.IsOccupied ? "Booked" : desk.IsBookable ? "Free" : "Not bookable";
+                    <li>
+                        <div class="ob-desk ob-desk-@status" data-testid="occupancy-desk" data-desk-code="@desk.Code" data-status="@status">
+                            <span class="ob-desk-code">@desk.Code</span>
+                            @if (!string.IsNullOrEmpty(desk.Name))
+                            {
+                                <span class="ob-desk-name">@desk.Name</span>
+                            }
+                            <span class="ob-desk-state">@statusText</span>
+                            @if (desk.Bookings.Count > 0)
+                            {
+                                <ul class="ob-desk-bookings list-unstyled mb-0">
+                                    @foreach (var booking in desk.Bookings)
+                                    {
+                                        var who = booking.IsMine ? "You" : booking.BookedBy;
+                                        <li data-testid="occupancy-booking">
+                                            <span class="ob-desk-time">@BookingDisplay.FormatTimes(booking.StartLocal, booking.EndLocal)</span>
+                                            @if (!string.IsNullOrEmpty(who))
+                                            {
+                                                <span class="ob-desk-person" title="@who" data-testid="occupancy-booked-by">@who</span>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+
+@section Scripts {
+    <script src="~/js/occupancy.js" asp-append-version="true"></script>
+}

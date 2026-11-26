@@ -24,7 +24,11 @@ public sealed class SiteForm
     [StringLength(Site.AddressMaxLength)]
     public string? Address { get; set; }
 
-    public SiteInput ToInput() => new(Name, Code, TimeZoneId, Address);
+    /// <summary>Privacy setting: everyone may see who booked a desk on this site (T17). New sites: on.</summary>
+    [Display(Name = "Show who booked a desk")]
+    public bool ShowBookedBy { get; set; } = true;
+
+    public SiteInput ToInput() => new(Name, Code, TimeZoneId, Address, ShowBookedBy);
 }
 
 /// <summary>Building create/edit form.</summary>

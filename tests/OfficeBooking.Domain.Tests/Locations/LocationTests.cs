@@ -19,6 +19,17 @@ public class LocationTests
         Assert.Equal("Europe/Stockholm", site.GetTimeZone().Id);
     }
 
+    [Fact]
+    public void Site_ShowBookedBy_DefaultsToOn_AndCanBeTurnedOff()
+    {
+        var site = Site.Create("Site Alpha", "ALPHA", "Europe/Stockholm");
+        Assert.True(site.ShowBookedBy);
+
+        site.SetShowBookedBy(false);
+
+        Assert.False(site.ShowBookedBy);
+    }
+
     [Theory]
     [InlineData("Not/AZone")]
     [InlineData("W. Europe Standard Time")] // Windows id – IANA required

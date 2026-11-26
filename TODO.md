@@ -224,11 +224,17 @@
   - Follow-ups: manager UI to see/change other users' bookings on their sites (and book for others); reschedule to another
     site (now: cancel + rebook).
 
-- [ ] **T17 – Occupancy by date** *(deps: T15)*
+- [x] **T17 – Occupancy by date** *(deps: T15)*
   - Per site/floor/date overview: occupancy %, per-area grid, who sits where (respecting privacy setting).
   - Privacy setting (owner 2026-11-26): per site, set by Site Admin / Global Admin, default "show who booked"
     (site entity + migration + site edit page); apply it in the occupancy view and the T15 booking grid.
   - **Done when:** GUI tested; performance OK with seeded large data (see T25).
+  - Done 2026-11-26 (ADR-036): `sites.show_booked_by` + migration `SiteShowBookedBy`, checkbox on the site edit page,
+    `BookedByVisibility` (setting or site staff), names in the booking grid; `IOccupancyQueries` + `/Occupancy` (site
+    summary per floor, floor detail per area with bookings, prev/today/next, `occupancy.js`). Tests: 97 domain, 96
+    application, 288 integration (allowed + forbidden name visibility). GUI driven desktop + mobile (names on/off,
+    site admin toggle). Perf: 5 000 desks / ~515k bookings → `/Occupancy` 60–95 ms.
+  - Follow-ups: AM/PM or hourly breakdown in the occupancy view if wanted; T17b floor plan reuses `FloorOccupancy`.
 
 - [ ] **T17b – Floor plan mapping & click-to-book** *(deps: T11, T15, T17 — required before v1.0)*
   - Admin tool per floor: upload a floor plan image (stored in DB/file store, validated type/size), place and
