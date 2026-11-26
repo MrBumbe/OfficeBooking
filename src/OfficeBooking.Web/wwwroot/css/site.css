@@ -1125,6 +1125,33 @@ body {
   border-color: var(--ob-primary);
 }
 
+/* Creating desks on the plan (T17h): add mode, the rectangle being drawn, desks not saved yet (dashed). */
+.ob-plan-editor.is-adding .ob-plan {
+  cursor: crosshair;
+}
+
+.ob-plan-desk-draft {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ob-primary) 18%, transparent);
+  border: calc(2px / var(--ob-plan-scale, 1)) dashed var(--ob-primary);
+}
+
+.ob-plan-editor .ob-plan-desk.is-new {
+  border-style: dashed;
+  border-color: var(--ob-text);
+}
+
+.ob-plan-list .list-group-item.is-pending .ob-plan-item-code {
+  text-decoration: line-through;
+}
+
+.ob-plan-editor .ob-copy-fields .form-control,
+.ob-plan-editor .ob-copy-fields .form-select {
+  max-width: 7rem;
+}
+
 .ob-plan-list {
   max-height: 24rem;
   overflow-y: auto;

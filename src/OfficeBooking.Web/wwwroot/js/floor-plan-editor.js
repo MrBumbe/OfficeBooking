@@ -6,6 +6,11 @@
 // desks. Areas mode: select an area, drag on the plan to draw its rectangle, drag the rectangle to move it.
 // "Save layout" posts the whole layout as JSON; nothing is stored before that. Positions are fractions (0–1) of the image;
 // desk sizes are fractions of the image width (so shapes keep their proportions when rotated).
+// T17h: "Add desks" mode – click the plan for a new dot desk, drag for a shape; the area comes from the area rectangle
+// under the desk (else the chosen area) and the code is the next free one in that area's series (editable). "Copy" makes
+// copies of the selection in a row (count, direction, spacing) with the next free codes. "Delete desk" marks never-booked
+// desks for deletion and booked ones for deactivation (bookings are kept). New, deleted and deactivated desks are sent
+// with the layout and saved in the same transaction – an abandoned editor leaves nothing behind.
 (function () {
     'use strict';
 
@@ -35,6 +40,23 @@
     var resetDotButton = editor.querySelector('[data-ob-reset-dot]');
     var multiPanel = editor.querySelector('[data-ob-multi]');
     var applyLabel = editor.querySelector('[data-ob-apply-label]');
+    var addToggle = editor.querySelector('[data-ob-add-toggle]');
+    var addPanel = editor.querySelector('[data-ob-add-panel]');
+    var addArea = editor.querySelector('[data-ob-add-area]');
+    var addDone = editor.querySelector('[data-ob-add-done]');
+    var deleteButton = editor.querySelector('[data-ob-delete-desk]');
+    var deleteLabel = editor.querySelector('[data-ob-delete-label]');
+    var newPanel = editor.querySelector('[data-ob-new-panel]');
+    var newCode = editor.querySelector('[data-ob-new-code]');
+    var newArea = editor.querySelector('[data-ob-new-area]');
+    var newError = editor.querySelector('[data-ob-new-error]');
+    var copyPanel = editor.querySelector('[data-ob-copy-panel]');
+    var copyCount = editor.querySelector('[data-ob-copy-count]');
+    var copyDirection = editor.querySelector('[data-ob-copy-direction]');
+    var copySpacing = editor.querySelector('[data-ob-copy-spacing]');
+    var copyButton = editor.querySelector('[data-ob-copy]');
+    var deskList = editor.querySelector('[data-ob-list="desks"]');
+    var noDesks = editor.querySelector('[data-ob-no-desks]');
 
     var data = JSON.parse(dataElement.textContent || '{}');
     var desks = new Map();
@@ -48,6 +70,15 @@
     var dirty = false;
     var drag = null;
     var lastSize = null;
+    var adding = false;
+    var draftSeq = 0;
+    var copyKey = null;
+
+    var CODE_MAX = 20;
+    var DOT_EXTENT = 0.03; // default copy spacing for dot desks (fraction of the plan width)
+    var MAX_COPIES = 200;
+    var SERIES = /^(.*?)(\d+)$/;
+    var siteCodes = new Set((data.siteCodes || []).map(function (c) { return String(c).toUpperCase(); }));
 
     var round = function (value) { return Math.round(value * 10000) / 10000; };
     var clamp = function (value, min, max) { return Math.min(max, Math.max(min, value)); };
@@ -84,6 +115,9 @@
         canPan: function (event) {
             var target = event.target instanceof Element ? event.target : null;
             if (target && target.closest('.ob-plan-desk, .ob-plan-area')) {
+                return false;
+            }
+            if (adding) {
                 return false;
             }
             return !(mode === 'areas' && selected && selected.kind === 'areas');
@@ -151,10 +185,17 @@
         }
         var el = deskElement(desk);
         var shape = isDeskShape(desk);
-        if (desk.elShape !== shape) {
+        if (desk.elShape !== shape || desk.elCode !== desk.code) {
             buildDeskContent(desk, shape);
             desk.elShape = shape;
+            desk.elCode = desk.code;
+            el.title = desk.label;
+            el.setAttribute('data-desk-code', desk.code);
         }
+        var available = desk.active && desk.bookable && desk.pending !== 'deactivate';
+        el.classList.toggle('ob-plan-desk-free', available);
+        el.classList.toggle('ob-plan-desk-unavailable', !available);
+        el.classList.toggle('is-new', !!desk.isNew);
         el.classList.toggle('is-shape', shape);
         el.style.left = pct(desk.x);
         el.style.top = pct(desk.y);
@@ -220,8 +261,17 @@
                 var on = kind === 'desks' ? isPlaced(item) : hasShape(item);
                 placed += on ? 1 : 0;
                 var badge = li.querySelector('[data-ob-badge]');
-                badge.textContent = !on ? 'Not placed' : kind === 'desks' && isDeskShape(item) ? 'Shape' : 'On plan';
-                badge.className = 'badge ' + (on ? 'text-bg-success' : 'text-bg-light border');
+                if (kind === 'desks' && item.pending) {
+                    badge.textContent = item.pending === 'delete' ? 'Delete on save' : 'Deactivate on save';
+                    badge.className = 'badge ' + (item.pending === 'delete' ? 'text-bg-danger' : 'text-bg-warning');
+                } else if (kind === 'desks' && item.isNew) {
+                    badge.textContent = 'New';
+                    badge.className = 'badge text-bg-primary';
+                } else {
+                    badge.textContent = !on ? 'Not placed' : kind === 'desks' && isDeskShape(item) ? 'Shape' : 'On plan';
+                    badge.className = 'badge ' + (on ? 'text-bg-success' : 'text-bg-light border');
+                }
+                li.classList.toggle('is-pending', kind === 'desks' && item.pending === 'delete');
                 var isSelected = kind === 'desks' ? group.has(item.id) : !!selected && selected.kind === kind && selected.id === item.id;
                 li.classList.toggle('is-selected', isSelected);
                 li.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
@@ -277,7 +327,9 @@
             : hasShape(item));
 
         var text;
-        if (mode === 'desks') {
+        if (mode === 'desks' && adding) {
+            text = 'Click the plan to add a desk, or drag to draw its shape. Press Esc or Done to stop adding.';
+        } else if (mode === 'desks') {
             text = !item
                 ? 'Select a desk in the list (or on the plan), then click its place on the plan. Drag markers to move them.'
                 : group.size > 1
@@ -291,7 +343,61 @@
         help.textContent = text;
         editor.classList.toggle('is-placing', mode === 'desks' && !!item);
         editor.classList.toggle('is-drawing', mode === 'areas' && !!item);
+        editor.classList.toggle('is-adding', mode === 'desks' && adding);
+        addToggle.classList.toggle('active', adding);
+        addToggle.setAttribute('aria-pressed', adding ? 'true' : 'false');
+        addPanel.hidden = !(mode === 'desks' && adding);
+        if (noDesks) {
+            noDesks.hidden = desks.size > 0;
+        }
         renderShapePanel(item);
+        renderDeskActions(item);
+    }
+
+    /** Delete/deactivate button, new-desk fields and copy panel for the desk selection (T17h). */
+    function renderDeskActions(item) {
+        var list = mode === 'desks' && item ? selectedDesks() : [];
+        deleteButton.hidden = list.length === 0;
+        if (list.length > 0) {
+            var saved = list.filter(function (d) { return !d.isNew; });
+            var undo = saved.length > 0 && saved.length === list.length && saved.every(function (d) { return !!d.pending; });
+            var actionable = list.some(function (d) { return d.isNew || d.pending || !d.booked || d.deskActive; });
+            var onlyDeactivate = saved.length === list.length && saved.every(function (d) { return d.booked; });
+            var plural = list.length > 1 ? 's' : '';
+            deleteLabel.textContent = undo ? 'Undo' : onlyDeactivate ? 'Deactivate desk' + plural : 'Delete desk' + plural;
+            deleteButton.disabled = !actionable;
+            deleteButton.title = !actionable
+                ? 'Already inactive (desks with bookings are kept)'
+                : undo ? 'Keep the desk' + plural : onlyDeactivate ? 'Booked desks are deactivated, not deleted – bookings are kept' : '';
+        }
+
+        var draft = list.length === 1 && item.isNew ? item : null;
+        newPanel.hidden = !draft;
+        if (draft) {
+            if (document.activeElement !== newCode) {
+                newCode.value = draft.code;
+            }
+            newArea.value = draft.areaId;
+            var error = codeError(draft);
+            newError.textContent = error;
+            newCode.classList.toggle('is-invalid', !!error);
+        }
+
+        var copyable = list.filter(function (d) { return isPlaced(d) && d.pending !== 'delete'; });
+        copyPanel.hidden = copyable.length === 0;
+        if (copyable.length > 0) {
+            var key = copyable.map(function (d) { return d.id; }).join(',') + '|' + copyDirection.value;
+            if (key !== copyKey) {
+                copyKey = key;
+                copySpacing.value = (copyExtent(copyable, copyDirection.value) * 100).toFixed(1);
+            }
+            copyButton.innerHTML = '';
+            var icon = document.createElement('i');
+            icon.className = 'bi bi-copy';
+            icon.setAttribute('aria-hidden', 'true');
+            copyButton.appendChild(icon);
+            copyButton.appendChild(document.createTextNode(copyable.length > 1 ? ' Copy ' + copyable.length + ' desks' : ' Copy'));
+        }
     }
 
     function render() {
@@ -349,6 +455,9 @@
 
     function setMode(next) {
         mode = next;
+        if (mode !== 'desks') {
+            adding = false;
+        }
         editor.classList.toggle('is-mode-areas', mode === 'areas');
         editor.querySelectorAll('[data-ob-panel]').forEach(function (panel) {
             panel.hidden = panel.getAttribute('data-ob-panel') !== mode;
@@ -364,6 +473,276 @@
         if (isDeskShape(desk)) {
             lastSize = { w: desk.w, h: desk.h };
         }
+    }
+
+    // ---- new desks, codes, copies, deletion (T17h) -----------------------------------------------------------------
+
+    /** True when the code is used by a saved desk of the site or by another new desk in the editor. */
+    function codeTaken(code, except) {
+        if (siteCodes.has(code)) {
+            return true;
+        }
+        var taken = false;
+        desks.forEach(function (d) {
+            if (d.isNew && d !== except && d.code === code) {
+                taken = true;
+            }
+        });
+        return taken;
+    }
+
+    function codeError(desk) {
+        if (!desk.code) {
+            return 'Enter a code.';
+        }
+        if (/\s/.test(desk.code)) {
+            return 'The code must not contain spaces.';
+        }
+        if (desk.code.length > CODE_MAX) {
+            return 'At most ' + CODE_MAX + ' characters.';
+        }
+        return codeTaken(desk.code, desk) ? 'Another desk on this site already uses ' + desk.code + '.' : '';
+    }
+
+    /** Next free code after seed in its series: 1S05 → 1S06 (skipping used codes, keeping the zero padding). */
+    function nextCode(seed) {
+        var match = SERIES.exec(seed || '');
+        var prefix = match ? match[1] : (seed || 'D');
+        var n = match ? parseInt(match[2], 10) : 0;
+        var width = match ? match[2].length : 2;
+        for (var i = 0; i < 100000; i++) {
+            n += 1;
+            var digits = String(n);
+            while (digits.length < width) {
+                digits = '0' + digits;
+            }
+            var code = (prefix + digits).slice(0, CODE_MAX);
+            if (!codeTaken(code)) {
+                return code;
+            }
+        }
+        return '';
+    }
+
+    /** The area's series: its highest-numbered desk code (saved or new); new areas start at D01. */
+    function suggestCode(areaId) {
+        var best = null;
+        desks.forEach(function (d) {
+            var match = d.areaId === areaId ? SERIES.exec(d.code) : null;
+            var n = match ? parseInt(match[2], 10) : -1;
+            if (match && (!best || n > best.n)) {
+                best = { code: d.code, n: n };
+            }
+        });
+        return nextCode(best ? best.code : '');
+    }
+
+    /** The smallest area rectangle containing the point, if any. */
+    function areaAt(x, y) {
+        var best = null;
+        areas.forEach(function (a) {
+            if (hasShape(a) && x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h && (!best || a.w * a.h < best.w * best.h)) {
+                best = a;
+            }
+        });
+        return best;
+    }
+
+    function areaName(areaId) {
+        var area = areas.get(areaId);
+        return area ? area.name : '';
+    }
+
+    /** Image height / width (positions are fractions of each; sizes and spacing are fractions of the width). */
+    function planRatio() {
+        var rect = stage.getBoundingClientRect();
+        return rect.width > 0 ? rect.height / rect.width : 1;
+    }
+
+    function createDraft(areaId, code, place) {
+        draftSeq += 1;
+        var desk = {
+            id: 'new-' + draftSeq, isNew: true, code: code, label: code, areaId: areaId,
+            active: true, deskActive: true, bookable: true, booked: false,
+            x: place.x, y: place.y,
+            w: typeof place.w === 'number' ? place.w : null,
+            h: typeof place.h === 'number' ? place.h : null,
+            r: place.r || 0,
+        };
+        desks.set(desk.id, desk);
+
+        var li = document.createElement('li');
+        li.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2';
+        li.setAttribute('role', 'button');
+        li.setAttribute('tabindex', '0');
+        li.setAttribute('data-ob-item', desk.id);
+        li.setAttribute('data-testid', 'plan-desk-item');
+        var text = document.createElement('span');
+        text.className = 'min-w-0';
+        var codeEl = document.createElement('span');
+        codeEl.className = 'fw-medium ob-plan-item-code';
+        var areaEl = document.createElement('span');
+        areaEl.className = 'd-block small text-body-secondary text-truncate';
+        text.appendChild(codeEl);
+        text.appendChild(areaEl);
+        var badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.setAttribute('data-ob-badge', '');
+        li.appendChild(text);
+        li.appendChild(badge);
+        deskList.appendChild(li);
+        desk.li = li;
+        updateDraftItem(desk);
+        return desk;
+    }
+
+    function updateDraftItem(desk) {
+        desk.label = desk.code || '(no code)';
+        desk.li.setAttribute('data-desk-code', desk.code);
+        desk.li.querySelector('.ob-plan-item-code').textContent = desk.label;
+        desk.li.querySelector('.text-truncate').textContent = areaName(desk.areaId) + ' · new';
+    }
+
+    function removeDraft(desk) {
+        if (desk.el) {
+            desk.el.remove();
+        }
+        desk.li.remove();
+        desks.delete(desk.id);
+        group.delete(desk.id);
+        if (selected && selected.id === desk.id) {
+            var next = group.values().next().value;
+            selected = next ? { kind: 'desks', id: next } : null;
+        }
+    }
+
+    /** Adds a new desk where the plan was clicked (dot) or a rectangle was drawn (shape), then selects it. */
+    function addDeskAt(place) {
+        var area = areaAt(place.x, place.y);
+        var areaId = area ? area.id : addArea.value;
+        if (!areaId) {
+            return;
+        }
+        var desk = createDraft(areaId, suggestCode(areaId), place);
+        rememberSize(desk);
+        markDirty();
+        select('desks', desk.id, false);
+    }
+
+    /** Extent of the desks along the copy direction (fraction of the plan width): a row of copies lies edge to edge. */
+    function copyExtent(list, direction) {
+        var k = planRatio();
+        var horizontal = direction === 'right' || direction === 'left';
+        var min = Infinity;
+        var max = -Infinity;
+        list.forEach(function (d) {
+            var half = DOT_EXTENT / 2;
+            if (isDeskShape(d)) {
+                var t = (d.r || 0) * Math.PI / 180;
+                var c = Math.abs(Math.cos(t));
+                var s = Math.abs(Math.sin(t));
+                half = (horizontal ? d.w * c + d.h * s : d.w * s + d.h * c) / 2;
+            }
+            var centre = horizontal ? d.x : d.y * k;
+            min = Math.min(min, centre - half);
+            max = Math.max(max, centre + half);
+        });
+        return Math.max(0.001, max - min);
+    }
+
+    /** Copies the selected desks count times in a row; copies get the next free codes of their source's series. */
+    function copySelection(count, direction, spacing) {
+        var sources = selectedDesks()
+            .filter(function (d) { return isPlaced(d) && d.pending !== 'delete'; })
+            .sort(function (a, b) { return a.code < b.code ? -1 : a.code > b.code ? 1 : 0; });
+        if (sources.length === 0 || !(spacing > 0)) {
+            return;
+        }
+        count = Math.max(1, Math.min(50, Math.floor(count) || 1));
+        count = Math.min(count, Math.floor(MAX_COPIES / sources.length) || 1);
+        var k = planRatio();
+        var vector = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] }[direction] || [1, 0];
+        var created = [];
+        for (var i = 1; i <= count; i++) {
+            sources.forEach(function (s) {
+                var copy = createDraft(s.areaId, nextCode(s.code), {
+                    x: round(clamp(s.x + vector[0] * spacing * i, 0, 1)),
+                    y: round(clamp(s.y + (vector[1] * spacing * i) / k, 0, 1)),
+                    w: isDeskShape(s) ? s.w : null,
+                    h: isDeskShape(s) ? s.h : null,
+                    r: isDeskShape(s) ? s.r || 0 : 0,
+                });
+                created.push(copy);
+            });
+        }
+        group = new Set(created.map(function (d) { return d.id; }));
+        selected = { kind: 'desks', id: created[created.length - 1].id };
+        markDirty();
+        render();
+        help.textContent = created.length + (created.length === 1 ? ' copy' : ' copies') + ' added. They are created when you save the layout.';
+    }
+
+    /**
+     * Delete on the selection: new desks are dropped at once; saved desks are marked – never booked ones are deleted,
+     * booked ones deactivated (bookings are kept) – when the layout is saved. Asks first; on a marked selection it undoes.
+     */
+    function deleteSelection() {
+        var list = selectedDesks();
+        var saved = list.filter(function (d) { return !d.isNew; });
+        if (saved.length > 0 && saved.length === list.length && saved.every(function (d) { return !!d.pending; })) {
+            saved.forEach(function (d) {
+                if (d.pending === 'delete' && d.undo) {
+                    d.x = d.undo.x;
+                    d.y = d.undo.y;
+                    d.w = d.undo.w;
+                    d.h = d.undo.h;
+                    d.r = d.undo.r;
+                }
+                d.pending = null;
+                d.undo = null;
+            });
+            markDirty();
+            render();
+            return;
+        }
+
+        var toDelete = saved.filter(function (d) { return !d.pending && !d.booked; });
+        var toDeactivate = saved.filter(function (d) { return !d.pending && d.booked && d.deskActive; });
+        var codes = function (items) { return items.map(function (d) { return d.code; }).join(', '); };
+        var lines = [];
+        if (toDelete.length > 0) {
+            lines.push('Delete ' + codes(toDelete) + ' when the layout is saved? Never booked – the desk' + (toDelete.length > 1 ? 's are' : ' is') + ' removed for good.');
+        }
+        if (toDeactivate.length > 0) {
+            lines.push(codes(toDeactivate) + (toDeactivate.length > 1 ? ' have' : ' has') + ' bookings, so ' + (toDeactivate.length > 1 ? 'they are' : 'it is') + ' deactivated instead (bookings are kept).');
+        }
+        if (lines.length > 0 && !window.confirm(lines.join('\n\n'))) {
+            return;
+        }
+
+        list.filter(function (d) { return d.isNew; }).forEach(removeDraft);
+        toDelete.forEach(function (d) {
+            d.pending = 'delete';
+            d.undo = { x: d.x, y: d.y, w: d.w, h: d.h, r: d.r };
+            d.x = null;
+            d.y = null;
+            d.w = null;
+            d.h = null;
+            d.r = 0;
+        });
+        toDeactivate.forEach(function (d) { d.pending = 'deactivate'; });
+        markDirty();
+        render();
+    }
+
+    function setAdding(on) {
+        if (on && mode !== 'desks') {
+            var radio = editor.querySelector('#mode-desks');
+            radio.checked = true;
+            setMode('desks');
+        }
+        adding = !!on && !addToggle.disabled;
+        render();
     }
 
     // ---- list & toolbar ------------------------------------------------------------------------------------------
@@ -402,12 +781,43 @@
         });
     });
 
+    addToggle.addEventListener('click', function () { setAdding(!adding); });
+    addDone.addEventListener('click', function () { setAdding(false); });
+    deleteButton.addEventListener('click', deleteSelection);
+    copyButton.addEventListener('click', function () {
+        copySelection(parseFloat(copyCount.value), copyDirection.value, parseFloat(copySpacing.value) / 100);
+    });
+    copyDirection.addEventListener('change', function () { render(); });
+
+    newCode.addEventListener('input', function () {
+        var desk = current();
+        if (!desk || !desk.isNew) {
+            return;
+        }
+        desk.code = newCode.value.trim().toUpperCase();
+        updateDraftItem(desk);
+        markDirty();
+        render();
+    });
+
+    newArea.addEventListener('change', function () {
+        var desk = current();
+        if (!desk || !desk.isNew) {
+            return;
+        }
+        desk.areaId = newArea.value;
+        updateDraftItem(desk);
+        markDirty();
+        render();
+    });
+
     removeButton.addEventListener('click', function () {
         var item = current();
         if (!item) {
             return;
         }
         if (selected.kind === 'desks') {
+            selectedDesks().filter(function (d) { return d.isNew; }).forEach(removeDraft);
             selectedDesks().forEach(function (d) {
                 d.x = null;
                 d.y = null;
@@ -563,6 +973,17 @@
             return;
         }
 
+        if (mode === 'desks' && adding && event.isPrimary) {
+            var preview = document.createElement('div');
+            preview.className = 'ob-plan-desk-draft';
+            preview.hidden = true;
+            stage.appendChild(preview);
+            drag = { kind: 'add', x0: p.x, y0: p.y, cx: event.clientX, cy: event.clientY, draft: preview, moved: false, id: event.pointerId };
+            viewport.setPointerCapture(event.pointerId);
+            event.preventDefault();
+            return;
+        }
+
         var shape = target ? target.closest('[data-ob-area]') : null;
         if (mode === 'areas' && shape) {
             var area = areas.get(shape.getAttribute('data-ob-area'));
@@ -589,6 +1010,20 @@
             return;
         }
         var p = zoom.toPlan(event.clientX, event.clientY);
+        if (drag.kind === 'add') {
+            // A tap may wobble a little: only a real drag draws a shape.
+            if (!drag.moved && Math.abs(event.clientX - drag.cx) + Math.abs(event.clientY - drag.cy) < 8) {
+                return;
+            }
+            drag.moved = true;
+            var box = rectOf(drag.x0, drag.y0, p.x, p.y);
+            drag.draft.hidden = false;
+            drag.draft.style.left = pct(box.x);
+            drag.draft.style.top = pct(box.y);
+            drag.draft.style.width = pct(box.w);
+            drag.draft.style.height = pct(box.h);
+            return;
+        }
         drag.moved = true;
         if (drag.kind === 'desk') {
             var dx = p.x - drag.start.x;
@@ -635,6 +1070,22 @@
         }
         var finished = drag;
         drag = null;
+        if (finished.kind === 'add') {
+            finished.draft.remove();
+            lastDragEnd = Date.now();
+            if (event.type === 'pointercancel') {
+                return;
+            }
+            var end = zoom.toPlan(event.clientX, event.clientY);
+            var box = rectOf(finished.x0, finished.y0, end.x, end.y);
+            var k = planRatio();
+            if (finished.moved && box.w >= MIN_SIZE && box.h * k >= MIN_SIZE) {
+                addDeskAt({ x: round(box.x + box.w / 2), y: round(box.y + box.h / 2), w: size(box.w), h: size(box.h * k), r: 0 });
+            } else {
+                addDeskAt({ x: round(clamp(finished.x0, 0, 1)), y: round(clamp(finished.y0, 0, 1)) });
+            }
+            return;
+        }
         if (finished.kind === 'draw') {
             finished.draft.remove();
             var p = zoom.toPlan(event.clientX, event.clientY);
@@ -662,7 +1113,7 @@
     viewport.addEventListener('pointercancel', endDrag);
 
     viewport.addEventListener('click', function (event) {
-        if (mode !== 'desks' || Date.now() - lastDragEnd < 50) {
+        if (mode !== 'desks' || adding || Date.now() - lastDragEnd < 50) {
             return;
         }
         var target = event.target instanceof Element ? event.target : null;
@@ -670,7 +1121,7 @@
             return;
         }
         var desk = current();
-        if (!desk) {
+        if (!desk || desk.pending === 'delete') {
             return;
         }
         var p = zoom.toPlan(event.clientX, event.clientY);
@@ -696,11 +1147,25 @@
     document.addEventListener('keydown', function (event) {
         var item = current();
         var target = event.target;
-        if (!item || (target instanceof HTMLElement && target.closest('input, select, textarea'))) {
+        if (target instanceof HTMLElement && target.closest('input, select, textarea')) {
+            return;
+        }
+        if (event.key === 'Escape' && adding) {
+            event.preventDefault();
+            setAdding(false);
+            return;
+        }
+        if (!item) {
             return;
         }
         var placed = selected.kind === 'desks' ? isPlaced(item) : hasShape(item);
         if (!placed) {
+            return;
+        }
+
+        if (selected.kind === 'desks' && (event.ctrlKey || event.metaKey) && (event.key === 'd' || event.key === 'D')) {
+            event.preventDefault();
+            copySelection(1, copyDirection.value, parseFloat(copySpacing.value) / 100);
             return;
         }
 
@@ -756,19 +1221,40 @@
 
     // ---- save ----------------------------------------------------------------------------------------------------
 
-    saveForm.addEventListener('submit', function () {
-        var layout = { desks: [], areas: [] };
+    saveForm.addEventListener('submit', function (event) {
+        var invalid = null;
         desks.forEach(function (d) {
+            if (!invalid && d.isNew && codeError(d)) {
+                invalid = d;
+            }
+        });
+        if (invalid) {
+            event.preventDefault();
+            select('desks', invalid.id, false);
+            help.textContent = 'Desk ' + invalid.label + ': ' + codeError(invalid) + ' Fix the code, then save again.';
+            newCode.focus();
+            return;
+        }
+
+        var layout = { desks: [], areas: [], newDesks: [], deleteDesks: [], deactivateDesks: [] };
+        desks.forEach(function (d) {
+            if (d.pending === 'delete') {
+                layout.deleteDesks.push(d.id);
+                return;
+            }
+            if (d.pending === 'deactivate') {
+                layout.deactivateDesks.push(d.id);
+            }
             if (!isPlaced(d)) {
                 return;
             }
-            var entry = { id: d.id, x: d.x, y: d.y };
+            var entry = d.isNew ? { areaId: d.areaId, code: d.code, x: d.x, y: d.y } : { id: d.id, x: d.x, y: d.y };
             if (isDeskShape(d)) {
                 entry.w = d.w;
                 entry.h = d.h;
                 entry.r = d.r || 0;
             }
-            layout.desks.push(entry);
+            (d.isNew ? layout.newDesks : layout.desks).push(entry);
         });
         areas.forEach(function (a) {
             if (hasShape(a)) {

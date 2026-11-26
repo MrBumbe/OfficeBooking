@@ -31,6 +31,7 @@ public interface IFloorPlanAdminService
 public sealed partial class FloorPlanAdminService(
     IAppDbContext db,
     IAccessScope scope,
+    IClock clock,
     ILogger<FloorPlanAdminService> logger) : IFloorPlanAdminService
 {
     private const string Module = "Admin";
@@ -55,6 +56,7 @@ public sealed partial class FloorPlanAdminService(
                 select new
                 {
                     d.Id, d.Code, d.Name, d.AreaId, AreaName = a.Name, Active = d.IsActive && a.IsActive, d.IsBookable,
+                    DeskActive = d.IsActive, Booked = db.Bookings.Any(b => b.DeskId == d.Id),
                     Position = db.FloorPlanDesks.Where(p => p.DeskId == d.Id && p.FloorPlanId == planId)
                         .Select(p => new { p.X, p.Y, p.Width, p.Height, p.Rotation }).FirstOrDefault(),
                 })
@@ -73,21 +75,33 @@ public sealed partial class FloorPlanAdminService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        var siteId = floor!.Path.SiteId;
+        var siteCodes = await db.Desks.AsNoTracking()
+            .Where(d => d.SiteId == siteId)
+            .OrderBy(d => d.Code)
+            .Select(d => d.Code)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
         var info = plan is null ? null : ToInfo(plan);
         return AdminResult<FloorPlanEditor>.Ok(new FloorPlanEditor(
             floorId,
-            floor!.Path,
+            floor.Path,
             floor.Name,
             floor.IsActive,
             info,
             [.. desks.Select(d => new PlanDeskItem(
                 d.Id, d.Code, d.Name, d.AreaId, d.AreaName, d.Active, d.IsBookable,
                 d.Position is null || info is null ? null
-                    : new PlanDeskPlacement(d.Position.X, d.Position.Y, d.Position.Width, d.Position.Height, d.Position.Rotation)))],
+                    : new PlanDeskPlacement(d.Position.X, d.Position.Y, d.Position.Width, d.Position.Height, d.Position.Rotation),
+                d.Booked, d.DeskActive))],
             [.. areas.Select(a => new PlanAreaItem(
                 a.Id, a.Name, a.IsActive,
                 a.Shape is null || info is null ? null : new PlanRect(a.Shape.X, a.Shape.Y, a.Shape.Width, a.Shape.Height)))],
-            floor.DeskFill));
+            floor.DeskFill)
+        {
+            SiteDeskCodes = siteCodes,
+        });
     }
 
     public async Task<AdminResult> UploadImageAsync(Guid floorId, FloorPlanUpload upload, CancellationToken cancellationToken = default)
@@ -190,16 +204,26 @@ public sealed partial class FloorPlanAdminService(
             return Conflict(plan.Id);
         }
 
-        if (input.Desks.Count > FloorPlanLayoutInput.MaxItems || input.Areas.Count > FloorPlanLayoutInput.MaxItems)
+        if (input.Desks.Count > FloorPlanLayoutInput.MaxItems || input.Areas.Count > FloorPlanLayoutInput.MaxItems
+            || input.NewDesks.Count > FloorPlanLayoutInput.MaxNewDesks
+            || input.DeleteDeskIds.Count > FloorPlanLayoutInput.MaxItems || input.DeactivateDeskIds.Count > FloorPlanLayoutInput.MaxItems)
         {
             return Rejected("TooMany", "The layout has too many items.");
         }
 
         var deskIds = input.Desks.Select(d => d.DeskId).ToList();
         var areaIds = input.Areas.Select(a => a.AreaId).ToList();
-        if (deskIds.Distinct().Count() != deskIds.Count || areaIds.Distinct().Count() != areaIds.Count)
+        var deleteIds = input.DeleteDeskIds.ToHashSet();
+        var deactivateIds = input.DeactivateDeskIds.ToHashSet();
+        if (deskIds.Distinct().Count() != deskIds.Count || areaIds.Distinct().Count() != areaIds.Count
+            || deleteIds.Count != input.DeleteDeskIds.Count || deactivateIds.Count != input.DeactivateDeskIds.Count)
         {
             return Rejected("Duplicate", "A desk or area appears more than once in the layout.");
+        }
+
+        if (deskIds.Any(deleteIds.Contains) || deactivateIds.Overlaps(deleteIds))
+        {
+            return Rejected("DeletedDeskInLayout", "A desk that is deleted cannot stay on the plan. Reload the page and try again.");
         }
 
         // Only desks and areas of this floor (read from the database) may be placed on its plan.
@@ -216,8 +240,14 @@ public sealed partial class FloorPlanAdminService(
             return Rejected("OtherFloor", "The layout contains desks or areas that are not on this floor. Reload the page and try again.");
         }
 
+        var deskChanges = await PrepareDeskChangesAsync(floorId, floor!.Path.SiteId, input, deleteIds, deactivateIds, cancellationToken).ConfigureAwait(false);
+        if (deskChanges.Error is { } changeError)
+        {
+            return changeError;
+        }
+
         var placements = await db.FloorPlanDesks
-            .Where(p => p.FloorPlanId == plan.Id || deskIds.Contains(p.DeskId))
+            .Where(p => p.FloorPlanId == plan.Id || deskIds.Contains(p.DeskId) || deleteIds.Contains(p.DeskId))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         var shapes = await db.FloorPlanAreas.Where(s => s.FloorPlanId == plan.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -226,11 +256,14 @@ public sealed partial class FloorPlanAdminService(
         {
             ApplyDesks(plan.Id, input.Desks, placements);
             ApplyAreas(plan.Id, input.Areas, shapes);
+            ApplyNewDesks(plan.Id, input.NewDesks, deskChanges.Created);
         }
         catch (DomainValidationException ex)
         {
             return Rejected(ex.Code, ex.Message);
         }
+
+        await ApplyRemovalsAsync(deskChanges, placements, cancellationToken).ConfigureAwait(false);
 
         plan.MarkLayoutChanged();
         var saved = await SaveAsync(cancellationToken).ConfigureAwait(false);
@@ -244,8 +277,155 @@ public sealed partial class FloorPlanAdminService(
             return AdminResult<FloorPlanLayoutSaved>.From(saved);
         }
 
-        LogLayoutSaved(plan.Id, input.Desks.Count, input.Areas.Count);
-        return AdminResult<FloorPlanLayoutSaved>.Ok(new FloorPlanLayoutSaved(input.Desks.Count, input.Areas.Count));
+        var deskCount = input.Desks.Count + deskChanges.Created.Count;
+        LogLayoutSaved(plan.Id, deskCount, input.Areas.Count);
+        if (deskChanges.HasChanges)
+        {
+            LogDesksChanged(plan.Id, deskChanges.Created.Count, deskChanges.Deleted.Count, deskChanges.Deactivated.Count);
+        }
+
+        return AdminResult<FloorPlanLayoutSaved>.Ok(new FloorPlanLayoutSaved(
+            deskCount, input.Areas.Count, deskChanges.Created.Count, deskChanges.Deleted.Count, deskChanges.Deactivated.Count));
+    }
+
+    // ---- desk changes from the editor (T17h, ADR-043) ---------------------------------------------------------------
+
+    /// <summary>
+    /// Validates and prepares the editor's desk changes with the same rules as the area pages: new desks go into an area
+    /// of <b>this</b> floor (read from the database) with a code unique on the site; only never-booked desks are deleted,
+    /// booked ones can only be deactivated. Nothing is tracked when an error is returned.
+    /// </summary>
+    private async Task<DeskChanges> PrepareDeskChangesAsync(
+        Guid floorId,
+        Guid siteId,
+        FloorPlanLayoutInput input,
+        HashSet<Guid> deleteIds,
+        HashSet<Guid> deactivateIds,
+        CancellationToken cancellationToken)
+    {
+        var changes = new DeskChanges();
+        if (input.NewDesks.Count == 0 && deleteIds.Count == 0 && deactivateIds.Count == 0)
+        {
+            return changes;
+        }
+
+        var newAreaIds = input.NewDesks.Select(d => d.AreaId).Distinct().ToList();
+        var floorAreas = await db.Areas.CountAsync(a => a.FloorId == floorId && newAreaIds.Contains(a.Id), cancellationToken).ConfigureAwait(false);
+        if (floorAreas != newAreaIds.Count)
+        {
+            return changes.Fail(Rejected("NewDesk.OtherFloor", "A new desk must be in an area of this floor. Reload the page and try again."));
+        }
+
+        try
+        {
+            changes.Created.AddRange(input.NewDesks.Select(d => Desk.Create(siteId, d.AreaId, d.Code!)));
+        }
+        catch (DomainValidationException ex)
+        {
+            return changes.Fail(Rejected("NewDesk." + ex.Code, "New desk: " + ex.Message));
+        }
+
+        var newCodes = changes.Created.Select(d => d.Code).ToList();
+        var repeated = newCodes.GroupBy(c => c, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        if (repeated.Count > 0)
+        {
+            return changes.Fail(Rejected("NewDesk.DuplicateCode", $"Each new desk needs its own code: {CodeList(repeated)} is used more than once."));
+        }
+
+        // Codes are stored upper case (domain), so a plain comparison is case-insensitive.
+        var taken = await db.Desks.AsNoTracking()
+            .Where(d => d.SiteId == siteId && newCodes.Contains(d.Code))
+            .OrderBy(d => d.Code)
+            .Select(d => d.Code)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (taken.Count > 0)
+        {
+            return changes.Fail(Rejected("NewDesk.CodeTaken", $"These codes are already used on this site: {CodeList(taken)}. Nothing was saved."));
+        }
+
+        var changedIds = deleteIds.Concat(deactivateIds).ToList();
+        var existing = await (
+                from d in db.Desks
+                join a in db.Areas on d.AreaId equals a.Id
+                where a.FloorId == floorId && changedIds.Contains(d.Id)
+                select d)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (existing.Count != changedIds.Count)
+        {
+            return changes.Fail(Rejected("OtherFloor", "The layout contains desks or areas that are not on this floor. Reload the page and try again."));
+        }
+
+        var deleteList = deleteIds.ToList();
+        var booked = await db.Desks.AsNoTracking()
+            .Where(d => deleteList.Contains(d.Id) && db.Bookings.Any(b => b.DeskId == d.Id))
+            .OrderBy(d => d.Code)
+            .Select(d => d.Code)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (booked.Count > 0)
+        {
+            return changes.Fail(Rejected(
+                "DeleteDesk.HasBookings",
+                $"Desks with bookings cannot be deleted (bookings are kept forever): {CodeList(booked)}. Deactivate them instead."));
+        }
+
+        changes.Deleted.AddRange(existing.Where(d => deleteIds.Contains(d.Id)));
+        changes.Deactivated.AddRange(existing.Where(d => deactivateIds.Contains(d.Id) && d.IsActive));
+        return changes;
+    }
+
+    private void ApplyNewDesks(Guid planId, IReadOnlyList<NewDeskInput> inputs, List<Desk> created)
+    {
+        for (var i = 0; i < created.Count; i++)
+        {
+            var input = inputs[i];
+            var placement = FloorPlanDesk.Create(planId, created[i].Id, input.X, input.Y);
+            placement.SetShape(input.Width, input.Height, input.Rotation);
+            db.Desks.Add(created[i]);
+            db.FloorPlanDesks.Add(placement);
+        }
+    }
+
+    /// <summary>Deleted desks leave with their placements and equipment (tracked, audited); deactivated ones keep their place.</summary>
+    private async Task ApplyRemovalsAsync(DeskChanges changes, List<FloorPlanDesk> placements, CancellationToken cancellationToken)
+    {
+        if (changes.Deleted.Count > 0)
+        {
+            var ids = changes.Deleted.Select(d => d.Id).ToList();
+            db.FloorPlanDesks.RemoveRange(placements.Where(p => ids.Contains(p.DeskId)));
+            db.DeskEquipment.RemoveRange(
+                await db.DeskEquipment.Where(e => ids.Contains(e.DeskId)).ToListAsync(cancellationToken).ConfigureAwait(false));
+            db.Desks.RemoveRange(changes.Deleted);
+        }
+
+        foreach (var desk in changes.Deactivated)
+        {
+            desk.Deactivate(clock.UtcNow);
+        }
+    }
+
+    private static string CodeList(IReadOnlyList<string> codes) =>
+        string.Join(", ", codes.Take(5)) + (codes.Count > 5 ? $" and {codes.Count - 5} more" : string.Empty);
+
+    private sealed class DeskChanges
+    {
+        public List<Desk> Created { get; } = [];
+
+        public List<Desk> Deleted { get; } = [];
+
+        public List<Desk> Deactivated { get; } = [];
+
+        public AdminResult<FloorPlanLayoutSaved>? Error { get; private set; }
+
+        public bool HasChanges => Created.Count + Deleted.Count + Deactivated.Count > 0;
+
+        public DeskChanges Fail(AdminResult<FloorPlanLayoutSaved> error)
+        {
+            Error = error;
+            return this;
+        }
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -372,6 +552,9 @@ public sealed partial class FloorPlanAdminService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Floor plan {FloorPlanId} layout saved: {DeskCount} desks, {AreaCount} areas")]
     private partial void LogLayoutSaved(Guid floorPlanId, int deskCount, int areaCount);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Floor plan {FloorPlanId} editor desk changes saved: {CreatedCount} created, {DeletedCount} deleted, {DeactivatedCount} deactivated")]
+    private partial void LogDesksChanged(Guid floorPlanId, int createdCount, int deletedCount, int deactivatedCount);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Floor plan layout rejected: {ValidationCode}")]
     private partial void LogLayoutRejected(string validationCode);

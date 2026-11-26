@@ -74,9 +74,31 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
         }
 
         var result = await service.SaveLayoutAsync(id, input, rowVersion, cancellationToken);
-        var saved = result.Value;
-        return Done(id, result, saved is null ? string.Empty
-            : $"Layout saved: {saved.DeskCount} {(saved.DeskCount == 1 ? "desk" : "desks")} and {saved.AreaCount} {(saved.AreaCount == 1 ? "area" : "areas")} on the plan.");
+        return Done(id, result, result.Value is { } saved ? SavedMessage(saved) : string.Empty);
+    }
+
+    internal static string SavedMessage(FloorPlanLayoutSaved saved)
+    {
+        static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+        var message = $"Layout saved: {Count(saved.DeskCount, "desk", "desks")} and {Count(saved.AreaCount, "area", "areas")} on the plan.";
+        var changes = new List<string>();
+        if (saved.CreatedDesks > 0)
+        {
+            changes.Add($"{Count(saved.CreatedDesks, "desk", "desks")} created");
+        }
+
+        if (saved.DeletedDesks > 0)
+        {
+            changes.Add($"{Count(saved.DeletedDesks, "desk", "desks")} deleted");
+        }
+
+        if (saved.DeactivatedDesks > 0)
+        {
+            changes.Add($"{Count(saved.DeactivatedDesks, "desk", "desks")} deactivated");
+        }
+
+        return changes.Count == 0 ? message : $"{message} {string.Join(", ", changes)}.";
     }
 
     /// <summary>Initial editor state for floor-plan-editor.js (serialized into a JSON script block).</summary>
@@ -88,8 +110,11 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
             code = d.Code,
             label = string.IsNullOrEmpty(d.Name) ? d.Code : $"{d.Code} ({d.Name})",
             areaId = d.AreaId,
+            areaName = d.AreaName,
             active = d.IsActive,
+            deskActive = d.IsDeskActive,
             bookable = d.IsBookable,
+            booked = d.HasBookings,
             x = d.Position?.X,
             y = d.Position?.Y,
             w = d.Position?.Width,
@@ -106,6 +131,7 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
             w = a.Shape?.Width,
             h = a.Shape?.Height,
         }),
+        siteCodes = Editor.SiteDeskCodes,
     };
 
     internal static FloorPlanLayoutInput? ParseLayout(string? json)
@@ -125,7 +151,12 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
 
             return new FloorPlanLayoutInput(
                 [.. (posted.Desks ?? []).Select(d => new DeskPlacementInput(d.Id, d.X, d.Y, d.W, d.H, d.R ?? 0))],
-                [.. (posted.Areas ?? []).Select(a => new AreaShapeInput(a.Id, a.X, a.Y, a.W, a.H))]);
+                [.. (posted.Areas ?? []).Select(a => new AreaShapeInput(a.Id, a.X, a.Y, a.W, a.H))])
+            {
+                NewDesks = [.. (posted.NewDesks ?? []).Select(d => new NewDeskInput(d.AreaId, d.Code, d.X, d.Y, d.W, d.H, d.R ?? 0))],
+                DeleteDeskIds = posted.DeleteDesks ?? [],
+                DeactivateDeskIds = posted.DeactivateDesks ?? [],
+            };
         }
         catch (JsonException)
         {
@@ -154,9 +185,16 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
         return RedirectToPage(new { id, handler = (string?)null });
     }
 
-    private sealed record PostedLayout(List<PostedDesk>? Desks, List<PostedArea>? Areas);
+    private sealed record PostedLayout(
+        List<PostedDesk>? Desks,
+        List<PostedArea>? Areas,
+        List<PostedNewDesk>? NewDesks,
+        List<Guid>? DeleteDesks,
+        List<Guid>? DeactivateDesks);
 
     private sealed record PostedDesk(Guid Id, double X, double Y, double? W, double? H, double? R);
+
+    private sealed record PostedNewDesk(Guid AreaId, string? Code, double X, double Y, double? W, double? H, double? R);
 
     private sealed record PostedArea(Guid Id, double X, double Y, double W, double H);
 }

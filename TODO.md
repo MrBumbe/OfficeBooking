@@ -297,7 +297,7 @@
     rotation (allowed/forbidden, validation, audit), setting allowed/forbidden; editor + booking/occupancy driven in the
     GUI on desktop + mobile incl. rotated desks; ADR + DATABASE.md.
 
-- [ ] **T17h – Floor plan editor: create, copy and delete desks on the plan** *(deps: T17g)*
+- [x] **T17h – Floor plan editor: create, copy and delete desks on the plan** *(deps: T17g)*
   - Owner 2026-11-26: uploaded plans often have no desks drawn, so the editor should be the main place to lay out
     desks – today desks must first be created on the area pages (single or range `A01-A20`) and only then placed.
   - "Add desk" mode: click (or drag a rectangle, T17g shape) on the plan → new desk created and placed; area
@@ -312,6 +312,10 @@
     transaction preferred – no orphan desks if the editor is abandoned).
   - **Done when:** create/copy/delete from the editor tested (allowed/forbidden, other-site area rejected, duplicate
     code, booked desk → deactivate only, audit); GUI driven desktop + mobile; ADR updated.
+  - Done 2026-11-26 (ADR-043): desk changes travel with "Save layout" (`newDesks`/`deleteDesks`/`deactivateDesks`) and
+    are saved in one transaction; add mode (click = dot, drag = shape, area from the rectangle under the desk, code from
+    the area's series), Copy (count/direction/spacing, Ctrl + D), Delete/Deactivate on save with undo. Tests: 148 domain,
+    153 application, 407 integration (`Web/FloorPlanDeskEditingTests`).
 
 ## PoC milestone – external test with colleagues
 

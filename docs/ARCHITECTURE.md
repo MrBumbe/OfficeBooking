@@ -237,7 +237,7 @@ Key entities:
 |--------|-------|
 | `Site` | Name, Code, **TimeZoneId (IANA)**, Address, IsActive, ExternalId |
 | `Building`, `Floor`, `Area` | Name, SortOrder, IsActive; a floor has at most one `FloorPlan` (T17b, ADR-038) |
-| `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, Note (T17f); plan position (and optional size/rotation, T17g – ADR-042) in `FloorPlanDesk` (T17b); equipment tags via `DeskEquipment` (T17f) |
+| `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, Note (T17f); plan position (and optional size/rotation, T17g – ADR-042) in `FloorPlanDesk` (T17b); equipment tags via `DeskEquipment` (T17f); created/copied/deleted on the area pages or in the floor plan editor, where the changes are saved with the layout in one transaction (T17h – ADR-043) |
 | `EquipmentTag` | Per-site equipment list (Name unique per site, SortOrder, IsActive) – ADR-041 |
 | `User` | **ObjectSid** (stable AD key), DomainUsername (`DOMAIN\name`), DisplayName, Email, AdOffice, HomeSiteId, LastSeenAt, IsActive |
 | `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site |

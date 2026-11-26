@@ -751,6 +751,36 @@ ame`, `system` outside requests), one `IClock` reading per save,
 
 ---
 
+## ADR-043 – Creating, copying and deleting desks in the floor plan editor (T17h)
+- **Date:** 2026-11-26 · **Status:** Accepted (product owner 2026-11-26: plans often have no desks drawn, so the editor
+  should be the main place to lay out desks; same rules as the area pages)
+- **Decision:**
+  - **Saved with the layout, one transaction.** Desks made, copied or deleted in the editor exist only in the browser
+    until "Save layout"; the layout JSON then carries `newDesks` (`areaId`, `code`, position/shape), `deleteDesks` and
+    `deactivateDesks` next to the placements. `FloorPlanAdminService.SaveLayoutAsync` validates everything and writes it
+    with one `SaveChanges` (desks, placements, equipment removals, audit rows) – an abandoned editor leaves no orphan
+    desks, a rejected save changes nothing (all or nothing). Same row-version conflict handling as ADR-038.
+  - **Same rules as the area pages:** access = `CanManageSite` for the floor's site read from the database (Global
+    Admin, Site Admin, Site Manager); a new desk's area must be on **this** floor (other floors/sites rejected); codes go
+    through `Desk.Create` (upper case, no whitespace, max 20) and must be unique on the site (pre-check + unique index;
+    two new desks with the same code rejected). Only never-booked desks are deleted (with placement and equipment);
+    a desk with bookings is rejected for deletion and can only be deactivated (keeps its place on the plan so a
+    reactivation restores it; booking views hide inactive desks). A deleted desk may not also be placed in the same save.
+    Audit comes from the tracked changes (Desk Created/Deleted/Deactivated, FloorPlanDesk Created/Deleted).
+  - **Editor:** "Add desks" mode – click the plan for a dot desk, drag for a shape (rotation 0); the area is the
+    smallest area rectangle under the desk, else the area chosen in the add panel; the code is suggested as the next free
+    code after the highest-numbered code of the area's series (`1S05` → `1S06`, zero padding kept, codes of the whole
+    site skipped – the editor gets the site's codes), `D01`… for an empty area; code and area are editable for new desks
+    and checked client-side before saving. "Copy" (Ctrl + D for one copy) makes count × the selection in a direction
+    (right/down/left/up) with a spacing in % of the plan width, defaulting to the selection's extent so copies lie edge
+    to edge; copies keep size, rotation and area and get the next free codes of their source's series. "Delete desk"
+    asks for confirmation, then marks desks "Delete on save" or – booked ones – "Deactivate on save"; the button becomes
+    "Undo" for a marked selection. "Remove from plan" stays separate (takes a desk off the plan only; drops a new desk).
+- **Consequences:** Code suggestion is client-side only (the server just validates). Codes freed by deleting a desk can
+  be reused only after that save. Renaming existing desks or editing other desk fields stays on the desk page.
+
+---
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
@@ -771,7 +801,8 @@ ame`, `system` outside requests), one `IClock` reading per save,
   status colour. Fill style **translucent or solid is a per-site setting** (Site Admin decides). Desks without a size
   keep the dot marker. Implemented in T17g (ADR-042).
 - ~~Create/delete desks directly in the floor plan editor~~ → raised 2026-11-26 (plans often have no desks drawn):
-  add/copy/delete desks on the plan, same rules as the area pages (booked desks only deactivated). Planned as T17h.
+  add/copy/delete desks on the plan, same rules as the area pages (booked desks only deactivated). Implemented in T17h
+  (ADR-043): changes are saved together with the layout in one transaction.
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.

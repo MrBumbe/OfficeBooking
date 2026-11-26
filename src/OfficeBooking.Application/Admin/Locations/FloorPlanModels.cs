@@ -44,11 +44,28 @@ public sealed record FloorPlanEditor(
     IReadOnlyList<PlanAreaItem> Areas,
     PlanDeskFill DeskFill = PlanDeskFill.Translucent)
 {
+    /// <summary>Every desk code already used on the floor's site (codes are unique per site) – for code suggestions (T17h).</summary>
+    public IReadOnlyList<string> SiteDeskCodes { get; init; } = [];
+
     public int PlacedDeskCount => Desks.Count(d => d.Position is not null);
 }
 
-/// <summary>A desk of the floor in the editor; <see cref="Position"/> is <c>null</c> when it is not on the plan yet.</summary>
-public sealed record PlanDeskItem(Guid Id, string Code, string? Name, Guid AreaId, string AreaName, bool IsActive, bool IsBookable, PlanDeskPlacement? Position);
+/// <summary>
+/// A desk of the floor in the editor; <see cref="Position"/> is <c>null</c> when it is not on the plan yet.
+/// <see cref="HasBookings"/>: the desk was ever booked, so it can only be deactivated, not deleted (T17h).
+/// <see cref="IsDeskActive"/> is the desk's own flag (<see cref="IsActive"/> also includes its area).
+/// </summary>
+public sealed record PlanDeskItem(
+    Guid Id,
+    string Code,
+    string? Name,
+    Guid AreaId,
+    string AreaName,
+    bool IsActive,
+    bool IsBookable,
+    PlanDeskPlacement? Position,
+    bool HasBookings = false,
+    bool IsDeskActive = true);
 
 /// <summary>An area of the floor in the editor; <see cref="Shape"/> is <c>null</c> when it is not marked on the plan.</summary>
 public sealed record PlanAreaItem(Guid Id, string Name, bool IsActive, PlanRect? Shape);
@@ -58,17 +75,31 @@ public sealed record FloorPlanUpload(byte[] Data, string? FileName);
 
 /// <summary>
 /// The complete layout of a plan as saved by the editor: desks and areas not listed are taken off the plan.
+/// Desk changes made in the editor (T17h, ADR-043) are saved in the same transaction: <see cref="NewDesks"/> are created
+/// and placed, <see cref="DeleteDeskIds"/> (never booked) are deleted, <see cref="DeactivateDeskIds"/> are deactivated.
 /// </summary>
 public sealed record FloorPlanLayoutInput(IReadOnlyList<DeskPlacementInput> Desks, IReadOnlyList<AreaShapeInput> Areas)
 {
     /// <summary>Upper bound for each list (a floor never has more desks than this in practice).</summary>
     public const int MaxItems = 5000;
+
+    /// <summary>Upper bound for desks created by one save.</summary>
+    public const int MaxNewDesks = 500;
+
+    public IReadOnlyList<NewDeskInput> NewDesks { get; init; } = [];
+
+    public IReadOnlyList<Guid> DeleteDeskIds { get; init; } = [];
+
+    public IReadOnlyList<Guid> DeactivateDeskIds { get; init; } = [];
 }
+
+/// <summary>A desk created in the floor plan editor (T17h): its area (on this floor), code and place on the plan.</summary>
+public sealed record NewDeskInput(Guid AreaId, string? Code, double X, double Y, double? Width = null, double? Height = null, double Rotation = 0);
 
 /// <summary>A desk on the plan; <see cref="Width"/>/<see cref="Height"/> both <c>null</c> = dot marker (T17g).</summary>
 public sealed record DeskPlacementInput(Guid DeskId, double X, double Y, double? Width = null, double? Height = null, double Rotation = 0);
 
 public sealed record AreaShapeInput(Guid AreaId, double X, double Y, double Width, double Height);
 
-/// <summary>Result of a layout save: how many desks and areas are now on the plan.</summary>
-public sealed record FloorPlanLayoutSaved(int DeskCount, int AreaCount);
+/// <summary>Result of a layout save: how many desks and areas are now on the plan, and the desk changes made (T17h).</summary>
+public sealed record FloorPlanLayoutSaved(int DeskCount, int AreaCount, int CreatedDesks = 0, int DeletedDesks = 0, int DeactivatedDesks = 0);
