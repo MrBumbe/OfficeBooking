@@ -1,0 +1,58 @@
+@model DeskGrid
+@using OfficeBooking.Application.Bookings
+@* Desks of one floor per area (T15/T16). Status is always written out, never colour only. *@
+@{
+    var a = Model.Availability;
+}
+
+@if (a.Areas.Count == 0)
+{
+    <div class="card"><div class="card-body text-body-secondary" data-testid="no-desks">This floor has no desks.</div></div>
+}
+
+@foreach (var area in a.Areas)
+{
+    <section class="card mb-3" aria-labelledby="area-@area.Id" data-testid="area">
+        <div class="card-header d-flex justify-content-between align-items-center gap-2">
+            <h3 class="h6 mb-0 fw-semibold" id="area-@area.Id">@area.Name</h3>
+            <span class="text-body-secondary small">@area.Desks.Count(d => d.Status == DeskStatus.Free) of @area.Desks.Count free</span>
+        </div>
+        <div class="card-body">
+            <ul class="ob-desk-grid list-unstyled mb-0">
+                @foreach (var desk in area.Desks)
+                {
+                    var status = DeskGrid.StatusName(desk.Status);
+                    var bookable = desk.Status == DeskStatus.Free && a.CanBook;
+                    var current = desk.Id == Model.CurrentDeskId;
+                    var css = $"ob-desk ob-desk-{status}{(current ? " is-current" : "")}";
+                    <li>
+                        @if (bookable)
+                        {
+                            <a class="@css is-bookable" href="@Model.ConfirmUrl(desk.Id)"
+                               data-ob-book="@desk.Id" data-ob-label="@desk.Label" data-testid="desk" data-desk-code="@desk.Code" data-status="@status"
+                               aria-label="@Model.ActionLabel @desk.Label@(current ? " (current desk)" : "")">
+                                <span class="ob-desk-code">@desk.Code</span>
+                                @if (!string.IsNullOrEmpty(desk.Name))
+                                {
+                                    <span class="ob-desk-name">@desk.Name</span>
+                                }
+                                <span class="ob-desk-state">@DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <div class="@css" data-testid="desk" data-desk-code="@desk.Code" data-status="@status">
+                                <span class="ob-desk-code">@desk.Code</span>
+                                @if (!string.IsNullOrEmpty(desk.Name))
+                                {
+                                    <span class="ob-desk-name">@desk.Name</span>
+                                }
+                                <span class="ob-desk-state">@DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")</span>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    </section>
+}

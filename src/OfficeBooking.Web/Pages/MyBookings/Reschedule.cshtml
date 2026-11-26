@@ -1,0 +1,192 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.MyBookings.RescheduleModel
+@using System.Globalization
+@using OfficeBooking.Application.Bookings
+@using OfficeBooking.Domain.Policies
+@{
+    ViewData["Title"] = "Reschedule booking";
+    var b = Model.Booking;
+    var a = Model.Availability;
+    var inv = CultureInfo.InvariantCulture;
+
+    // Hidden fields shared by the confirmation dialog (JavaScript) and the inline confirmation (no JavaScript).
+    void MoveFields(FloorAvailability availability, Guid? deskId)
+    {
+        var r = availability.Request;
+        <input type="hidden" name="DeskId" value="@deskId" />
+        <input type="hidden" name="FloorId" value="@availability.FloorId" />
+        <input type="hidden" name="Date" value="@r.Date.ToString("yyyy-MM-dd", inv)" />
+        <input type="hidden" name="Slot" value="@r.Slot" />
+        if (r.Slot == BookingSlot.Custom)
+        {
+            <input type="hidden" name="Start" value="@r.Start?.ToString("HH:mm", inv)" />
+            <input type="hidden" name="End" value="@r.End?.ToString("HH:mm", inv)" />
+        }
+        <input type="hidden" name="RowVersion" value="@b.RowVersion" />
+    }
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a asp-page="/MyBookings/Index">My bookings</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Reschedule</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div>
+        <h1>Reschedule booking</h1>
+        <p class="ob-lead">Pick a new time and a free desk. Your current booking is kept until the move is confirmed.</p>
+    </div>
+</div>
+
+<div class="card mb-4" data-testid="current-booking">
+    <div class="card-body">
+        <div class="text-body-secondary small mb-1">Current booking</div>
+        <div class="fw-semibold">Desk @b.DeskLabel</div>
+        <div>@BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal) <span class="text-body-secondary small">(@b.TimeZoneId)</span></div>
+        <div class="text-body-secondary small">@b.AreaName · @b.FloorName · @b.BuildingName, @b.SiteName</div>
+    </div>
+</div>
+
+@if (Model.BlockedReason is { } blocked)
+{
+    <div class="alert alert-warning" role="status" data-testid="reschedule-blocked">
+        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i> This booking can no longer be changed. @blocked
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/MyBookings/Index">Back to my bookings</a>
+    return;
+}
+
+<form method="get" class="card mb-4" id="booking-filter" data-testid="booking-filter">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="pick-floor">Floor</label>
+                <select class="form-select" id="pick-floor" name="floor">
+                    @foreach (var building in Model.Site!.Buildings)
+                    {
+                        <optgroup label="@building.Name">
+                            @foreach (var floor in building.Floors)
+                            {
+                                <option value="@floor.Id" selected="@(floor.Id == Model.FloorId)">@floor.Name</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <div class="form-text">Floors of @Model.Site.Name.</div>
+            </div>
+            @if (a is not null)
+            {
+                <partial name="_SlotPicker" model="a" />
+            }
+        </div>
+        <div class="mt-3">
+            <button type="submit" class="btn btn-outline-primary" data-testid="show-desks">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Show desks
+            </button>
+        </div>
+    </div>
+</form>
+
+@if (a is null)
+{
+    <div class="alert alert-warning" data-testid="floor-unavailable">This floor cannot be booked right now. Pick another floor.</div>
+    return;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+    <div class="min-w-0">
+        <h2 class="h5 mb-1" data-testid="booking-summary">@a.FloorName · @a.BuildingName, @a.SiteName</h2>
+        <div class="text-body-secondary small">
+            @if (a.StartLocal is { } startLocal && a.EndLocal is { } endLocal)
+            {
+                <span data-testid="booking-slot">@BookingDisplay.FormatSlot(startLocal, endLocal)</span>
+                <span> · times in @a.TimeZoneId · </span>
+                <strong data-testid="free-count">@a.FreeCount</strong><span> of @a.DeskCount desks free</span>
+            }
+        </div>
+    </div>
+    <ul class="ob-legend list-unstyled mb-0" aria-label="Legend">
+        <li><span class="ob-status ob-status-free">Free</span></li>
+        <li><span class="ob-status ob-status-booked">Booked</span></li>
+        <li><span class="ob-status ob-status-mine">Yours</span></li>
+        <li><span class="ob-status ob-status-unavailable">Not bookable</span></li>
+    </ul>
+</div>
+
+@if (a.Violations.Count > 0)
+{
+    <div class="alert alert-warning" role="status" data-testid="booking-violations">
+        <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i> This time cannot be booked</div>
+        <ul class="mb-0 ps-3">
+            @foreach (var violation in a.Violations)
+            {
+                <li>@violation.Message</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (a.OwnOverlappingBooking is { } own)
+{
+    <div class="alert alert-info" role="status" data-testid="own-booking">
+        <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
+        You also have desk <strong>@own.DeskCode</strong> (@own.FloorName, @own.SiteName) booked for
+        @BookingDisplay.FormatSlot(own.StartLocal, own.EndLocal). Pick a time that does not overlap it.
+    </div>
+}
+
+@if (Model.ConfirmDesk is { } confirm)
+{
+    <div class="card border-primary mb-4" id="confirm" data-testid="confirm-inline">
+        <form method="post" asp-page-handler="Move" asp-route-id="@Model.Id" class="card-body d-flex flex-wrap align-items-center gap-3">
+            @{ MoveFields(a, confirm.Id); }
+            <div class="flex-grow-1">
+                <div class="fw-semibold">Move the booking to desk @confirm.Label?</div>
+                <div class="text-body-secondary small">@a.FloorName, @a.BuildingName, @a.SiteName · @BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary" asp-page="/MyBookings/Reschedule" asp-all-route-data="Model.RouteFor()">Cancel</a>
+                <button type="submit" class="btn btn-primary" data-testid="confirm-move">Move booking</button>
+            </div>
+        </form>
+    </div>
+}
+
+<partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/MyBookings/Reschedule", null, Model.RouteFor(id), null, null, "confirm")!, "Move to desk", b.DeskId))" />
+
+@if (a.CanBook)
+{
+    <div class="modal fade" id="book-modal" tabindex="-1" aria-labelledby="book-modal-title" aria-hidden="true" data-testid="book-modal">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" asp-page-handler="Move" asp-route-id="@Model.Id" class="modal-content">
+                @{ MoveFields(a, null); }
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="book-modal-title">Move booking to desk <span data-ob-desk-label></span>?</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <dl class="ob-details mb-0">
+                        <dt>From</dt>
+                        <dd>Desk @b.DeskLabel, @BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal)</dd>
+                        <dt>To</dt>
+                        <dd>Desk <span data-ob-desk-label></span>, @BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</dd>
+                        <dt>Where</dt>
+                        <dd>@a.FloorName, @a.BuildingName, @a.SiteName <span class="text-body-secondary small">(@a.TimeZoneId)</span></dd>
+                    </dl>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" data-testid="modal-move">
+                        <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Move booking
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/booking.js" asp-append-version="true"></script>
+}

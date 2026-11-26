@@ -113,9 +113,11 @@ public sealed class DeskAvailabilityQueries(
         var request = Normalize(selection, policy, options, TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
         var userId = actor.UserId;
+        var ignore = selection.IgnoreBookingId;
         var activeOnSite = userId is { } id
             ? await db.Bookings.AsNoTracking()
                 .Where(b => b.UserId == id && b.Status == BookingStatus.Active && b.EndUtc > now)
+                .Where(b => ignore == null || b.Id != ignore)
                 .Where(b => db.Desks.Any(d => d.Id == b.DeskId && d.SiteId == floor.SiteId))
                 .CountAsync(cancellationToken)
                 .ConfigureAwait(false)
@@ -136,6 +138,7 @@ public sealed class DeskAvailabilityQueries(
                 join d in db.Desks on b.DeskId equals d.Id
                 join a in db.Areas on d.AreaId equals a.Id
                 where a.FloorId == floorId && b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc
+                      && (ignore == null || b.Id != ignore || b.UserId != userId) // only an own booking can be ignored
                 select new { b.DeskId, b.UserId })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -143,7 +146,7 @@ public sealed class DeskAvailabilityQueries(
         var booked = taken.Select(t => t.DeskId).ToHashSet();
 
         var own = userId is { } ownerId
-            ? await FindOwnOverlapAsync(ownerId, startUtc, endUtc, cancellationToken).ConfigureAwait(false)
+            ? await FindOwnOverlapAsync(ownerId, startUtc, endUtc, ignore, cancellationToken).ConfigureAwait(false)
             : null;
 
         var areas = Group(desks, d =>
@@ -179,7 +182,8 @@ public sealed class DeskAvailabilityQueries(
             .GroupBy(d => (d.AreaId, d.AreaName))
             .Select(g => new AreaAvailability(g.Key.AreaId, g.Key.AreaName, [.. g.Select(d => new DeskAvailability(d.Id, d.Code, d.Name, status(d)))]))];
 
-    private async Task<OwnBookingInfo?> FindOwnOverlapAsync(Guid userId, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken)
+    private async Task<OwnBookingInfo?> FindOwnOverlapAsync(
+        Guid userId, DateTimeOffset startUtc, DateTimeOffset endUtc, Guid? ignore, CancellationToken cancellationToken)
     {
         var row = await (
                 from b in db.Bookings.AsNoTracking()
@@ -188,6 +192,7 @@ public sealed class DeskAvailabilityQueries(
                 join f in db.Floors on a.FloorId equals f.Id
                 join s in db.Sites on d.SiteId equals s.Id
                 where b.UserId == userId && b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc
+                      && (ignore == null || b.Id != ignore)
                 orderby b.StartUtc
                 select new { b.Id, d.Code, SiteName = s.Name, FloorName = f.Name, s.TimeZoneId, b.StartUtc, b.EndUtc })
             .FirstOrDefaultAsync(cancellationToken)

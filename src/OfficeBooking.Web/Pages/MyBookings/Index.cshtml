@@ -1,15 +1,180 @@
 @page
 @model OfficeBooking.Web.Pages.MyBookings.IndexModel
+@using System.Globalization
+@using OfficeBooking.Application.Bookings
 @{
     ViewData["Title"] = "My bookings";
+    var list = Model.List;
+    var upcoming = list.Tab == MyBookingsTab.Upcoming;
+    var inv = CultureInfo.InvariantCulture;
+
+    string Where(MyBookingItem b) => $"{b.AreaName} · {b.FloorName} · {b.BuildingName}, {b.SiteName}";
+    string When(MyBookingItem b) => BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal);
+
+    void CancelFields(MyBookingItem? booking)
+    {
+        <input type="hidden" name="BookingId" value="@booking?.Id" />
+        <input type="hidden" name="RowVersion" value="@booking?.RowVersion" />
+        <input type="hidden" name="Tab" value="@list.Tab" />
+        <input type="hidden" name="ListPage" value="@list.Page" />
+    }
 }
 
 <div class="ob-page-header">
     <div>
         <h1>My bookings</h1>
-        <p class="ob-lead">Your upcoming and past desk bookings.</p>
+        <p class="ob-lead">Your upcoming desk bookings and your booking history. Times are local to each site.</p>
     </div>
+    <a class="btn btn-primary" asp-page="/Index"><i class="bi bi-plus-lg" aria-hidden="true"></i> Book a desk</a>
 </div>
 
-<partial name="_ComingSoon" model="@(new ComingSoon("bi-calendar-check", "No bookings to show yet",
-    "Upcoming bookings, history, cancelling and rescheduling will be available here soon."))" />
+<ul class="nav nav-tabs mb-3" data-testid="my-bookings-tabs">
+    <li class="nav-item">
+        <a class="nav-link@(upcoming ? " active" : "")" aria-current="@(upcoming ? "page" : null)"
+           asp-page="/MyBookings/Index" data-testid="tab-upcoming">
+            Upcoming <span class="badge rounded-pill text-bg-light border ms-1">@list.UpcomingCount</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link@(upcoming ? "" : " active")" aria-current="@(upcoming ? null : "page")"
+           asp-page="/MyBookings/Index" asp-all-route-data="IndexModel.RouteFor(MyBookingsTab.History)" data-testid="tab-history">
+            History <span class="badge rounded-pill text-bg-light border ms-1">@list.HistoryCount</span>
+        </a>
+    </li>
+</ul>
+
+@if (Model.ConfirmCancel is { } confirm)
+{
+    <div class="card border-danger mb-3" id="confirm" data-testid="confirm-cancel-inline">
+        <form method="post" asp-page-handler="Cancel" class="card-body d-flex flex-wrap align-items-center gap-3">
+            @{ CancelFields(confirm); }
+            <div class="flex-grow-1">
+                <div class="fw-semibold">Cancel the booking of desk @confirm.DeskLabel?</div>
+                <div class="text-body-secondary small">@Where(confirm) · @When(confirm)</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary" asp-page="/MyBookings/Index" asp-all-route-data="IndexModel.RouteFor(list.Tab, list.Page)">Keep booking</a>
+                <button type="submit" class="btn btn-danger" data-testid="confirm-cancel">Cancel booking</button>
+            </div>
+        </form>
+    </div>
+}
+
+@if (list.Items.Count == 0)
+{
+    <div class="ob-state" data-testid="my-bookings-empty">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi @(upcoming ? "bi-calendar-plus" : "bi-clock-history")"></i></div>
+        @if (upcoming)
+        {
+            <h2 class="h4">No upcoming bookings</h2>
+            <p>When you book a desk it shows up here, and you can cancel or move it.</p>
+            <a class="btn btn-primary" asp-page="/Index">Book a desk</a>
+        }
+        else
+        {
+            <h2 class="h4">No booking history yet</h2>
+            <p class="mb-0">Past and cancelled bookings are kept here.</p>
+        }
+    </div>
+}
+else
+{
+    <ul class="list-unstyled ob-booking-list mb-3" data-testid="my-bookings-list">
+        @foreach (var b in list.Items)
+        {
+            <li class="card ob-booking@(b.IsActive ? "" : " is-past")" data-testid="booking" data-booking-id="@b.Id" data-state="@b.State">
+                <div class="card-body">
+                    <div class="ob-booking-date" aria-hidden="true">
+                        <span class="ob-booking-day">@b.StartLocal.ToString("%d", inv)</span>
+                        <span class="ob-booking-month">@b.StartLocal.ToString("MMM", inv)</span>
+                    </div>
+                    <div class="ob-booking-main">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h2 class="h6 mb-0 fw-semibold">Desk @b.DeskLabel</h2>
+                            <span class="badge @BookingDisplay.StateBadge(b.State)">@BookingDisplay.StateLabel(b.State)</span>
+                        </div>
+                        <div class="ob-booking-when">@When(b) <span class="text-body-secondary small">(@b.TimeZoneId)</span></div>
+                        <div class="text-body-secondary small">@Where(b)</div>
+                        @if (b.State == MyBookingState.Cancelled && b.CancelledLocal is { } cancelledAt)
+                        {
+                            <div class="text-body-secondary small" data-testid="cancelled-info">
+                                Cancelled @BookingDisplay.FormatDate(cancelledAt) at @cancelledAt.ToString("HH:mm", inv)@(b.CancelledByOther ? " by an administrator" : "").
+                            </div>
+                        }
+                        @if (b.IsActive && !b.CanChange && b.ChangeBlockedReason is { } reason)
+                        {
+                            <div class="small text-warning-emphasis mt-1" data-testid="change-blocked">
+                                <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Can no longer be changed: @reason
+                            </div>
+                        }
+                    </div>
+                    @if (b.IsActive && b.CanChange)
+                    {
+                        <div class="ob-booking-actions">
+                            <a class="btn btn-sm btn-outline-primary" asp-page="/MyBookings/Reschedule" asp-route-id="@b.Id" data-testid="reschedule">
+                                <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Reschedule
+                            </a>
+                            <a class="btn btn-sm btn-outline-danger" asp-page="/MyBookings/Index"
+                               asp-all-route-data="IndexModel.RouteFor(list.Tab, list.Page, b.Id)" asp-fragment="confirm"
+                               data-ob-cancel="@b.Id" data-ob-version="@b.RowVersion"
+                               data-ob-label="@b.DeskLabel" data-ob-when="@When(b)" data-ob-where="@Where(b)" data-testid="cancel">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i> Cancel
+                            </a>
+                        </div>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+
+    @if (list.PageCount > 1)
+    {
+        <nav aria-label="Booking pages">
+            <ul class="pagination">
+                <li class="page-item@(list.Page <= 1 ? " disabled" : "")">
+                    <a class="page-link" asp-page="/MyBookings/Index" asp-all-route-data="IndexModel.RouteFor(list.Tab, list.Page - 1)">Previous</a>
+                </li>
+                <li class="page-item disabled"><span class="page-link">Page @list.Page of @list.PageCount</span></li>
+                <li class="page-item@(list.Page >= list.PageCount ? " disabled" : "")">
+                    <a class="page-link" asp-page="/MyBookings/Index" asp-all-route-data="IndexModel.RouteFor(list.Tab, list.Page + 1)" data-testid="next-page">Next</a>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+@if (list.Items.Any(b => b.CanChange))
+{
+    <div class="modal fade" id="cancel-modal" tabindex="-1" aria-labelledby="cancel-modal-title" aria-hidden="true" data-testid="cancel-modal">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" asp-page-handler="Cancel" class="modal-content">
+                @{ CancelFields(null); }
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="cancel-modal-title">Cancel booking?</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <dl class="ob-details mb-0">
+                        <dt>Desk</dt>
+                        <dd data-ob-field="label"></dd>
+                        <dt>Where</dt>
+                        <dd data-ob-field="where"></dd>
+                        <dt>When</dt>
+                        <dd data-ob-field="when"></dd>
+                    </dl>
+                    <p class="text-body-secondary small mt-3 mb-0">The desk becomes free for others. The booking stays in your history.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep booking</button>
+                    <button type="submit" class="btn btn-danger" data-testid="modal-cancel">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i> Cancel booking
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/my-bookings.js" asp-append-version="true"></script>
+}

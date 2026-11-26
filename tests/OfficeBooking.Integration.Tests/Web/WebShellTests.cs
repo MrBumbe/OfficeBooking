@@ -24,8 +24,10 @@ public partial class WebShellTests(PostgresWebApplicationFactory factory)
 
         var html = await GetStringAsync(client, path, HttpStatusCode.OK);
 
-        Assert.Contains("aria-label=\"Main navigation\"", html, StringComparison.Ordinal);
-        var activeLinks = ActiveNavLink().Matches(html).Select(m => m.Groups["text"].Value).ToList();
+        var navStart = html.IndexOf("aria-label=\"Main navigation\"", StringComparison.Ordinal);
+        Assert.True(navStart >= 0, "main navigation missing");
+        var nav = html[navStart..html.IndexOf("</nav>", navStart, StringComparison.Ordinal)]; // pages may have their own tabs
+        var activeLinks = ActiveNavLink().Matches(nav).Select(m => m.Groups["text"].Value).ToList();
         var active = Assert.Single(activeLinks);
         Assert.Contains(linkText, active, StringComparison.Ordinal);
     }

@@ -92,11 +92,11 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
         if (result.Succeeded)
         {
             var booking = result.Booking!;
-            TempData.AddStatusMessage(StatusLevel.Success, $"Desk {booking.DeskCode} booked for {FormatSlot(booking.StartLocal, booking.EndLocal)}.");
+            TempData.AddStatusMessage(StatusLevel.Success, $"Desk {booking.DeskCode} booked for {BookingDisplay.FormatSlot(booking.StartLocal, booking.EndLocal)}.");
         }
         else
         {
-            TempData.AddStatusMessage(result.Outcome == BookingOutcome.Conflict ? StatusLevel.Warning : StatusLevel.Danger, result.Message!);
+            TempData.AddFailure(result);
         }
 
         return RedirectToGrid(form);
@@ -119,18 +119,6 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
 
         return values;
     }
-
-    /// <summary>"Thu 26 Nov 2026, 08:00–17:00" (site local time).</summary>
-    public static string FormatSlot(DateTime startLocal, DateTime endLocal) =>
-        string.Create(CultureInfo.InvariantCulture, $"{startLocal:ddd d MMM yyyy}, {startLocal:HH:mm}–{endLocal:HH:mm}");
-
-    public static string SlotLabel(BookingSlot slot) => slot switch
-    {
-        BookingSlot.FullDay => "Full day",
-        BookingSlot.Morning => "Morning",
-        BookingSlot.Afternoon => "Afternoon",
-        _ => "Custom time",
-    };
 
     /// <summary>
     /// Picks site, building and floor from the query (a higher level wins when the lower one does not belong to it, so
@@ -191,7 +179,7 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
         return RedirectToPage("/Index", values);
     }
 
-    private static void AddSlot(Dictionary<string, string> values, DateOnly? date, BookingSlot? slot, TimeOnly? start, TimeOnly? end)
+    internal static void AddSlot(Dictionary<string, string> values, DateOnly? date, BookingSlot? slot, TimeOnly? start, TimeOnly? end)
     {
         if (date is { } d)
         {

@@ -544,6 +544,29 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** a SQL Server provider needs an `IBookingWriteLock` with `sp_getapplock`. T16 reuses the result
   messages; T17/T17b reuse `IDeskAvailabilityQueries` statuses and the desk tile styles.
 
+## ADR-035 – My bookings: list, cancel, reschedule (T16)
+- **Date:** 2026-11-26 · **Status:** Accepted
+- **Decision:**
+  - `IMyBookingsQueries` (Application/Bookings) returns only the signed-in user's own bookings – also for admins (managing
+    other users' bookings gets its own UI later). Tabs: **Upcoming** = active and not ended (soonest first, incl. ongoing
+    ones shown as "In progress"); **History** = everything else (cancelled, completed, no-show, active-but-ended shown as
+    "Completed"), most recent first. Pages of 20 (`?p=`; `page` is reserved by Razor Pages), out-of-range pages clamped.
+  - Each item says whether it can be changed now (`CanChange`) with the same rule as `BookingService`: owners are bound by
+    the site's cancellation cutoff (cancel and reschedule), managers of the site are not. A blocked item shows the policy
+    message instead of the buttons; the service still enforces the rule on post.
+  - **Cancel:** confirmation dialog (`my-bookings.js`; `?cancel=` inline confirmation without JavaScript) → POST with the
+    row version the user saw → `IBookingService.CancelAsync` → PRG back to the same tab + toast. Cancelled bookings stay
+    in the history ("cancelled by an administrator" when someone else cancelled them).
+  - **Reschedule:** `/MyBookings/Reschedule/{id}` – 404 for bookings of other users. Same site only (floors of the
+    booking's site); the current slot is preselected (`MyBookingsQueries.CurrentRequest`: matching named slot, else custom
+    times when allowed, else the first allowed slot). The grid uses `BookingSelection.IgnoreBookingId` so the booking
+    being moved neither blocks its desk, nor counts as an own overlap or towards `MaxActiveBookingsPerUser`; only an own
+    booking can be ignored. The current desk is marked "current". POST → `RescheduleAsync` with the row version.
+  - Shared booking UI: partials `_SlotPicker` and `_DeskGrid` (model `Ui/DeskGrid`), texts/formatting in
+    `Ui/BookingDisplay` (outcome → toast: conflict = warning, other failures = danger).
+- **Consequences:** moving a booking to another site means cancel + book again for now. A manager view of other users'
+  bookings (T21 or own task) can reuse `MyBookingItem`-like rows with a site-scoped query.
+
 ---
 
 ## Open questions (to clarify with product owner)

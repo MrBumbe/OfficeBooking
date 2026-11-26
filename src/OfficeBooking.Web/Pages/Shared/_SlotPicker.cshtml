@@ -1,0 +1,59 @@
+@model OfficeBooking.Application.Bookings.FloorAvailability
+@using System.Globalization
+@using OfficeBooking.Domain.Policies
+@* Date + time fields of a booking filter form (T15/T16); the options come from the site's effective policy. booking.js
+   shows/enables the custom times when "Custom time" is picked. *@
+@{
+    var a = Model;
+    var o = a.Options;
+    var inv = CultureInfo.InvariantCulture;
+    var isCustom = a.Request.Slot == BookingSlot.Custom;
+}
+<div class="col-12 col-md-4">
+    <label class="form-label" for="pick-date">Date</label>
+    <input class="form-control" type="date" id="pick-date" name="date" required
+           value="@a.Request.Date.ToString("yyyy-MM-dd", inv)"
+           min="@o.Today.ToString("yyyy-MM-dd", inv)" max="@o.LastDate.ToString("yyyy-MM-dd", inv)" />
+    <div class="form-text">
+        Up to @o.LastDate.ToString("d MMM yyyy", inv)@(o.AllowWeekends ? "" : ", weekdays only").
+    </div>
+</div>
+<div class="col-12 col-md-8">
+    <fieldset>
+        <legend class="form-label fs-6 mb-2">Time</legend>
+        <div class="d-flex flex-wrap gap-2 align-items-center" role="group">
+            @foreach (var slot in o.Slots)
+            {
+                var id = "slot-" + slot;
+                var hint = slot switch
+                {
+                    BookingSlot.FullDay => string.Create(inv, $"{o.WorkdayStart:HH:mm}–{o.WorkdayEnd:HH:mm}"),
+                    BookingSlot.Morning => string.Create(inv, $"{o.WorkdayStart:HH:mm}–{o.HalfDaySplit:HH:mm}"),
+                    BookingSlot.Afternoon => string.Create(inv, $"{o.HalfDaySplit:HH:mm}–{o.WorkdayEnd:HH:mm}"),
+                    _ => "pick times",
+                };
+                <input type="radio" class="btn-check" name="slot" id="@id" value="@slot" autocomplete="off" checked="@(a.Request.Slot == slot)" />
+                <label class="btn btn-outline-primary ob-slot" for="@id">
+                    @BookingDisplay.SlotLabel(slot) <span class="ob-slot-hint">@hint</span>
+                </label>
+            }
+        </div>
+    </fieldset>
+    @if (o.Slots.Contains(BookingSlot.Custom))
+    {
+        <div class="row g-2 mt-1@(isCustom ? "" : " d-none")" id="custom-times" data-testid="custom-times">
+            <div class="col-6 col-sm-4 col-lg-3">
+                <label class="form-label small mb-1" for="pick-start">From</label>
+                <input class="form-control" type="time" id="pick-start" name="start" step="900" disabled="@(!isCustom)"
+                       min="@o.WorkdayStart.ToString("HH:mm", inv)" max="@o.WorkdayEnd.ToString("HH:mm", inv)"
+                       value="@a.Request.Start?.ToString("HH:mm", inv)" />
+            </div>
+            <div class="col-6 col-sm-4 col-lg-3">
+                <label class="form-label small mb-1" for="pick-end">To</label>
+                <input class="form-control" type="time" id="pick-end" name="end" step="900" disabled="@(!isCustom)"
+                       min="@o.WorkdayStart.ToString("HH:mm", inv)" max="@o.WorkdayEnd.ToString("HH:mm", inv)"
+                       value="@a.Request.End?.ToString("HH:mm", inv)" />
+            </div>
+        </div>
+    }
+</div>

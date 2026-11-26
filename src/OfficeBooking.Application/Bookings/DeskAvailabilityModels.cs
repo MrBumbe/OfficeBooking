@@ -56,7 +56,17 @@ public sealed record FloorOption(Guid Id, string Name);
 /// What the user picked in the booking form; every part is optional – missing or not allowed parts are replaced by the
 /// site policy's defaults (<see cref="DeskAvailabilityQueries"/>).
 /// </summary>
-public sealed record BookingSelection(DateOnly? Date = null, BookingSlot? Slot = null, TimeOnly? Start = null, TimeOnly? End = null);
+/// <remarks>
+/// <c>IgnoreBookingId</c> is a booking of the current user that is being rescheduled (T16): it neither blocks its desk
+/// nor counts as an own overlapping or active booking, so the grid shows where it can be moved to. Other users' bookings
+/// are never ignored.
+/// </remarks>
+public sealed record BookingSelection(
+    DateOnly? Date = null,
+    BookingSlot? Slot = null,
+    TimeOnly? Start = null,
+    TimeOnly? End = null,
+    Guid? IgnoreBookingId = null);
 
 /// <summary>What the booking form may offer on a site (from its effective policy, dates in site local time).</summary>
 public sealed record BookingOptions(

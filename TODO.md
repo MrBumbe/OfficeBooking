@@ -214,9 +214,15 @@
   - Follow-ups: UI for managers to book for another user (service supports it) – T16 or later; T17 decides what the
     privacy setting reveals.
 
-- [ ] **T16 – My bookings** *(deps: T15)*
+- [x] **T16 – My bookings** *(deps: T15)*
   - Upcoming + history tabs, cancel (with cutoff rule), reschedule, empty states.
   - **Done when:** GUI tested; history retained after cancel.
+  - Done 2026-11-26 (ADR-035): `IMyBookingsQueries` (own bookings only, paged history, `CanChange` with the cutoff rule),
+    `/MyBookings` (tabs, cancel dialog `my-bookings.js` + no-JS fallback), `/MyBookings/Reschedule/{id}` (same site, grid
+    via `BookingSelection.IgnoreBookingId`, current desk marked). Shared partials `_DeskGrid`/`_SlotPicker`, `Ui/BookingDisplay`.
+    Tests: 96 domain, 78 application, 274 integration; GUI flow book → reschedule → cancel → history driven desktop + mobile.
+  - Follow-ups: manager UI to see/change other users' bookings on their sites (and book for others); reschedule to another
+    site (now: cancel + rebook).
 
 - [ ] **T17 – Occupancy by date** *(deps: T15)*
   - Per site/floor/date overview: occupancy %, per-area grid, who sits where (respecting privacy setting).
