@@ -9,6 +9,7 @@
     var plan = e.Plan;
     var inv = CultureInfo.InvariantCulture;
     ViewData["Title"] = $"Floor plan – {e.FloorName}";
+    ViewData["WideLayout"] = true;
     var crumb = new LocationBreadcrumb(e.Path, "Floor plan", ShowInactiveNotice: true);
     const string accept = ".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp";
     var maxMb = FloorPlan.MaxImageBytes / (1024 * 1024);
@@ -23,21 +24,29 @@
     </div>
 </div>
 
-<section class="card mb-4" aria-labelledby="plan-image-title" data-testid="plan-image-card">
-    <div class="card-header fw-semibold" id="plan-image-title"><i class="bi bi-image" aria-hidden="true"></i> Plan image</div>
-    <div class="card-body">
-        @if (plan is not null)
+@* With a plan the image card is one compact line (more room for the editor, T17i); replacing/removing folds out. *@
+<section class="card mb-3" aria-label="Plan image" data-testid="plan-image-card">
+    <details class="card-body py-2 ob-plan-image-details" open="@(plan is null)">
+        <summary class="d-flex flex-wrap align-items-center gap-2">
+            <i class="bi bi-image" aria-hidden="true"></i>
+            @if (plan is not null)
+            {
+                <span class="small min-w-0" data-testid="plan-info">
+                    <span class="fw-semibold">@(plan.FileName ?? "Plan image")</span>
+                    <span class="text-body-secondary"> · @plan.Width × @plan.Height px · @((plan.SizeBytes / 1024.0).ToString("0", inv)) kB · @plan.ContentType</span>
+                </span>
+                <span class="btn btn-sm btn-outline-secondary ms-auto" data-testid="plan-image-toggle"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Replace or remove image</span>
+            }
+            else
+            {
+                <span class="fw-semibold">Plan image</span>
+            }
+        </summary>
+        @if (plan is null)
         {
-            <p class="mb-3 small" data-testid="plan-info">
-                <span class="fw-semibold">@(plan.FileName ?? "Plan image")</span>
-                <span class="text-body-secondary"> · @plan.Width × @plan.Height px · @((plan.SizeBytes / 1024.0).ToString("0", inv)) kB · @plan.ContentType</span>
-            </p>
+            <p class="text-body-secondary mt-2" data-testid="plan-empty">This floor has no plan yet. Upload a PNG, JPEG or WebP image (max @maxMb MB), for example an export of the architect's drawing.</p>
         }
-        else
-        {
-            <p class="text-body-secondary" data-testid="plan-empty">This floor has no plan yet. Upload a PNG, JPEG or WebP image (max @maxMb MB), for example an export of the architect's drawing.</p>
-        }
-        <div class="d-flex flex-wrap align-items-end gap-3">
+        <div class="d-flex flex-wrap align-items-end gap-3 mt-3">
             <form method="post" asp-page-handler="Upload" asp-route-id="@e.FloorId" enctype="multipart/form-data" class="d-flex flex-wrap align-items-end gap-2" data-testid="plan-upload-form">
                 <div>
                     <label class="form-label" for="plan-file">@(plan is null ? "Image file" : "Replace image")</label>
@@ -58,7 +67,7 @@
                 </form>
             }
         </div>
-    </div>
+    </details>
 </section>
 
 @if (plan is not null)
@@ -68,49 +77,71 @@
     </noscript>
 
     <div class="ob-plan-editor" data-ob-editor data-testid="plan-editor">
-        <div class="row g-3">
-            <div class="col-12 col-lg-8">
-                <section class="card" aria-label="Plan">
-                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div class="d-flex flex-wrap gap-2">
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Edit mode">
-                                <input type="radio" class="btn-check" name="plan-mode" id="mode-desks" value="desks" checked autocomplete="off" />
-                                <label class="btn btn-outline-primary" for="mode-desks"><i class="bi bi-pin-map" aria-hidden="true"></i> Desks</label>
-                                <input type="radio" class="btn-check" name="plan-mode" id="mode-areas" value="areas" autocomplete="off" />
-                                <label class="btn btn-outline-primary" for="mode-areas"><i class="bi bi-bounding-box" aria-hidden="true"></i> Areas</label>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-success" data-ob-add-toggle aria-pressed="false" data-testid="plan-add-toggle"
-                                    disabled="@(e.Areas.Count == 0)" title="@(e.Areas.Count == 0 ? "Add an area to this floor first" : "Create desks by clicking the plan")">
-                                <i class="bi bi-plus-lg" aria-hidden="true"></i> Add desks
-                            </button>
+        <div class="ob-plan-workspace" data-ob-workspace>
+            <section class="card ob-plan-main" aria-label="Plan">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 ob-plan-toolbar">
+                    <div class="d-flex flex-wrap gap-2">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Edit mode">
+                            <input type="radio" class="btn-check" name="plan-mode" id="mode-desks" value="desks" checked autocomplete="off" />
+                            <label class="btn btn-outline-primary" for="mode-desks"><i class="bi bi-pin-map" aria-hidden="true"></i> Desks</label>
+                            <input type="radio" class="btn-check" name="plan-mode" id="mode-areas" value="areas" autocomplete="off" />
+                            <label class="btn btn-outline-primary" for="mode-areas"><i class="bi bi-bounding-box" aria-hidden="true"></i> Areas</label>
                         </div>
+                        <button type="button" class="btn btn-sm btn-outline-success" data-ob-add-toggle aria-pressed="false" data-testid="plan-add-toggle"
+                                disabled="@(e.Areas.Count == 0)" title="@(e.Areas.Count == 0 ? "Add an area first (New area)" : "Create desks by clicking the plan")">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add desks
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" data-ob-new-area-button data-testid="plan-new-area-button" title="Create an area and draw it on the plan">
+                            <i class="bi bi-plus-square-dotted" aria-hidden="true"></i> New area
+                        </button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
                         <div class="btn-group btn-group-sm" role="group" aria-label="Zoom" data-ob-plan-controls hidden>
-                            <button type="button" class="btn btn-outline-secondary" data-ob-zoom="out" aria-label="Zoom out" title="Zoom out"><i class="bi bi-zoom-out" aria-hidden="true"></i></button>
-                            <button type="button" class="btn btn-outline-secondary" data-ob-zoom="fit" aria-label="Fit to view" title="Fit to view"><i class="bi bi-arrows-angle-contract" aria-hidden="true"></i></button>
-                            <button type="button" class="btn btn-outline-secondary" data-ob-zoom="in" aria-label="Zoom in" title="Zoom in"><i class="bi bi-zoom-in" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" data-ob-zoom="out" aria-label="Zoom out" title="Zoom out (-)"><i class="bi bi-zoom-out" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-secondary ob-zoom-level" data-ob-zoom="fit" title="Fit the whole plan (0)" aria-label="Zoom level - fit the whole plan" data-testid="plan-zoom-level"><span data-ob-zoom-level>100%</span></button>
+                            <button type="button" class="btn btn-outline-secondary" data-ob-zoom="in" aria-label="Zoom in" title="Zoom in (+)"><i class="bi bi-zoom-in" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" data-ob-zoom-selection disabled aria-label="Zoom to the selection" title="Zoom to the selection (Z)" data-testid="plan-zoom-selection"><i class="bi bi-bullseye" aria-hidden="true"></i></button>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary" data-ob-save-shortcut hidden title="Save layout (Ctrl + S)" data-testid="plan-save-toolbar">
+                            <i class="bi bi-check-lg" aria-hidden="true"></i> Save
+                        </button>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="View">
+                            <button type="button" class="btn btn-outline-secondary d-none d-lg-inline-block" data-ob-panel-toggle aria-pressed="false" title="Hide the side panel" aria-label="Hide the side panel" data-testid="plan-panel-toggle"><i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" data-ob-fullscreen aria-pressed="false" title="Full screen (F)" aria-label="Full screen" data-testid="plan-fullscreen"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i></button>
                         </div>
                     </div>
-                    <div class="card-body p-2">
+                </div>
+                <div class="card-body p-2">
+                    <div class="ob-plan-frame">
                         <div class="ob-plan@(e.DeskFill == PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan data-ob-plan-editor style="--ob-plan-w: @plan.Width.ToString(inv); --ob-plan-h: @plan.Height.ToString(inv);" data-testid="plan-canvas">
                             <div class="ob-plan-stage" data-ob-plan-stage>
                                 <img class="ob-plan-image" src="@FloorPlanEndpoints.ImageUrl(plan.Id, plan.ImageVersion)" alt="Floor plan of @e.FloorName" width="@plan.Width" height="@plan.Height" draggable="false" />
                             </div>
                         </div>
-                        <p class="small text-body-secondary mt-2 mb-0" data-ob-editor-help aria-live="polite">Select a desk in the list, then click its place on the plan. Drag markers to move them.</p>
-                        <details class="small text-body-secondary mt-1" data-testid="plan-editor-keys">
-                            <summary>Mouse and keyboard</summary>
-                            <ul class="mb-0 ps-3">
-                                <li>Ctrl/Shift + click: select several desks (in the list or on the plan); dragging one moves them all.</li>
-                                <li>Arrow keys move the selection (Shift: larger steps), Delete takes it off the plan.</li>
-                                <li>Desk shapes: drag a corner to resize, the round handle to rotate – it snaps to 0/90/180/270° (hold Alt to rotate freely).</li>
-                                <li>Alt + arrow keys change width/depth, [ and ] rotate by 1° (Shift: 15°).</li>
-                                <li>Add desks: click the plan for a dot, drag for a shape; Esc stops adding. Ctrl + D copies the selection.</li>
-                            </ul>
-                        </details>
+                        <div class="ob-plan-minimap" data-ob-minimap hidden aria-hidden="true" title="Overview - click or drag to move there" data-testid="plan-minimap"
+                             style="aspect-ratio: @plan.Width.ToString(inv) / @plan.Height.ToString(inv);">
+                            <img src="@FloorPlanEndpoints.ImageUrl(plan.Id, plan.ImageVersion)" alt="" draggable="false" />
+                            <span class="ob-plan-minimap-view" data-ob-minimap-view></span>
+                        </div>
                     </div>
-                </section>
-            </div>
-            <div class="col-12 col-lg-4">
+                    <p class="small text-body-secondary mt-2 mb-0" data-ob-editor-help aria-live="polite">Select a desk in the list, then click its place on the plan. Drag markers to move them.</p>
+                    <details class="small text-body-secondary mt-1" data-testid="plan-editor-keys">
+                        <summary>Mouse and keyboard</summary>
+                        <ul class="mb-0 ps-3">
+                            <li>Mouse wheel zooms at the pointer; + / &minus; zoom, 0 fits the whole plan, Z zooms to the selection, F toggles full screen.</li>
+                            <li>Move around: drag with the middle mouse button, or hold Space and drag &ndash; or drag the frame in the overview. Zoomed in, dragging an empty spot moves the plan too.</li>
+                            <li>Touch: pinch to zoom, two fingers to move.</li>
+                            <li>Ctrl/Shift + click: select several desks (in the list or on the plan); dragging one moves them all.</li>
+                            <li>Arrow keys move the selection (Shift: larger steps), Delete takes it off the plan.</li>
+                            <li>Desk shapes: drag a corner to resize, the round handle to rotate &ndash; it snaps to 0/90/180/270&deg; (hold Alt to rotate freely).</li>
+                            <li>Alt + arrow keys change width/depth, [ and ] rotate by 1&deg; (Shift: 15&deg;).</li>
+                            <li>Add desks: click the plan for a dot, drag for a shape; Esc stops adding. Ctrl + D copies the selection.</li>
+                            <li>New area: name it, then drag on the plan to draw its rectangle. Desks drawn inside it go into it.</li>
+                        </ul>
+                    </details>
+                </div>
+            </section>
+            <aside class="ob-plan-side" aria-label="Editor panel" data-ob-side>
                 <section class="card mb-3 border-success" aria-label="Add desks" data-ob-add-panel hidden data-testid="plan-add-panel">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
@@ -164,6 +195,21 @@
                             </div>
                         </div>
                         <div class="invalid-feedback d-block small" id="new-code-error" data-ob-new-error aria-live="polite"></div>
+                    </div>
+                    <div class="card-body border-top pt-2" data-ob-area-panel hidden data-testid="plan-area-panel">
+                        <label class="form-label small mb-0" for="area-name">Area name</label>
+                        <input class="form-control form-control-sm" type="text" id="area-name" maxlength="@Area.NameMaxLength" autocomplete="off"
+                               data-ob-area-name data-testid="plan-area-name" aria-describedby="area-name-error" />
+                        <div class="invalid-feedback d-block small" id="area-name-error" data-ob-area-error aria-live="polite"></div>
+                        <div class="small text-body-secondary mt-1" data-ob-area-note></div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <a class="btn btn-sm btn-outline-secondary" href="#" data-ob-area-link hidden data-testid="plan-area-link">
+                                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Area page
+                            </a>
+                            <button type="button" class="btn btn-sm btn-outline-danger" data-ob-discard-area hidden data-testid="plan-discard-area">
+                                <i class="bi bi-trash" aria-hidden="true"></i> Discard new area
+                            </button>
+                        </div>
                     </div>
                     <div class="card-body border-top pt-2" data-ob-copy-panel hidden data-testid="plan-copy-panel">
                         <div class="small text-body-secondary mb-2">Copy the selection (with size and rotation) and give the copies the next free codes.</div>
@@ -239,7 +285,7 @@
                     {
                         <div class="card-body small text-body-secondary" data-ob-no-desks data-testid="plan-no-desks">
                             @(e.Areas.Count == 0
-                                ? "This floor has no areas yet. Add an area on the floor page, then create its desks here with Add desks."
+                                ? "This floor has no areas yet. Create one with New area, then create its desks with Add desks."
                                 : "This floor has no desks yet. Use Add desks to create them on the plan.")
                         </div>
                     }
@@ -272,7 +318,7 @@
                         {
                             <li class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2" role="button" tabindex="0"
                                 data-ob-item="@area.Id" data-testid="plan-area-item">
-                                <span class="fw-medium text-truncate">@area.Name@(area.IsActive ? "" : " (inactive)")</span>
+                                <span class="fw-medium text-truncate" data-ob-area-label>@area.Name@(area.IsActive ? "" : " (inactive)")</span>
                                 <span class="badge" data-ob-badge></span>
                             </li>
                         }
@@ -289,7 +335,7 @@
                         </button>
                     </div>
                 </form>
-            </div>
+            </aside>
         </div>
     </div>
 

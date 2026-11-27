@@ -174,7 +174,8 @@
     <partial name="_StatusMessages" />
 
     <main id="main" class="ob-main" role="main" tabindex="-1">
-        <div class="container-xl">
+        @* Pages that need the whole window width (the floor plan editor, T17i) set ViewData["WideLayout"]. *@
+        <div class="@(ViewData["WideLayout"] is true ? "container-fluid ob-container-wide" : "container-xl")">
             @RenderBody()
         </div>
     </main>

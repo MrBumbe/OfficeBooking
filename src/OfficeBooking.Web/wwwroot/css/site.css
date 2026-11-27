@@ -1182,13 +1182,169 @@ body {
 }
 
 @media (min-width: 992px) {
-  .ob-plan-editor .ob-plan {
-    width: min(100%, calc(75vh * var(--ob-plan-w) / var(--ob-plan-h)));
-  }
-
   .ob-plan-list {
     max-height: 50vh;
   }
+}
+
+/* Floor plan editor workspace (T17i): the plan fills the window (wide page container), the side panel sits beside it
+   (sticky, own scroll) and can be hidden; full screen covers the whole window. The image is fitted inside the plan
+   viewport by floor-plan.js, so the viewport no longer follows the image's aspect ratio. */
+.ob-container-wide {
+  max-width: 120rem;
+}
+
+.ob-plan-editor {
+  scroll-margin-top: calc(var(--ob-header-height, 4rem) + .5rem);
+}
+
+.ob-plan-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.ob-plan-editor {
+  --ob-editor-plan-h: max(20rem, 68dvh);
+}
+
+.ob-plan-editor .ob-plan {
+  width: 100%;
+  height: var(--ob-editor-plan-h);
+  aspect-ratio: auto;
+  margin: 0;
+  background: #eef0f3;
+}
+
+.ob-plan-frame {
+  position: relative;
+}
+
+/* Narrow screens: the plan keeps the image's proportions (no empty bands on a phone), at least 16rem tall. */
+@media (max-width: 991.98px) {
+  .ob-plan-editor:not(.is-fullscreen) .ob-plan {
+    height: auto;
+    min-height: 16rem;
+    max-height: var(--ob-editor-plan-h);
+    aspect-ratio: var(--ob-plan-w) / var(--ob-plan-h);
+  }
+}
+
+.ob-plan-image-details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.ob-plan-image-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .ob-plan-editor {
+    --ob-editor-plan-h: max(26rem, calc(100dvh - var(--ob-header-height, 4rem) - 9.5rem));
+  }
+
+  .ob-plan-workspace {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  .ob-plan-workspace.is-panel-hidden {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ob-plan-workspace.is-panel-hidden .ob-plan-side {
+    display: none;
+  }
+
+  .ob-plan-side {
+    position: sticky;
+    top: calc(var(--ob-header-height, 4rem) + 1rem);
+    max-height: calc(100dvh - var(--ob-header-height, 4rem) - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ob-plan-side .ob-plan-list {
+    max-height: 40vh;
+  }
+}
+
+.ob-plan-editor.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1045;
+  padding: .75rem;
+  overflow-y: auto;
+  background: var(--ob-bg);
+  --ob-editor-plan-h: max(16rem, calc(100dvh - 10rem));
+}
+
+@media (min-width: 992px) {
+  .ob-plan-editor.is-fullscreen {
+    --ob-editor-plan-h: calc(100dvh - 7.5rem);
+  }
+
+  .ob-plan-editor.is-fullscreen .ob-plan-side {
+    top: 0;
+    max-height: calc(100dvh - 1.5rem);
+  }
+}
+
+body.ob-editor-fullscreen {
+  overflow: hidden;
+}
+
+.ob-plan-editor.is-pan-ready .ob-plan,
+.ob-plan-editor.is-pan-ready .ob-plan * {
+  cursor: grab !important;
+}
+
+.ob-plan-editor .ob-plan.is-panning,
+.ob-plan-editor .ob-plan.is-panning * {
+  cursor: grabbing !important;
+}
+
+.ob-zoom-level {
+  min-width: 3.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Overview map: the whole plan small, the visible part framed; click or drag on it to move there. */
+.ob-plan-minimap {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  z-index: 6;
+  width: clamp(7rem, 18%, 13rem);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border);
+  border-radius: .375rem;
+  box-shadow: var(--ob-shadow-md);
+  opacity: .92;
+  touch-action: none;
+  user-select: none;
+}
+
+.ob-plan-minimap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ob-plan-minimap-view {
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ob-primary) 12%, transparent);
+  border: 2px solid var(--ob-primary);
+  border-radius: 2px;
+}
+
+.ob-plan-editor .ob-plan-area.is-new {
+  border-color: var(--ob-success, #198754);
 }
 
 /* Audit log (T19): action badges reuse the .ob-level shape; diff table marks old/new values. */

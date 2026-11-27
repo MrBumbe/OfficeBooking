@@ -206,16 +206,26 @@ public sealed partial class FloorPlanAdminService(
 
         if (input.Desks.Count > FloorPlanLayoutInput.MaxItems || input.Areas.Count > FloorPlanLayoutInput.MaxItems
             || input.NewDesks.Count > FloorPlanLayoutInput.MaxNewDesks
-            || input.DeleteDeskIds.Count > FloorPlanLayoutInput.MaxItems || input.DeactivateDeskIds.Count > FloorPlanLayoutInput.MaxItems)
+            || input.DeleteDeskIds.Count > FloorPlanLayoutInput.MaxItems || input.DeactivateDeskIds.Count > FloorPlanLayoutInput.MaxItems
+            || input.NewAreas.Count > FloorPlanLayoutInput.MaxAreaChanges || input.RenameAreas.Count > FloorPlanLayoutInput.MaxAreaChanges)
         {
             return Rejected("TooMany", "The layout has too many items.");
         }
 
+        // New areas first (T17i): the layout refers to them by their temporary keys, which become their real ids.
+        var areaChanges = await PrepareAreaChangesAsync(floorId, input, cancellationToken).ConfigureAwait(false);
+        if (areaChanges.Error is { } areaError)
+        {
+            return areaError;
+        }
+
+        input = areaChanges.Remap(input);
         var deskIds = input.Desks.Select(d => d.DeskId).ToList();
-        var areaIds = input.Areas.Select(a => a.AreaId).ToList();
+        var areaIds = input.Areas.Select(a => a.AreaId).Where(id => !areaChanges.CreatedIds.Contains(id)).ToList();
+        var shapeIds = input.Areas.Select(a => a.AreaId).ToList();
         var deleteIds = input.DeleteDeskIds.ToHashSet();
         var deactivateIds = input.DeactivateDeskIds.ToHashSet();
-        if (deskIds.Distinct().Count() != deskIds.Count || areaIds.Distinct().Count() != areaIds.Count
+        if (deskIds.Distinct().Count() != deskIds.Count || shapeIds.Distinct().Count() != shapeIds.Count
             || deleteIds.Count != input.DeleteDeskIds.Count || deactivateIds.Count != input.DeactivateDeskIds.Count)
         {
             return Rejected("Duplicate", "A desk or area appears more than once in the layout.");
@@ -240,7 +250,8 @@ public sealed partial class FloorPlanAdminService(
             return Rejected("OtherFloor", "The layout contains desks or areas that are not on this floor. Reload the page and try again.");
         }
 
-        var deskChanges = await PrepareDeskChangesAsync(floorId, floor!.Path.SiteId, input, deleteIds, deactivateIds, cancellationToken).ConfigureAwait(false);
+        var deskChanges = await PrepareDeskChangesAsync(
+            floorId, floor!.Path.SiteId, input, deleteIds, deactivateIds, areaChanges.CreatedIds, cancellationToken).ConfigureAwait(false);
         if (deskChanges.Error is { } changeError)
         {
             return changeError;
@@ -252,6 +263,7 @@ public sealed partial class FloorPlanAdminService(
             .ConfigureAwait(false);
         var shapes = await db.FloorPlanAreas.Where(s => s.FloorPlanId == plan.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+        areaChanges.Apply(db);
         try
         {
             ApplyDesks(plan.Id, input.Desks, placements);
@@ -284,8 +296,166 @@ public sealed partial class FloorPlanAdminService(
             LogDesksChanged(plan.Id, deskChanges.Created.Count, deskChanges.Deleted.Count, deskChanges.Deactivated.Count);
         }
 
+        if (areaChanges.HasChanges)
+        {
+            LogAreasChanged(plan.Id, areaChanges.Created.Count, areaChanges.Renamed.Count);
+        }
+
         return AdminResult<FloorPlanLayoutSaved>.Ok(new FloorPlanLayoutSaved(
-            deskCount, input.Areas.Count, deskChanges.Created.Count, deskChanges.Deleted.Count, deskChanges.Deactivated.Count));
+            deskCount, input.Areas.Count, deskChanges.Created.Count, deskChanges.Deleted.Count, deskChanges.Deactivated.Count)
+        {
+            CreatedAreas = areaChanges.Created.Count,
+            RenamedAreas = areaChanges.Renamed.Count,
+        });
+    }
+
+    // ---- area changes from the editor (T17i, ADR-045) ---------------------------------------------------------------
+
+    /// <summary>
+    /// Validates the editor's new and renamed areas with the floor page's rules: a name (trimmed, max length) unique on
+    /// the floor ignoring case – also among each other – and only areas of <b>this</b> floor (read from the database) may
+    /// be renamed. New areas are appended to the floor's order. Nothing is changed or tracked until <see cref="AreaChanges.Apply"/>.
+    /// </summary>
+    private async Task<AreaChanges> PrepareAreaChangesAsync(Guid floorId, FloorPlanLayoutInput input, CancellationToken cancellationToken)
+    {
+        var changes = new AreaChanges();
+        if (input.NewAreas.Count == 0 && input.RenameAreas.Count == 0)
+        {
+            return changes;
+        }
+
+        var floorAreas = await db.Areas.Where(a => a.FloorId == floorId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var byId = floorAreas.ToDictionary(a => a.Id);
+        var keys = input.NewAreas.Select(a => a.Key).ToList();
+        var renameIds = input.RenameAreas.Select(r => r.AreaId).ToList();
+        if (keys.Distinct().Count() != keys.Count || renameIds.Distinct().Count() != renameIds.Count || keys.Contains(Guid.Empty))
+        {
+            return changes.Fail(Rejected("Duplicate", "A desk or area appears more than once in the layout."));
+        }
+
+        if (renameIds.Any(id => !byId.ContainsKey(id)))
+        {
+            return changes.Fail(Rejected("RenameArea.OtherFloor", "Only areas of this floor can be renamed here. Reload the page and try again."));
+        }
+
+        // Keys are fresh ids from the editor: one that names an existing area (of any floor) is refused.
+        if (await db.Areas.AnyAsync(a => keys.Contains(a.Id), cancellationToken).ConfigureAwait(false))
+        {
+            return changes.Fail(Rejected("NewArea.KeyTaken", "A new area clashes with an existing one. Reload the page and try again."));
+        }
+
+        // The floor's names after the save: renamed areas get their new name, new areas are added.
+        var names = floorAreas.ToDictionary(a => a.Id, a => a.Name);
+        var newNames = new List<(Guid Key, string Name)>();
+        foreach (var rename in input.RenameAreas)
+        {
+            var name = rename.Name?.Trim() ?? string.Empty;
+            if (ValidateAreaName(name) is { } error)
+            {
+                return changes.Fail(Rejected("RenameArea." + error.Code, $"Area {byId[rename.AreaId].Name}: {error.Message}"));
+            }
+
+            names[rename.AreaId] = name;
+        }
+
+        foreach (var area in input.NewAreas)
+        {
+            var name = area.Name?.Trim() ?? string.Empty;
+            if (ValidateAreaName(name) is { } error)
+            {
+                return changes.Fail(Rejected("NewArea." + error.Code, "New area: " + error.Message));
+            }
+
+            newNames.Add((area.Key, name));
+        }
+
+        var repeated = names.Values.Concat(newNames.Select(n => n.Name))
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (repeated.Count > 0)
+        {
+            return changes.Fail(Rejected("AreaNameTaken", $"Each area on this floor needs its own name: {CodeList(repeated)} is used more than once."));
+        }
+
+        foreach (var rename in input.RenameAreas)
+        {
+            var area = byId[rename.AreaId];
+            if (!string.Equals(area.Name, names[area.Id], StringComparison.Ordinal))
+            {
+                changes.Renamed.Add((area, names[area.Id]));
+            }
+        }
+
+        // One area taking over another's current name in the same save (a swap) would trip the unique index halfway.
+        var renamedIds = changes.Renamed.Select(r => r.Area.Id).ToHashSet();
+        var takenOver = changes.Renamed
+            .Where(r => floorAreas.Any(a => a.Id != r.Area.Id && renamedIds.Contains(a.Id) && string.Equals(a.Name, r.Name, StringComparison.OrdinalIgnoreCase)))
+            .Select(r => r.Name)
+            .ToList();
+        if (takenOver.Count > 0)
+        {
+            return changes.Fail(Rejected(
+                "RenameArea.Swap",
+                $"{CodeList(takenOver)} is still the name of another area until this save. Rename that area to something else and save first."));
+        }
+
+        var sortOrder = floorAreas.Count == 0 ? 0 : floorAreas.Max(a => a.SortOrder);
+        foreach (var (key, name) in newNames)
+        {
+            var area = Area.Create(floorId, name, ++sortOrder);
+            changes.Created.Add(area);
+            changes.KeyToId[key] = area.Id;
+        }
+
+        return changes;
+    }
+
+    private static (string Code, string Message)? ValidateAreaName(string name) =>
+        name.Length == 0 ? ("Required", "Enter a name.")
+        : name.Length > Area.NameMaxLength ? ("TooLong", $"The name can be at most {Area.NameMaxLength} characters.")
+        : null;
+
+    private sealed class AreaChanges
+    {
+        public List<Area> Created { get; } = [];
+
+        public List<(Area Area, string Name)> Renamed { get; } = [];
+
+        public Dictionary<Guid, Guid> KeyToId { get; } = [];
+
+        public HashSet<Guid> CreatedIds => [.. KeyToId.Values];
+
+        public AdminResult<FloorPlanLayoutSaved>? Error { get; private set; }
+
+        public bool HasChanges => Created.Count + Renamed.Count > 0;
+
+        public AreaChanges Fail(AdminResult<FloorPlanLayoutSaved> error)
+        {
+            Error = error;
+            return this;
+        }
+
+        /// <summary>The layout with the new areas' keys replaced by their ids.</summary>
+        public FloorPlanLayoutInput Remap(FloorPlanLayoutInput input) => KeyToId.Count == 0
+            ? input
+            : input with
+            {
+                Areas = [.. input.Areas.Select(a => KeyToId.TryGetValue(a.AreaId, out var id) ? a with { AreaId = id } : a)],
+                NewDesks = [.. input.NewDesks.Select(d => KeyToId.TryGetValue(d.AreaId, out var id) ? d with { AreaId = id } : d)],
+            };
+
+        public void Apply(IAppDbContext db)
+        {
+            foreach (var (area, name) in Renamed)
+            {
+                area.Update(name, area.SortOrder);
+            }
+
+            db.Areas.AddRange(Created);
+        }
     }
 
     // ---- desk changes from the editor (T17h, ADR-043) ---------------------------------------------------------------
@@ -301,6 +471,7 @@ public sealed partial class FloorPlanAdminService(
         FloorPlanLayoutInput input,
         HashSet<Guid> deleteIds,
         HashSet<Guid> deactivateIds,
+        HashSet<Guid> createdAreaIds,
         CancellationToken cancellationToken)
     {
         var changes = new DeskChanges();
@@ -309,7 +480,7 @@ public sealed partial class FloorPlanAdminService(
             return changes;
         }
 
-        var newAreaIds = input.NewDesks.Select(d => d.AreaId).Distinct().ToList();
+        var newAreaIds = input.NewDesks.Select(d => d.AreaId).Where(id => !createdAreaIds.Contains(id)).Distinct().ToList();
         var floorAreas = await db.Areas.CountAsync(a => a.FloorId == floorId && newAreaIds.Contains(a.Id), cancellationToken).ConfigureAwait(false);
         if (floorAreas != newAreaIds.Count)
         {
@@ -555,6 +726,9 @@ public sealed partial class FloorPlanAdminService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Floor plan {FloorPlanId} editor desk changes saved: {CreatedCount} created, {DeletedCount} deleted, {DeactivatedCount} deactivated")]
     private partial void LogDesksChanged(Guid floorPlanId, int createdCount, int deletedCount, int deactivatedCount);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Floor plan {FloorPlanId} editor area changes saved: {CreatedCount} created, {RenamedCount} renamed")]
+    private partial void LogAreasChanged(Guid floorPlanId, int createdCount, int renamedCount);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Floor plan layout rejected: {ValidationCode}")]
     private partial void LogLayoutRejected(string validationCode);

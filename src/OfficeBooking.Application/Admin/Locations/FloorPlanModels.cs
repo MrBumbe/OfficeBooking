@@ -77,6 +77,8 @@ public sealed record FloorPlanUpload(byte[] Data, string? FileName);
 /// The complete layout of a plan as saved by the editor: desks and areas not listed are taken off the plan.
 /// Desk changes made in the editor (T17h, ADR-043) are saved in the same transaction: <see cref="NewDesks"/> are created
 /// and placed, <see cref="DeleteDeskIds"/> (never booked) are deleted, <see cref="DeactivateDeskIds"/> are deactivated.
+/// Area changes (T17i, ADR-045) too: <see cref="NewAreas"/> are created – their <see cref="NewAreaInput.Key"/> stands for
+/// the area's id in <see cref="Areas"/> and <see cref="NewDesks"/> – and <see cref="RenameAreas"/> renames areas of the floor.
 /// </summary>
 public sealed record FloorPlanLayoutInput(IReadOnlyList<DeskPlacementInput> Desks, IReadOnlyList<AreaShapeInput> Areas)
 {
@@ -86,12 +88,28 @@ public sealed record FloorPlanLayoutInput(IReadOnlyList<DeskPlacementInput> Desk
     /// <summary>Upper bound for desks created by one save.</summary>
     public const int MaxNewDesks = 500;
 
+    /// <summary>Upper bound for areas created or renamed by one save.</summary>
+    public const int MaxAreaChanges = 100;
+
     public IReadOnlyList<NewDeskInput> NewDesks { get; init; } = [];
 
     public IReadOnlyList<Guid> DeleteDeskIds { get; init; } = [];
 
     public IReadOnlyList<Guid> DeactivateDeskIds { get; init; } = [];
+
+    public IReadOnlyList<NewAreaInput> NewAreas { get; init; } = [];
+
+    public IReadOnlyList<AreaRenameInput> RenameAreas { get; init; } = [];
 }
+
+/// <summary>
+/// An area created in the floor plan editor (T17i): <see cref="Key"/> is a temporary id chosen by the editor, used in the
+/// same layout for the area's rectangle and its new desks; the area gets its own id when it is created.
+/// </summary>
+public sealed record NewAreaInput(Guid Key, string? Name);
+
+/// <summary>A new name for an area of the floor, given in the floor plan editor (T17i).</summary>
+public sealed record AreaRenameInput(Guid AreaId, string? Name);
 
 /// <summary>A desk created in the floor plan editor (T17h): its area (on this floor), code and place on the plan.</summary>
 public sealed record NewDeskInput(Guid AreaId, string? Code, double X, double Y, double? Width = null, double? Height = null, double Rotation = 0);
@@ -102,4 +120,11 @@ public sealed record DeskPlacementInput(Guid DeskId, double X, double Y, double?
 public sealed record AreaShapeInput(Guid AreaId, double X, double Y, double Width, double Height);
 
 /// <summary>Result of a layout save: how many desks and areas are now on the plan, and the desk changes made (T17h).</summary>
-public sealed record FloorPlanLayoutSaved(int DeskCount, int AreaCount, int CreatedDesks = 0, int DeletedDesks = 0, int DeactivatedDesks = 0);
+public sealed record FloorPlanLayoutSaved(int DeskCount, int AreaCount, int CreatedDesks = 0, int DeletedDesks = 0, int DeactivatedDesks = 0)
+{
+    /// <summary>Areas created by the save (T17i).</summary>
+    public int CreatedAreas { get; init; }
+
+    /// <summary>Areas renamed by the save (T17i).</summary>
+    public int RenamedAreas { get; init; }
+}

@@ -823,6 +823,34 @@ ame`, `system` outside requests), one `IClock` reading per save,
 
 ---
 
+## ADR-045 – Areas in the floor plan editor; editor workspace with zoom and pan (T17i)
+- **Date:** 2026-11-27 · **Status:** Accepted (product owner 2026-11-27, first PoC test: leaving the editor to create an
+  area was confusing; the map was too small to place ~20 desks precisely)
+- **Decision:**
+  - **Areas created and renamed in the editor, saved with the layout.** "New area" adds an area in the browser (name in
+    the side panel, rectangle drawn on the plan – also on top of other areas' rectangles while it has none). The layout
+    JSON carries `newAreas` (`key`, `name`) and `renameAreas` (`id`, `name`). A new area's `key` is a random v4 id made in
+    the browser; the same layout uses it as the area id of its rectangle and of its new desks. The server creates the
+    area (`Area.Create`, appended to the floor's order), swaps the key for the real id and saves everything in the one
+    `SaveChanges` of ADR-043 (all or nothing, audited through tracked changes). A key that is the id of any existing area
+    is refused, so a layout cannot point at another floor's area through it.
+  - **Same rules as the floor page:** access = `CanManageSite` of the floor's site from the database; name trimmed,
+    required, max 100, unique on the floor ignoring case – among existing, renamed and new areas together; only areas of
+    this floor can be renamed. Two areas swapping names in one save is refused with a hint (the unique index would trip
+    halfway) – rename in two saves. Deactivating/deleting an area and its sort order stay on the area/floor pages (the
+    editor links to the area page).
+  - **Workspace:** the editor page uses the full window width (`ViewData["WideLayout"]`); the plan viewport fills the
+    window height on desktop, the side panel sits beside it (sticky, can be hidden – remembered in `localStorage`) and a
+    full-screen mode covers the window. A toolbar Save button appears when the panel's is out of reach; Ctrl + S saves.
+    With a plan, the image card is one line (replace/remove fold out).
+  - **Zoom & pan** (`floor-plan.js`, shared with the booking pages): the image is fitted inside the viewport and centred
+    ("contain"), so viewports need not follow the image's proportions; two-finger pan while pinching. Editor only: plain
+    mouse wheel zooms at the pointer, max zoom 16× (booking pages 8×), pan with the middle mouse button or Space + drag
+    (and, zoomed in, by dragging an empty spot as before), zoom level shown (click = fit), zoom to the selection (Z),
+    keys + / − / 0 / F, an overview map (visible part framed; click or drag to move there).
+- **Consequences:** Booking and occupancy plans keep Ctrl + wheel (a plain wheel scrolls those pages). On desktop the
+  page scrolls to the editor on load so the plan fits the window. No migration.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

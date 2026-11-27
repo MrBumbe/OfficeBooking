@@ -11,6 +11,10 @@
 // copies of the selection in a row (count, direction, spacing) with the next free codes. "Delete desk" marks never-booked
 // desks for deletion and booked ones for deactivation (bookings are kept). New, deleted and deactivated desks are sent
 // with the layout and saved in the same transaction – an abandoned editor leaves nothing behind.
+// T17i: "New area" creates an area in the editor (named in the side panel, drawn on the plan); areas can be renamed here.
+// New and renamed areas travel with the layout too (new areas under a temporary key that the server swaps for their id).
+// Workspace: plain wheel zoom at the pointer, pan with the middle button or Space + drag, overview map, zoom to the
+// selection, + / − / 0 / Z / F keys, a hideable side panel and full screen.
 (function () {
     'use strict';
 
@@ -57,12 +61,30 @@
     var copyButton = editor.querySelector('[data-ob-copy]');
     var deskList = editor.querySelector('[data-ob-list="desks"]');
     var noDesks = editor.querySelector('[data-ob-no-desks]');
+    var areaList = editor.querySelector('[data-ob-list="areas"]');
+    var newAreaButton = editor.querySelector('[data-ob-new-area-button]');
+    var areaPanel = editor.querySelector('[data-ob-area-panel]');
+    var areaNameInput = editor.querySelector('[data-ob-area-name]');
+    var areaError = editor.querySelector('[data-ob-area-error]');
+    var areaNote = editor.querySelector('[data-ob-area-note]');
+    var areaLink = editor.querySelector('[data-ob-area-link]');
+    var discardAreaButton = editor.querySelector('[data-ob-discard-area]');
+    var workspace = editor.querySelector('[data-ob-workspace]');
+    var zoomSelectionButton = editor.querySelector('[data-ob-zoom-selection]');
+    var panelToggle = editor.querySelector('[data-ob-panel-toggle]');
+    var fullscreenButton = editor.querySelector('[data-ob-fullscreen]');
+    var saveShortcut = editor.querySelector('[data-ob-save-shortcut]');
 
     var data = JSON.parse(dataElement.textContent || '{}');
     var desks = new Map();
     var areas = new Map();
     (data.desks || []).forEach(function (d) { desks.set(d.id, d); });
-    (data.areas || []).forEach(function (a) { areas.set(a.id, a); });
+    (data.areas || []).forEach(function (a) {
+        a.originalName = a.name;
+        areas.set(a.id, a);
+    });
+    var AREA_NAME_MAX = 100;
+    var PANEL_KEY = 'ob.planEditor.panelHidden';
 
     var mode = 'desks';
     var selected = null; // primary selection: { kind: 'desks' | 'areas', id }
@@ -111,7 +133,13 @@
         }
     });
 
+    var spaceHeld = false;
     var zoom = window.obFloorPlan.attach(viewport, {
+        wheelZoom: true,
+        maxScale: 16,
+        forcePan: function (event) {
+            return spaceHeld || (event.pointerType === 'mouse' && event.button === 1);
+        },
         canPan: function (event) {
             var target = event.target instanceof Element ? event.target : null;
             if (target && target.closest('.ob-plan-desk, .ob-plan-area')) {
@@ -241,6 +269,11 @@
             return;
         }
         var el = areaElement(area);
+        var label = el.querySelector('.ob-plan-area-name');
+        if (label.textContent !== area.name) {
+            label.textContent = area.name;
+        }
+        el.classList.toggle('is-new', !!area.isNew);
         el.style.left = pct(area.x);
         el.style.top = pct(area.y);
         el.style.width = pct(area.w);
@@ -264,12 +297,19 @@
                 if (kind === 'desks' && item.pending) {
                     badge.textContent = item.pending === 'delete' ? 'Delete on save' : 'Deactivate on save';
                     badge.className = 'badge ' + (item.pending === 'delete' ? 'text-bg-danger' : 'text-bg-warning');
-                } else if (kind === 'desks' && item.isNew) {
-                    badge.textContent = 'New';
+                } else if (item.isNew) {
+                    badge.textContent = kind === 'areas' && !on ? 'New · draw it' : 'New';
                     badge.className = 'badge text-bg-primary';
                 } else {
                     badge.textContent = !on ? 'Not placed' : kind === 'desks' && isDeskShape(item) ? 'Shape' : 'On plan';
                     badge.className = 'badge ' + (on ? 'text-bg-success' : 'text-bg-light border');
+                }
+                if (kind === 'areas') {
+                    var label = li.querySelector('[data-ob-area-label]');
+                    var text = (item.name || '(no name)') + (item.active ? '' : ' (inactive)');
+                    if (label && label.textContent !== text) {
+                        label.textContent = text;
+                    }
                 }
                 li.classList.toggle('is-pending', kind === 'desks' && item.pending === 'delete');
                 var isSelected = kind === 'desks' ? group.has(item.id) : !!selected && selected.kind === kind && selected.id === item.id;
@@ -338,9 +378,13 @@
         } else {
             text = item
                 ? 'Drag on the plan to draw the rectangle of area ' + item.name + (hasShape(item) ? ', or drag the rectangle to move it.' : '.')
-                : 'Select an area in the list, then drag on the plan to draw its rectangle.';
+                : 'Select an area in the list, then drag on the plan to draw its rectangle – or create one with New area.';
         }
         help.textContent = text;
+        addToggle.disabled = areas.size === 0;
+        addToggle.title = areas.size === 0 ? 'Add an area first (New area)' : 'Create desks by clicking the plan';
+        zoomSelectionButton.disabled = !selectionBounds();
+        renderAreaPanel(mode === 'areas' && item ? item : null);
         editor.classList.toggle('is-placing', mode === 'desks' && !!item);
         editor.classList.toggle('is-drawing', mode === 'areas' && !!item);
         editor.classList.toggle('is-adding', mode === 'desks' && adding);
@@ -430,6 +474,7 @@
             dirty = true;
             dirtyLabel.textContent = 'Unsaved changes.';
             dirtyLabel.classList.add('text-warning-emphasis', 'fw-semibold');
+            renderSaveShortcut();
         }
     }
 
@@ -745,6 +790,243 @@
         render();
     }
 
+    // ---- areas in the editor (T17i) ------------------------------------------------------------------------------
+
+    /** A fresh random id (RFC 4122 v4) – the temporary key of a new area; crypto.randomUUID needs HTTPS, this does not. */
+    function newKey() {
+        var bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        var hex = Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    }
+
+    function areaNameTaken(name, except) {
+        var lower = name.toLowerCase();
+        var taken = false;
+        areas.forEach(function (a) {
+            if (a !== except && (a.name || '').toLowerCase() === lower) {
+                taken = true;
+            }
+        });
+        return taken;
+    }
+
+    function areaNameError(area) {
+        var name = (area.name || '').trim();
+        if (!name) {
+            return 'Enter a name.';
+        }
+        if (name.length > AREA_NAME_MAX) {
+            return 'At most ' + AREA_NAME_MAX + ' characters.';
+        }
+        return areaNameTaken(name, area) ? 'Another area on this floor is already called ' + name + '.' : '';
+    }
+
+    function suggestAreaName() {
+        for (var n = areas.size + 1; n < 10000; n++) {
+            if (!areaNameTaken('Area ' + n)) {
+                return 'Area ' + n;
+            }
+        }
+        return '';
+    }
+
+    /** Both area pickers (add mode, new desk) list every area, new ones included, in the list's order. */
+    function renderAreaOptions() {
+        [addArea, newArea].forEach(function (select) {
+            var value = select.value;
+            select.textContent = '';
+            areas.forEach(function (a) {
+                var option = document.createElement('option');
+                option.value = a.id;
+                option.textContent = (a.name || '(no name)') + (a.active ? '' : ' (inactive)') + (a.isNew ? ' (new)' : '');
+                select.appendChild(option);
+            });
+            if (value && areas.has(value)) {
+                select.value = value;
+            }
+        });
+    }
+
+    /** Area names in the desk list follow a rename. */
+    function refreshDeskAreaNames(areaId) {
+        desks.forEach(function (d) {
+            if (d.areaId !== areaId) {
+                return;
+            }
+            if (d.isNew) {
+                updateDraftItem(d);
+                return;
+            }
+            var li = deskList.querySelector('[data-ob-item="' + d.id + '"] .text-truncate');
+            if (li) {
+                li.textContent = areaName(d.areaId) + (d.active ? '' : ' · inactive');
+            }
+        });
+    }
+
+    function renderAreaPanel(area) {
+        areaPanel.hidden = !area;
+        if (!area) {
+            return;
+        }
+        if (document.activeElement !== areaNameInput) {
+            areaNameInput.value = area.name;
+        }
+        var error = areaNameError(area);
+        areaError.textContent = error;
+        areaNameInput.classList.toggle('is-invalid', !!error);
+        var renamed = !area.isNew && area.name.trim() !== area.originalName;
+        areaNote.textContent = area.isNew
+            ? 'New area – created when the layout is saved.' + (hasShape(area) ? '' : ' Drag on the plan to draw it.')
+            : renamed ? 'Renamed – saved with the layout (was ' + area.originalName + ').' : '';
+        areaLink.hidden = area.isNew || !area.url;
+        if (!area.isNew && area.url) {
+            areaLink.href = area.url;
+            areaLink.title = 'Desks, sort order, deactivate or delete';
+        }
+        discardAreaButton.hidden = !area.isNew;
+    }
+
+    function createDraftArea() {
+        var area = { id: newKey(), isNew: true, name: suggestAreaName(), active: true, x: null, y: null, w: null, h: null };
+        areas.set(area.id, area);
+        var li = document.createElement('li');
+        li.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2';
+        li.setAttribute('role', 'button');
+        li.setAttribute('tabindex', '0');
+        li.setAttribute('data-ob-item', area.id);
+        li.setAttribute('data-testid', 'plan-area-item');
+        var label = document.createElement('span');
+        label.className = 'fw-medium text-truncate';
+        label.setAttribute('data-ob-area-label', '');
+        var badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.setAttribute('data-ob-badge', '');
+        li.appendChild(label);
+        li.appendChild(badge);
+        areaList.appendChild(li);
+        area.li = li;
+        renderAreaOptions();
+        return area;
+    }
+
+    function startNewArea() {
+        if (mode !== 'areas') {
+            editor.querySelector('#mode-areas').checked = true;
+            setMode('areas');
+        }
+        var area = createDraftArea();
+        markDirty();
+        select('areas', area.id, false);
+        if (!workspace.classList.contains('is-panel-hidden')) {
+            areaNameInput.focus();
+            areaNameInput.select();
+        }
+    }
+
+    /** Drops a new (unsaved) area; its new desks go with it, after asking. */
+    function discardArea(area) {
+        var drafts = [];
+        desks.forEach(function (d) {
+            if (d.isNew && d.areaId === area.id) {
+                drafts.push(d);
+            }
+        });
+        if (drafts.length > 0 && !window.confirm('Discard area ' + area.name + ' and its ' + drafts.length + ' new desk' + (drafts.length > 1 ? 's' : '') + '?')) {
+            return;
+        }
+        drafts.forEach(removeDraft);
+        if (area.el) {
+            area.el.remove();
+        }
+        area.li.remove();
+        areas.delete(area.id);
+        selected = null;
+        renderAreaOptions();
+        render();
+    }
+
+    /** Bounding box (fractions of the image) of the selected desks or area, or null when nothing placed is selected. */
+    function selectionBounds() {
+        var item = current();
+        if (!item) {
+            return null;
+        }
+        if (selected.kind === 'areas') {
+            return hasShape(item) ? { x: item.x, y: item.y, w: item.w, h: item.h } : null;
+        }
+        var k = planRatio();
+        var box = null;
+        selectedDesks().filter(isPlaced).forEach(function (d) {
+            var hx = DOT_EXTENT / 2;
+            var hy = DOT_EXTENT / 2;
+            if (isDeskShape(d)) {
+                var t = (d.r || 0) * Math.PI / 180;
+                var c = Math.abs(Math.cos(t));
+                var s = Math.abs(Math.sin(t));
+                hx = (d.w * c + d.h * s) / 2;
+                hy = (d.w * s + d.h * c) / 2;
+            }
+            var x0 = d.x - hx;
+            var x1 = d.x + hx;
+            var y0 = d.y - hy / k;
+            var y1 = d.y + hy / k;
+            box = box
+                ? { x0: Math.min(box.x0, x0), x1: Math.max(box.x1, x1), y0: Math.min(box.y0, y0), y1: Math.max(box.y1, y1) }
+                : { x0: x0, x1: x1, y0: y0, y1: y1 };
+        });
+        return box ? { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 } : null;
+    }
+
+    function zoomToSelection() {
+        var bounds = selectionBounds();
+        if (bounds) {
+            zoom.zoomToRect(bounds.x, bounds.y, bounds.w, bounds.h, 0.6);
+        }
+    }
+
+    // ---- workspace: side panel, full screen (T17i) ----------------------------------------------------------------
+
+    function setPanelHidden(hidden) {
+        workspace.classList.toggle('is-panel-hidden', hidden);
+        panelToggle.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+        panelToggle.title = hidden ? 'Show the side panel' : 'Hide the side panel';
+        panelToggle.setAttribute('aria-label', panelToggle.title);
+        try {
+            window.localStorage.setItem(PANEL_KEY, hidden ? '1' : '0');
+        } catch (e) {
+            // storage blocked – the choice just is not remembered
+        }
+        renderSaveShortcut();
+    }
+
+    function setFullscreen(on) {
+        editor.classList.toggle('is-fullscreen', on);
+        document.body.classList.toggle('ob-editor-fullscreen', on);
+        fullscreenButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+        fullscreenButton.title = on ? 'Leave full screen (F or Esc)' : 'Full screen (F)';
+        fullscreenButton.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+        var icon = fullscreenButton.querySelector('.bi');
+        icon.className = 'bi ' + (on ? 'bi-fullscreen-exit' : 'bi-arrows-fullscreen');
+        renderSaveShortcut();
+    }
+
+    /** A Save button in the toolbar whenever the side panel (with its Save button) is out of reach. */
+    function renderSaveShortcut() {
+        var narrow = window.matchMedia('(max-width: 991.98px)').matches;
+        saveShortcut.hidden = !(workspace.classList.contains('is-panel-hidden') && !narrow) && !editor.classList.contains('is-fullscreen');
+        saveShortcut.classList.toggle('btn-primary', dirty);
+        saveShortcut.classList.toggle('btn-outline-primary', !dirty);
+    }
+
+    function setSpaceHeld(on) {
+        spaceHeld = on;
+        editor.classList.toggle('is-pan-ready', on);
+    }
+
     // ---- list & toolbar ------------------------------------------------------------------------------------------
 
     editor.querySelectorAll('input[name="plan-mode"]').forEach(function (radio) {
@@ -779,6 +1061,36 @@
                 activate(li, event.ctrlKey || event.metaKey || event.shiftKey);
             }
         });
+    });
+
+    newAreaButton.addEventListener('click', startNewArea);
+    zoomSelectionButton.addEventListener('click', zoomToSelection);
+    panelToggle.addEventListener('click', function () {
+        setPanelHidden(!workspace.classList.contains('is-panel-hidden'));
+    });
+    fullscreenButton.addEventListener('click', function () {
+        setFullscreen(!editor.classList.contains('is-fullscreen'));
+    });
+    saveShortcut.addEventListener('click', function () { submitLayout(); });
+    window.addEventListener('resize', renderSaveShortcut);
+
+    areaNameInput.addEventListener('input', function () {
+        var area = current();
+        if (!area || selected.kind !== 'areas') {
+            return;
+        }
+        area.name = areaNameInput.value.trim();
+        refreshDeskAreaNames(area.id);
+        renderAreaOptions();
+        markDirty();
+        render();
+    });
+
+    discardAreaButton.addEventListener('click', function () {
+        var area = current();
+        if (area && selected.kind === 'areas' && area.isNew) {
+            discardArea(area);
+        }
     });
 
     addToggle.addEventListener('click', function () { setAdding(!adding); });
@@ -924,8 +1236,8 @@
     var CORNERS = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] };
 
     viewport.addEventListener('pointerdown', function (event) {
-        if (event.pointerType === 'mouse' && event.button !== 0) {
-            return;
+        if ((event.pointerType === 'mouse' && event.button !== 0) || spaceHeld) {
+            return; // the middle button and Space + drag pan the plan (floor-plan.js)
         }
         var target = event.target instanceof Element ? event.target : null;
         var p = zoom.toPlan(event.clientX, event.clientY);
@@ -984,8 +1296,10 @@
             return;
         }
 
+        // An area that is not on the plan yet (e.g. just created) is drawn even on top of other areas' rectangles.
         var shape = target ? target.closest('[data-ob-area]') : null;
-        if (mode === 'areas' && shape) {
+        var selectedArea = mode === 'areas' ? current() : null;
+        if (mode === 'areas' && shape && !(selectedArea && !hasShape(selectedArea))) {
             var area = areas.get(shape.getAttribute('data-ob-area'));
             select('areas', area.id);
             drag = { kind: 'move-area', item: area, dx: area.x - p.x, dy: area.y - p.y, moved: false, id: event.pointerId };
@@ -1113,7 +1427,7 @@
     viewport.addEventListener('pointercancel', endDrag);
 
     viewport.addEventListener('click', function (event) {
-        if (mode !== 'desks' || adding || Date.now() - lastDragEnd < 50) {
+        if (mode !== 'desks' || adding || spaceHeld || Date.now() - lastDragEnd < 50) {
             return;
         }
         var target = event.target instanceof Element ? event.target : null;
@@ -1147,6 +1461,11 @@
     document.addEventListener('keydown', function (event) {
         var item = current();
         var target = event.target;
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 's' || event.key === 'S')) {
+            event.preventDefault(); // Ctrl + S saves the layout, also while typing a code or name
+            submitLayout();
+            return;
+        }
         if (target instanceof HTMLElement && target.closest('input, select, textarea')) {
             return;
         }
@@ -1154,6 +1473,48 @@
             event.preventDefault();
             setAdding(false);
             return;
+        }
+        if (event.key === 'Escape' && editor.classList.contains('is-fullscreen')) {
+            event.preventDefault();
+            setFullscreen(false);
+            return;
+        }
+        if (event.code === 'Space' && !(target instanceof HTMLElement && target.closest('button, a, summary, [role="button"]'))) {
+            event.preventDefault(); // Space + drag pans; the page must not scroll
+            if (!event.repeat) {
+                setSpaceHeld(true);
+            }
+            return;
+        }
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+            switch (event.key) {
+                case '+':
+                case '=':
+                    event.preventDefault();
+                    zoom.zoomBy(1.5);
+                    return;
+                case '-':
+                case '_':
+                    event.preventDefault();
+                    zoom.zoomBy(1 / 1.5);
+                    return;
+                case '0':
+                    event.preventDefault();
+                    zoom.fit();
+                    return;
+                case 'z':
+                case 'Z':
+                    event.preventDefault();
+                    zoomToSelection();
+                    return;
+                case 'f':
+                case 'F':
+                    event.preventDefault();
+                    setFullscreen(!editor.classList.contains('is-fullscreen'));
+                    return;
+                default:
+                    break;
+            }
         }
         if (!item) {
             return;
@@ -1219,9 +1580,49 @@
         render();
     });
 
+    document.addEventListener('keyup', function (event) {
+        if (event.code === 'Space' && spaceHeld) {
+            setSpaceHeld(false);
+        }
+    });
+    window.addEventListener('blur', function () { setSpaceHeld(false); });
+
     // ---- save ----------------------------------------------------------------------------------------------------
 
+    /** Submits the save form like its button does (validation in the submit handler included). */
+    function submitLayout() {
+        if (typeof saveForm.requestSubmit === 'function') {
+            saveForm.requestSubmit();
+        } else {
+            saveForm.querySelector('[type="submit"]').click();
+        }
+    }
+
+    /** Shows the side panel again when a field in it must be fixed. */
+    function revealPanel() {
+        if (workspace.classList.contains('is-panel-hidden')) {
+            setPanelHidden(false);
+        }
+    }
+
     saveForm.addEventListener('submit', function (event) {
+        var invalidArea = null;
+        areas.forEach(function (a) {
+            if (!invalidArea && (a.isNew || a.name !== a.originalName) && areaNameError(a)) {
+                invalidArea = a;
+            }
+        });
+        if (invalidArea) {
+            event.preventDefault();
+            editor.querySelector('#mode-areas').checked = true;
+            setMode('areas');
+            select('areas', invalidArea.id, false);
+            revealPanel();
+            help.textContent = 'Area ' + (invalidArea.name || '(no name)') + ': ' + areaNameError(invalidArea) + ' Fix the name, then save again.';
+            areaNameInput.focus();
+            return;
+        }
+
         var invalid = null;
         desks.forEach(function (d) {
             if (!invalid && d.isNew && codeError(d)) {
@@ -1230,13 +1631,23 @@
         });
         if (invalid) {
             event.preventDefault();
+            editor.querySelector('#mode-desks').checked = true;
+            setMode('desks');
             select('desks', invalid.id, false);
+            revealPanel();
             help.textContent = 'Desk ' + invalid.label + ': ' + codeError(invalid) + ' Fix the code, then save again.';
             newCode.focus();
             return;
         }
 
-        var layout = { desks: [], areas: [], newDesks: [], deleteDesks: [], deactivateDesks: [] };
+        var layout = { desks: [], areas: [], newDesks: [], deleteDesks: [], deactivateDesks: [], newAreas: [], renameAreas: [] };
+        areas.forEach(function (a) {
+            if (a.isNew) {
+                layout.newAreas.push({ key: a.id, name: a.name });
+            } else if (a.name !== a.originalName) {
+                layout.renameAreas.push({ id: a.id, name: a.name });
+            }
+        });
         desks.forEach(function (d) {
             if (d.pending === 'delete') {
                 layout.deleteDesks.push(d.id);
@@ -1272,5 +1683,19 @@
         }
     });
 
+    try {
+        if (window.localStorage.getItem(PANEL_KEY) === '1') {
+            setPanelHidden(true);
+        }
+    } catch (e) {
+        // storage blocked – start with the panel shown
+    }
+    renderAreaOptions();
+    renderSaveShortcut();
     setMode('desks');
+
+    // On a desktop the plan is sized to the window: bring the editor into view when the page opens at the top.
+    if (window.scrollY === 0 && window.matchMedia('(min-width: 992px)').matches) {
+        editor.scrollIntoView({ block: 'start' });
+    }
 })();

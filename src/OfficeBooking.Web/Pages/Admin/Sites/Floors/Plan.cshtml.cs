@@ -83,6 +83,16 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
 
         var message = $"Layout saved: {Count(saved.DeskCount, "desk", "desks")} and {Count(saved.AreaCount, "area", "areas")} on the plan.";
         var changes = new List<string>();
+        if (saved.CreatedAreas > 0)
+        {
+            changes.Add($"{Count(saved.CreatedAreas, "area", "areas")} created");
+        }
+
+        if (saved.RenamedAreas > 0)
+        {
+            changes.Add($"{Count(saved.RenamedAreas, "area", "areas")} renamed");
+        }
+
         if (saved.CreatedDesks > 0)
         {
             changes.Add($"{Count(saved.CreatedDesks, "desk", "desks")} created");
@@ -126,6 +136,7 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
             id = a.Id,
             name = a.Name,
             active = a.IsActive,
+            url = Url.Page("/Admin/Sites/Areas/Details", new { id = a.Id }),
             x = a.Shape?.X,
             y = a.Shape?.Y,
             w = a.Shape?.Width,
@@ -156,6 +167,8 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
                 NewDesks = [.. (posted.NewDesks ?? []).Select(d => new NewDeskInput(d.AreaId, d.Code, d.X, d.Y, d.W, d.H, d.R ?? 0))],
                 DeleteDeskIds = posted.DeleteDesks ?? [],
                 DeactivateDeskIds = posted.DeactivateDesks ?? [],
+                NewAreas = [.. (posted.NewAreas ?? []).Select(a => new NewAreaInput(a.Key, a.Name))],
+                RenameAreas = [.. (posted.RenameAreas ?? []).Select(a => new AreaRenameInput(a.Id, a.Name))],
             };
         }
         catch (JsonException)
@@ -190,7 +203,13 @@ public class PlanModel(IFloorPlanAdminService service) : PageModel
         List<PostedArea>? Areas,
         List<PostedNewDesk>? NewDesks,
         List<Guid>? DeleteDesks,
-        List<Guid>? DeactivateDesks);
+        List<Guid>? DeactivateDesks,
+        List<PostedNewArea>? NewAreas,
+        List<PostedAreaName>? RenameAreas);
+
+    private sealed record PostedNewArea(Guid Key, string? Name);
+
+    private sealed record PostedAreaName(Guid Id, string? Name);
 
     private sealed record PostedDesk(Guid Id, double X, double Y, double? W, double? H, double? R);
 

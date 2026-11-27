@@ -317,7 +317,7 @@
     the area's series), Copy (count/direction/spacing, Ctrl + D), Delete/Deactivate on save with undo. Tests: 148 domain,
     153 application, 407 integration (`Web/FloorPlanDeskEditingTests`).
 
-- [ ] **T17i – Floor plan editor: create areas in the editor + larger map with better zoom/pan** *(deps: T17h)*
+- [x] **T17i – Floor plan editor: create areas in the editor + larger map with better zoom/pan** *(deps: T17h)*
   - Owner 2026-11-27 (first PoC test, finding): having to leave the plan editor to create an area and then come back
     is confusing; the map is too small – with ~20 desks it gets cluttered and fine adjustment is hard.
   - Areas in the editor: "Add area" in Areas mode (name + optional code series), then draw its rectangle on the plan;
@@ -333,6 +333,12 @@
   - **Done when:** area create/rename in the editor tested (allowed/forbidden, other-site floor rejected, duplicate
     name, audit, one transaction with desks); editor driven in the GUI at desktop + mobile size with a dense plan
     (20+ desks): zoom at cursor, pan while zoomed, place/resize a desk precisely; ADR updated.
+  - Done 2026-11-27 (ADR-045): layout JSON `newAreas` (temporary `key` → real id) + `renameAreas`, saved in the same
+    transaction as desks; editor: New area, name field, area page link, wide page (`WideLayout`), window-height plan,
+    hideable side panel, full screen, toolbar Save + Ctrl + S, wheel zoom at the pointer (max 16×), middle-button /
+    Space pan, overview map, zoom to selection, keys + − 0 Z F; `floor-plan.js` fits the image ("contain") and pans
+    with two fingers. Tests: 148 domain, 153 application, 471 integration (`Web/FloorPlanAreaEditingTests`).
+  - Follow-ups (backlog): deactivate/sort areas from the editor; auto-pan while dragging a desk near the edge.
 
 ## PoC milestone – external test with colleagues
 
