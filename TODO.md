@@ -317,6 +317,23 @@
     the area's series), Copy (count/direction/spacing, Ctrl + D), Delete/Deactivate on save with undo. Tests: 148 domain,
     153 application, 407 integration (`Web/FloorPlanDeskEditingTests`).
 
+- [ ] **T17i – Floor plan editor: create areas in the editor + larger map with better zoom/pan** *(deps: T17h)*
+  - Owner 2026-11-27 (first PoC test, finding): having to leave the plan editor to create an area and then come back
+    is confusing; the map is too small – with ~20 desks it gets cluttered and fine adjustment is hard.
+  - Areas in the editor: "Add area" in Areas mode (name + optional code series), then draw its rectangle on the plan;
+    rename/deactivate from the editor too. Created with "Save layout" in the same transaction as desks (like T17h),
+    through the same application service as the floor page (validation, audit, `IAccessScope`). Desks drawn inside the
+    new area's rectangle go into it.
+  - Larger map: editor uses the full page width/height (side panel collapsible or below on narrow screens, optional
+    full-screen mode); the plan fills the available height instead of today's fixed `70vh`/card size.
+  - Zoom/pan in the editor: mouse wheel zooms at the cursor without Ctrl (editor only), pan with Space + drag, middle
+    mouse or right drag (left drag stays draw/move), higher max zoom, zoom level shown, "zoom to selection", optional
+    mini-map/overview; keyboard `+`/`-`/`0`. Touch: pinch + two-finger pan. Booking/occupancy plan keeps its behaviour
+    unless the owner wants the same there.
+  - **Done when:** area create/rename in the editor tested (allowed/forbidden, other-site floor rejected, duplicate
+    name, audit, one transaction with desks); editor driven in the GUI at desktop + mobile size with a dense plan
+    (20+ desks): zoom at cursor, pan while zoomed, place/resize a desk precisely; ADR updated.
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
