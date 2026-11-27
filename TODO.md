@@ -356,6 +356,31 @@
   - **Done when:** agreed behaviour implemented in `floor-plan-editor.js` with guides; GUI driven desktop + mobile on
     a dense plan; docs (ADR) updated.
 
+- [ ] **T17k – Site access for booking: which users/groups may book on which sites** *(deps: T13, T16)*
+  - Owner 2026-11-27: users and AD groups should be given one or more sites they can reach – normally through one or
+    more AD groups, otherwise directly as a user (e.g. someone who belongs to one site through a group but sometimes
+    works at another site is added there as an individual user). Today every signed-in user can book on every active
+    site that has desks; roles (Site Admin/Manager, T13) only control administration.
+  - Model (proposal): per site a list of **access grants** – AD group (by SID, like the role group mappings, ADR-032)
+    or single user – managed by Site Admins / Global Admins on the site's Access page next to the admin roles; optional
+    **end date** for user grants (temporary visit). Audited. Group membership resolved through the existing directory
+    service / token groups (cached like the role groups).
+  - Effect: booking, occupancy, floor plan and "my bookings" views list only sites the user can reach; the booking
+    service rejects desks on other sites (server-side check, not just hidden in the UI). Site Admins/Managers and Global
+    Admins always reach the sites they manage. Existing bookings stay when access is removed (decide: kept, or
+    cancelled?).
+  - **Decide with the product owner before starting:**
+    - Default for a site **without** grants: open to everyone (today's behaviour, opt-in restriction per site
+      – recommended, no migration surprises) or closed until someone is granted access?
+    - Site setting "Open to everyone" vs. "Only granted users/groups" – or implicit (no grants = open)?
+    - Do users see restricted sites at all (greyed out) or not?
+    - What happens to future bookings when a user loses access?
+    - Home site: derive from the first group grant, or keep it as a separate preference?
+  - **Done when:** allowed + forbidden tests (group grant, user grant, expired user grant, no grant on a restricted
+    site, admin of the site, booking API rejects other sites); admin UI to add/remove grants (users + groups, search
+    like T13); booking pages filtered; ADR + DATABASE.md (migration) updated; GUI driven desktop + mobile; demo users
+    covered (demo users have no AD groups – user grants only).
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
