@@ -74,6 +74,8 @@
     var panelToggle = editor.querySelector('[data-ob-panel-toggle]');
     var fullscreenButton = editor.querySelector('[data-ob-fullscreen]');
     var saveShortcut = editor.querySelector('[data-ob-save-shortcut]');
+    var undoButton = editor.querySelector('[data-ob-undo]');
+    var redoButton = editor.querySelector('[data-ob-redo]');
 
     var data = JSON.parse(dataElement.textContent || '{}');
     var desks = new Map();
@@ -373,8 +375,10 @@
             text = !item
                 ? 'Select a desk in the list (or on the plan), then click its place on the plan. Drag markers to move them.'
                 : group.size > 1
-                    ? 'Drag one of the selected desks to move them all, or use the arrow keys. Click the plan to put desk ' + item.code + ' there.'
-                    : 'Click the plan to put desk ' + item.code + ' there' + (isPlaced(item) ? ', drag its marker, or use the arrow keys.' : '.');
+                    ? 'Drag one of the selected desks to move them all, or use the arrow keys. Resizing one resizes them all (each keeps its rotation). Click an empty spot to clear the selection.'
+                    : isPlaced(item)
+                        ? 'Drag desk ' + item.code + ' or use the arrow keys to move it. Click an empty spot to clear the selection.'
+                        : 'Click the plan to put desk ' + item.code + ' there.';
         } else {
             text = item
                 ? 'Drag on the plan to draw the rectangle of area ' + item.name + (hasShape(item) ? ', or drag the rectangle to move it.' : '.')
@@ -385,7 +389,7 @@
         addToggle.title = areas.size === 0 ? 'Add an area first (New area)' : 'Create desks by clicking the plan';
         zoomSelectionButton.disabled = !selectionBounds();
         renderAreaPanel(mode === 'areas' && item ? item : null);
-        editor.classList.toggle('is-placing', mode === 'desks' && !!item);
+        editor.classList.toggle('is-placing', mode === 'desks' && !!item && !isPlaced(item) && group.size <= 1);
         editor.classList.toggle('is-drawing', mode === 'areas' && !!item);
         editor.classList.toggle('is-adding', mode === 'desks' && adding);
         addToggle.classList.toggle('active', adding);
@@ -469,13 +473,171 @@
         return list;
     }
 
-    function markDirty() {
+    /**
+     * Called after every change: flags unsaved changes and records an undo step. Changes with the same coalesce key
+     * within a moment (typing a code or name, holding an arrow key) become one step.
+     */
+    function markDirty(coalesceKey) {
         if (!dirty) {
             dirty = true;
             dirtyLabel.textContent = 'Unsaved changes.';
             dirtyLabel.classList.add('text-warning-emphasis', 'fw-semibold');
             renderSaveShortcut();
         }
+        record(coalesceKey);
+    }
+
+    // ---- undo / redo (T17i follow-up) -----------------------------------------------------------------------------
+    // Snapshots of every desk's and area's editable state (new desks/areas included by reference, so undo brings back a
+    // dropped draft and drops a created one). The snapshot after the last change is kept; a change pushes it on the undo
+    // stack. Nothing is sent to the server – undo works on the unsaved layout only.
+
+    var HISTORY_MAX = 200;
+    var history = { undo: [], redo: [], last: null, lastKey: null, lastAt: 0 };
+
+    function snapshot() {
+        var state = { desks: [], areas: [] };
+        var keys = [];
+        desks.forEach(function (d) {
+            state.desks.push({
+                ref: d, x: d.x, y: d.y, w: d.w, h: d.h, r: d.r, pending: d.pending || null,
+                undo: d.undo ? { x: d.undo.x, y: d.undo.y, w: d.undo.w, h: d.undo.h, r: d.undo.r } : null,
+                code: d.code, areaId: d.areaId,
+            });
+            keys.push([d.id, d.x, d.y, d.w, d.h, d.r, d.pending || null, d.code, d.areaId]);
+        });
+        areas.forEach(function (a) {
+            state.areas.push({ ref: a, name: a.name, x: a.x, y: a.y, w: a.w, h: a.h });
+            keys.push([a.id, a.name, a.x, a.y, a.w, a.h]);
+        });
+        state.key = JSON.stringify(keys);
+        return state;
+    }
+
+    function record(coalesceKey) {
+        var now = snapshot();
+        if (!history.last || now.key === history.last.key) {
+            history.last = history.last || now;
+            return;
+        }
+        var merge = !!coalesceKey && coalesceKey === history.lastKey && Date.now() - history.lastAt < 1500 && history.undo.length > 0;
+        if (!merge) {
+            history.undo.push(history.last);
+            if (history.undo.length > HISTORY_MAX) {
+                history.undo.shift();
+            }
+        }
+        history.last = now;
+        history.redo = [];
+        history.lastKey = coalesceKey || null;
+        history.lastAt = Date.now();
+        renderHistoryButtons();
+    }
+
+    function detachDesk(desk) {
+        if (desk.el) {
+            desk.el.remove();
+            desk.el = null;
+        }
+        if (desk.li) {
+            desk.li.remove();
+        }
+        desks.delete(desk.id);
+    }
+
+    function detachArea(area) {
+        if (area.el) {
+            area.el.remove();
+            area.el = null;
+        }
+        if (area.li) {
+            area.li.remove();
+        }
+        areas.delete(area.id);
+    }
+
+    function restore(state) {
+        var keepDesks = new Set(state.desks.map(function (e) { return e.ref; }));
+        var keepAreas = new Set(state.areas.map(function (e) { return e.ref; }));
+        Array.from(desks.values()).forEach(function (d) {
+            if (!keepDesks.has(d)) {
+                detachDesk(d); // only new desks ever leave the map
+            }
+        });
+        Array.from(areas.values()).forEach(function (a) {
+            if (!keepAreas.has(a)) {
+                detachArea(a);
+            }
+        });
+        state.areas.forEach(function (e) {
+            var a = e.ref;
+            if (!areas.has(a.id)) {
+                areas.set(a.id, a);
+                areaList.appendChild(a.li);
+            }
+            a.name = e.name;
+            a.x = e.x;
+            a.y = e.y;
+            a.w = e.w;
+            a.h = e.h;
+        });
+        state.desks.forEach(function (e) {
+            var d = e.ref;
+            if (!desks.has(d.id)) {
+                desks.set(d.id, d);
+                deskList.appendChild(d.li);
+            }
+            d.x = e.x;
+            d.y = e.y;
+            d.w = e.w;
+            d.h = e.h;
+            d.r = e.r;
+            d.pending = e.pending;
+            d.undo = e.undo;
+            d.code = e.code;
+            d.areaId = e.areaId;
+        });
+        areas.forEach(function (a) { refreshDeskAreaNames(a.id); });
+        renderAreaOptions();
+        group.forEach(function (id) {
+            if (!desks.has(id)) {
+                group.delete(id);
+            }
+        });
+        if (selected && !(selected.kind === 'desks' ? desks : areas).has(selected.id)) {
+            var next = group.values().next().value;
+            selected = next ? { kind: 'desks', id: next } : null;
+        }
+        render();
+    }
+
+    function undo() {
+        if (history.undo.length === 0 || drag) {
+            return;
+        }
+        history.redo.push(history.last);
+        restore(history.undo.pop());
+        history.last = snapshot();
+        history.lastKey = null;
+        renderHistoryButtons();
+        help.textContent = 'Undone. Ctrl + Y redoes it.';
+    }
+
+    function redo() {
+        if (history.redo.length === 0 || drag) {
+            return;
+        }
+        history.undo.push(history.last);
+        restore(history.redo.pop());
+        history.last = snapshot();
+        history.lastKey = null;
+        renderHistoryButtons();
+        help.textContent = 'Redone.';
+    }
+
+    function renderHistoryButtons() {
+        undoButton.disabled = history.undo.length === 0;
+        redoButton.disabled = history.redo.length === 0;
     }
 
     /** Selects an item; with additive (Ctrl/⌘/Shift) a desk is added to / removed from the multi-selection. */
@@ -651,6 +813,7 @@
     function removeDraft(desk) {
         if (desk.el) {
             desk.el.remove();
+            desk.el = null;
         }
         desk.li.remove();
         desks.delete(desk.id);
@@ -939,13 +1102,10 @@
             return;
         }
         drafts.forEach(removeDraft);
-        if (area.el) {
-            area.el.remove();
-        }
-        area.li.remove();
-        areas.delete(area.id);
+        detachArea(area);
         selected = null;
         renderAreaOptions();
+        markDirty();
         render();
     }
 
@@ -1064,6 +1224,8 @@
     });
 
     newAreaButton.addEventListener('click', startNewArea);
+    undoButton.addEventListener('click', undo);
+    redoButton.addEventListener('click', redo);
     zoomSelectionButton.addEventListener('click', zoomToSelection);
     panelToggle.addEventListener('click', function () {
         setPanelHidden(!workspace.classList.contains('is-panel-hidden'));
@@ -1082,7 +1244,7 @@
         area.name = areaNameInput.value.trim();
         refreshDeskAreaNames(area.id);
         renderAreaOptions();
-        markDirty();
+        markDirty('name:' + area.id);
         render();
     });
 
@@ -1108,7 +1270,7 @@
         }
         desk.code = newCode.value.trim().toUpperCase();
         updateDraftItem(desk);
-        markDirty();
+        markDirty('code:' + desk.id);
         render();
     });
 
@@ -1235,6 +1397,13 @@
 
     var CORNERS = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] };
 
+    /** The other selected desks with a shape, with their size when a resize drag starts. */
+    function otherShapes(primary) {
+        return selectedDesks()
+            .filter(function (d) { return d !== primary && isDeskShape(d); })
+            .map(function (d) { return { desk: d, w: d.w, h: d.h }; });
+    }
+
     viewport.addEventListener('pointerdown', function (event) {
         if ((event.pointerType === 'mouse' && event.button !== 0) || spaceHeld) {
             return; // the middle button and Space + drag pan the plan (floor-plan.js)
@@ -1249,6 +1418,7 @@
             var name = handle.getAttribute('data-ob-handle');
             if (name === 'rotate') {
                 var box = desk.el.getBoundingClientRect();
+                // Only the dragged desk turns: selected desks keep their own angles ("Apply this rotation" copies it).
                 drag = { kind: 'rotate', item: desk, cx: box.left + box.width / 2, cy: box.top + box.height / 2, moved: false, id: event.pointerId };
             } else {
                 var u = toUnits(event.clientX, event.clientY);
@@ -1258,6 +1428,7 @@
                 drag = {
                     kind: 'resize', item: desk, sx: corner[0], sy: corner[1], theta: theta, k: u.k,
                     ax: desk.x + offset.x, ay: desk.y * u.k + offset.y, moved: false, id: event.pointerId,
+                    w0: desk.w, h0: desk.h, others: otherShapes(desk),
                 };
             }
             handle.setPointerCapture(event.pointerId);
@@ -1362,6 +1533,13 @@
             drag.item.h = h;
             drag.item.x = round(clamp(drag.ax + centre.x, 0, 1));
             drag.item.y = round(clamp((drag.ay + centre.y) / drag.k, 0, 1));
+            // The other selected shapes change width/depth by the same amount, each around its own centre and keeping
+            // its own rotation.
+            drag.others.forEach(function (o) {
+                o.desk.w = size(o.w + (w - drag.w0));
+                o.desk.h = size(o.h + (h - drag.h0));
+                renderDesk(o.desk);
+            });
             renderDesk(drag.item);
             renderShapePanel(drag.item);
         } else if (drag.kind === 'move-area') {
@@ -1410,6 +1588,10 @@
                 finished.item.w = r.w;
                 finished.item.h = r.h;
                 markDirty();
+            } else if (!finished.moved && hasShape(finished.item)) {
+                lastDragEnd = Date.now();
+                select('areas', null, false); // a click beside a drawn area clears the selection
+                return;
             }
         } else if (finished.moved) {
             if (finished.kind === 'resize') {
@@ -1435,7 +1617,13 @@
             return;
         }
         var desk = current();
-        if (!desk || desk.pending === 'delete') {
+        if (!desk) {
+            return;
+        }
+        // A click on an empty spot places a desk that is not on the plan yet; otherwise it clears the selection
+        // (placed desks are moved by dragging or with the arrow keys, never by a stray click).
+        if (isPlaced(desk) || group.size > 1 || desk.pending === 'delete') {
+            select('desks', null, false);
             return;
         }
         var p = zoom.toPlan(event.clientX, event.clientY);
@@ -1467,6 +1655,15 @@
             return;
         }
         if (target instanceof HTMLElement && target.closest('input, select, textarea')) {
+            return; // fields keep their own undo
+        }
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key === 'z' || event.key === 'Z' || event.key === 'y' || event.key === 'Y')) {
+            event.preventDefault();
+            if (event.key === 'y' || event.key === 'Y' || event.shiftKey) {
+                redo();
+            } else {
+                undo();
+            }
             return;
         }
         if (event.key === 'Escape' && adding) {
@@ -1540,7 +1737,7 @@
             event.preventDefault();
             var turn = (event.shiftKey ? 15 : 1) * (event.code === 'BracketLeft' ? -1 : 1);
             item.r = normalizeRotation((item.r || 0) + turn);
-            markDirty();
+            markDirty('key-rotate');
             render();
             return;
         }
@@ -1576,7 +1773,7 @@
                 item.y = round(clamp(item.y + dy * step, 0, 1 - item.h));
             }
         }
-        markDirty();
+        markDirty(event.altKey ? 'key-size' : 'key-move');
         render();
     });
 
@@ -1693,6 +1890,8 @@
     renderAreaOptions();
     renderSaveShortcut();
     setMode('desks');
+    history.last = snapshot();
+    renderHistoryButtons();
 
     // On a desktop the plan is sized to the window: bring the editor into view when the page opens at the top.
     if (window.scrollY === 0 && window.matchMedia('(min-width: 992px)').matches) {

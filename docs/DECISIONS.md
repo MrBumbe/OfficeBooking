@@ -848,6 +848,13 @@ ame`, `system` outside requests), one `IClock` reading per save,
     mouse wheel zooms at the pointer, max zoom 16× (booking pages 8×), pan with the middle mouse button or Space + drag
     (and, zoomed in, by dragging an empty spot as before), zoom level shown (click = fit), zoom to the selection (Z),
     keys + / − / 0 / F, an overview map (visible part framed; click or drag to move there).
+  - **Selection and undo** (owner feedback the same day): a click on an empty spot places a selected desk only while it
+    is not on the plan yet – otherwise it clears the selection (a stray click never moves placed desks). Resizing one of
+    several selected shapes changes all of them by the same width/depth, each around its own centre and keeping its
+    own rotation; the rotation handle turns only the dragged desk ("Apply this rotation" copies an angle). Undo/redo
+    (Ctrl + Z, Ctrl + Y / Ctrl + Shift + Z, toolbar buttons) works on the unsaved layout with snapshots of all desks
+    and areas (new ones included), up to 200 steps; typing a code/name or holding an arrow key is one step; text fields
+    keep their own undo. Snapping/alignment is a separate task (T17j).
 - **Consequences:** Booking and occupancy plans keep Ctrl + wheel (a plain wheel scrolls those pages). On desktop the
   page scrolls to the editor on load so the plan fits the window. No migration.
 

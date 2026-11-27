@@ -339,6 +339,22 @@
     Space pan, overview map, zoom to selection, keys + − 0 Z F; `floor-plan.js` fits the image ("contain") and pans
     with two fingers. Tests: 148 domain, 153 application, 471 integration (`Web/FloorPlanAreaEditingTests`).
   - Follow-ups (backlog): deactivate/sort areas from the editor; auto-pan while dragging a desk near the edge.
+  - Owner 2026-11-27 (PoC test of T17i): clicking beside a multi-selection moved its first desk → a click on an empty
+    spot now only places a desk that is not on the plan yet, otherwise it clears the selection; resizing/rotating one of
+    several selected shapes now changes them all (same size change / turn, each around its own centre); undo/redo
+    (Ctrl + Z / Ctrl + Y, toolbar buttons) for unsaved editor changes.
+
+- [ ] **T17j – Floor plan editor: snapping and alignment** *(deps: T17i)*
+  - Owner 2026-11-27: when desks are close to each other they should snap (e.g. to stand in a row), with a checkbox to
+    turn it off. Needs a proper design first – discuss with the product owner before starting:
+    - What snaps: desk edges/centres to neighbouring desks (align in a row/column, edge to edge without gap), equal
+      spacing, area rectangle edges, a grid? Snap distance in screen pixels (independent of zoom)?
+    - Visual guides while dragging (lines showing what it aligns to); hold a modifier (Alt) to drag freely.
+    - Rotated desks (snap only at 0/90/180/270°?), multi-selection drags (snap the group's bounding box?).
+    - Explicit tools as well: "Align left/top/centre" and "Distribute evenly" for a selection.
+    - Setting: on/off checkbox in the editor (remembered per browser), default on.
+  - **Done when:** agreed behaviour implemented in `floor-plan-editor.js` with guides; GUI driven desktop + mobile on
+    a dense plan; docs (ADR) updated.
 
 ## PoC milestone – external test with colleagues
 

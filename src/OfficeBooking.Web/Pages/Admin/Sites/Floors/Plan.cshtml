@@ -94,6 +94,10 @@
                         <button type="button" class="btn btn-sm btn-outline-success" data-ob-new-area-button data-testid="plan-new-area-button" title="Create an area and draw it on the plan">
                             <i class="bi bi-plus-square-dotted" aria-hidden="true"></i> New area
                         </button>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Undo and redo">
+                            <button type="button" class="btn btn-outline-secondary" data-ob-undo disabled aria-label="Undo" title="Undo (Ctrl + Z)" data-testid="plan-undo"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" data-ob-redo disabled aria-label="Redo" title="Redo (Ctrl + Y)" data-testid="plan-redo"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button>
+                        </div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <div class="btn-group btn-group-sm" role="group" aria-label="Zoom" data-ob-plan-controls hidden>
@@ -131,7 +135,8 @@
                             <li>Mouse wheel zooms at the pointer; + / &minus; zoom, 0 fits the whole plan, Z zooms to the selection, F toggles full screen.</li>
                             <li>Move around: drag with the middle mouse button, or hold Space and drag &ndash; or drag the frame in the overview. Zoomed in, dragging an empty spot moves the plan too.</li>
                             <li>Touch: pinch to zoom, two fingers to move.</li>
-                            <li>Ctrl/Shift + click: select several desks (in the list or on the plan); dragging one moves them all.</li>
+                            <li>Ctrl + Z undoes the last change, Ctrl + Y (or Ctrl + Shift + Z) redoes it &ndash; until the layout is saved.</li>
+                            <li>Ctrl/Shift + click: select several desks (in the list or on the plan); dragging one moves them all, resizing one resizes them all (each keeps its own rotation). Click an empty spot to clear the selection.</li>
                             <li>Arrow keys move the selection (Shift: larger steps), Delete takes it off the plan.</li>
                             <li>Desk shapes: drag a corner to resize, the round handle to rotate &ndash; it snaps to 0/90/180/270&deg; (hold Alt to rotate freely).</li>
                             <li>Alt + arrow keys change width/depth, [ and ] rotate by 1&deg; (Shift: 15&deg;).</li>
