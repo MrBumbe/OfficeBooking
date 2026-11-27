@@ -858,6 +858,25 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** Booking and occupancy plans keep Ctrl + wheel (a plain wheel scrolls those pages). On desktop the
   page scrolls to the editor on load so the plan fits the window. No migration.
 
+## ADR-046 – Site access for booking: grants to AD groups and users (T17k)
+- **Date:** 2026-11-27 · **Status:** Accepted (decisions by the product owner; implementation in T17k)
+- **Context:** Until now every signed-in user could book on every active site with desks; roles (ADR-025/032) only
+  control administration. Organisations with several offices want people to see and book only their own office(s).
+- **Decision:**
+  - Per site, **access grants** to AD groups (normal case) and to single users (exceptions, e.g. someone visiting
+    another office). Each grant is *until further notice* or has an *end date*. Managed by Site Admins / Global Admins
+    on the site's Access page; audited.
+  - **Closed by default:** a site without grants is bookable by nobody except the admins/managers of that site and
+    Global Admins – a new site does not appear for everyone while it is being set up.
+  - **Hidden:** users only see sites they can reach (site pickers, booking, occupancy, floor plans); the booking
+    service rejects other sites server-side.
+  - **Losing access:** when removing a grant or giving it an end date, the admin chooses whether the affected users'
+    future bookings on that site (after the end date) are kept or cancelled. After the end date nobody can book through
+    that grant, and no booking can be made for dates after it. Access through another grant still counts.
+  - **Home site:** exactly one reachable site → that is the home site; several → the user's choice (default: first).
+- **Consequences:** Shipping T17k closes existing sites until grants are added – the rollout needs grants per site
+  (lab: the demo users on the owner's test site). Demo users have no AD groups, so they get user grants.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
