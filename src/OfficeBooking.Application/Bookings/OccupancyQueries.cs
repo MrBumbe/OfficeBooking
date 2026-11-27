@@ -40,9 +40,9 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
             .Select(s => new { s.Id, s.Name, s.TimeZoneId })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (site is null)
+        if (site is null || !SiteReach.CanReach(scope, site.Id, site.TimeZoneId, clock.UtcNow))
         {
-            return null;
+            return null; // hidden unless the user reaches the site (T17k)
         }
 
         var zone = TimeZoneInfo.FindSystemTimeZoneById(site.TimeZoneId);
@@ -109,7 +109,7 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
                 })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (floor is null)
+        if (floor is null || !SiteReach.CanReach(scope, floor.SiteId, floor.TimeZoneId, clock.UtcNow))
         {
             return null;
         }

@@ -41,6 +41,33 @@ public sealed record UserAccess(GlobalAdminGrant GlobalAdmin, IReadOnlyList<Guid
     public bool IsSiteAdmin => AdminSiteIds.Count > 0;
 
     public bool IsSiteManager => ManagedSiteIds.Count > 0;
+
+    /// <summary>
+    /// Sites the user may see and book through access grants (T17k, ADR-046) with the last day (site-local, inclusive)
+    /// the access lasts; <c>null</c> = until further notice. Sites the user administers or manages are not listed – they
+    /// are always reachable.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, DateOnly?> BookingSites { get; init; } = new Dictionary<Guid, DateOnly?>();
+
+    /// <summary>Merges grants of the same site: until further notice wins, otherwise the latest last day.</summary>
+    public static Dictionary<Guid, DateOnly?> MergeGrants(IEnumerable<(Guid SiteId, DateOnly? LastDay)> grants)
+    {
+        ArgumentNullException.ThrowIfNull(grants);
+        var sites = new Dictionary<Guid, DateOnly?>();
+        foreach (var (siteId, lastDay) in grants)
+        {
+            if (!sites.TryGetValue(siteId, out var current))
+            {
+                sites[siteId] = lastDay;
+            }
+            else if (current is not null)
+            {
+                sites[siteId] = lastDay is null ? null : (lastDay > current ? lastDay : current);
+            }
+        }
+
+        return sites;
+    }
 }
 
 /// <summary>Resolves the administrative roles of a provisioned user (ADR-007 / ADR-024 / ADR-032).</summary>
@@ -86,7 +113,21 @@ public sealed class UserAccessResolver(
             .Select(m => new { m.NormalizedGroupName, m.Role, m.SiteId })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (configGroups.Count > 0 || mappings.Count > 0)
+
+        // Site access grants (T17k): the user's own, plus those of groups below.
+        var grants = await db.SiteAccessGrants.AsNoTracking()
+            .Where(g => g.UserId == user.Id)
+            .Select(g => new { g.SiteId, g.LastDay })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var bookingGrants = grants.Select(g => (g.SiteId, g.LastDay)).ToList();
+        var groupGrants = await db.SiteAccessGrants.AsNoTracking()
+            .Where(g => g.NormalizedGroupName != null)
+            .Select(g => new { g.SiteId, g.LastDay, NormalizedGroupName = g.NormalizedGroupName! })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (configGroups.Count > 0 || mappings.Count > 0 || groupGrants.Count > 0)
         {
             var groups = await directory.GetGroupNamesAsync(user.ObjectSid, cancellationToken).ConfigureAwait(false);
             if (IsMemberOfAny(groups, configGroups))
@@ -106,6 +147,8 @@ public sealed class UserAccessResolver(
                     roles.Add(new RoleGrant(mapping.Role, mapping.SiteId));
                 }
             }
+
+            bookingGrants.AddRange(groupGrants.Where(g => memberOf.Contains(g.NormalizedGroupName)).Select(g => (g.SiteId, g.LastDay)));
         }
 
         var siteIds = SitesWith(roles, AppRole.SiteAdmin);
@@ -131,9 +174,7 @@ public sealed class UserAccessResolver(
             }
         }
 
-        return grant == GlobalAdminGrant.None && siteIds.Count == 0 && managedSiteIds.Count == 0
-            ? UserAccess.None
-            : new UserAccess(grant, siteIds, managedSiteIds);
+        return new UserAccess(grant, siteIds, managedSiteIds) { BookingSites = UserAccess.MergeGrants(bookingGrants) };
     }
 
     private static List<Guid> SitesWith(IEnumerable<RoleGrant> roles, AppRole role) =>

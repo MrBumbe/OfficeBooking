@@ -190,7 +190,7 @@ public partial class AuthenticationTests(PostgresWebApplicationFactory factory)
 
         Assert.Equal(name, DisplayName(html));
         Assert.Contains("Not available", html, StringComparison.Ordinal); // e-mail
-        Assert.Contains("Not set", html, StringComparison.Ordinal);       // home site
+        Assert.Contains("data-testid=\"profile-site\"", html, StringComparison.Ordinal); // home site row (sites they reach, T17k)
     }
 
     [Fact]
@@ -239,7 +239,8 @@ public partial class AuthenticationTests(PostgresWebApplicationFactory factory)
         Assert.Contains("data-testid=\"profile-username\"><code>DOMAIN\\test.user3</code>", html, StringComparison.Ordinal);
         Assert.Contains("data-testid=\"profile-display-name\">Test User Three<", html, StringComparison.Ordinal);
         Assert.Contains("test.user3@company.example", html, StringComparison.Ordinal);
-        Assert.Matches(@"data-testid=""profile-site"">\s*Site Beta", html);
+        // test.user3 reaches Site Beta (staff group) and the test sites granted to "Domain Users": Beta is the home site.
+        Assert.Matches(@"<option value=""[0-9a-f-]+"" selected=""selected"">Site Beta</option>", html);
     }
 
     [Fact]

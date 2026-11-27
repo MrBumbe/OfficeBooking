@@ -125,7 +125,7 @@ public class DeskAvailabilityQueryTests(PostgresWebApplicationFactory factory)
         Assert.Equal(world.Site.Id, found.Value.Site.Id);
         Assert.Equal("Europe/Stockholm", found.Value.Site.TimeZoneId);
         Assert.Null(locations.FindFloor(emptyFloorId));
-        Assert.Contains(locations.Sites, s => s.Name == "Site Alpha"); // seeded
+        Assert.DoesNotContain(locations.Sites, s => s.Name == "Site Alpha"); // seeded – closed to Alice (no grant, T17k)
     }
 
     [Fact]

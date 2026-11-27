@@ -31,6 +31,9 @@ internal static class TestData
 
         db.AddRange(site, building, floor, area);
         db.Desks.AddRange(desks);
+
+        // Sites are closed by default (T17k): every test user is in "Domain Users" (fake directory), like in AD.
+        db.SiteAccessGrants.Add(SiteAccessGrant.ForGroup(site.Id, "Domain Users"));
         return (site, area, desks);
     }
 

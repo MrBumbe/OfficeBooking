@@ -874,8 +874,23 @@ ame`, `system` outside requests), one `IClock` reading per save,
     future bookings on that site (after the end date) are kept or cancelled. After the end date nobody can book through
     that grant, and no booking can be made for dates after it. Access through another grant still counts.
   - **Home site:** exactly one reachable site → that is the home site; several → the user's choice (default: first).
+- **Implementation (T17k, 2026-11-27):** `site_access_grants` (one per site and user / site and group); grants are
+  resolved at sign-in together with the roles (`UserAccess.BookingSites`, merged per site: until further notice wins,
+  else the latest last day) and carried as `ob:booking_site` claims (`siteId|yyyy-MM-dd`); a grant change invalidates the
+  user's (user grant) or everyone's (group grant) cached access. `IAccessScope.CanBookOnSite(site, day)` /
+  `SiteReach` decide in the site's time zone: site lists, floor availability, floor plans/images and occupancy are
+  filtered (unreachable = not found), `BookingService` refuses create/reschedule for oneself without access and after
+  the last day (`PolicyViolationCode.AccessEnded`); the booking date picker stops at the last day. Cancelling one's own
+  booking is always possible. Admin page `/Admin/Sites/{id}/BookingAccess` ("Who can book", Site Admins + Global Admins):
+  add group/person with an optional last day, change the last day, remove – each change can cancel the future bookings
+  that no other grant or role of their owner covers (owners' access resolved again after saving; for a group grant the
+  directory must answer, otherwise bookings are kept and a warning is shown). Home site: the profile offers a choice
+  only with access to several sites (stored in `users.home_site_id`, must be reachable); booking and occupancy open on
+  it. A manager booking for someone else is not limited by that person's grants.
 - **Consequences:** Shipping T17k closes existing sites until grants are added – the rollout needs grants per site
-  (lab: the demo users on the owner's test site). Demo users have no AD groups, so they get user grants.
+  (lab: the demo users on the owner's test site). Demo users have no AD groups, so they get user grants. Development data: the
+  fake directory puts every user in `Domain Users` (as AD does); seeded sites are granted to `OB-Alpha-Staff` /
+  `OB-Beta-Staff`, test.user1 also to Site Beta. Integration-test sites are granted to `Domain Users`.
 
 ## Open questions (to clarify with product owner)
 

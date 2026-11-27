@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Bookings;
+using OfficeBooking.Application.Users;
 using OfficeBooking.Domain.Policies;
 using OfficeBooking.Web.Ui;
 
@@ -13,7 +14,7 @@ namespace OfficeBooking.Web.Pages;
 /// floor as free / booked / mine / unavailable and a free desk is booked after a confirmation. The last floor is
 /// remembered in a cookie.
 /// </summary>
-public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookings, IFloorPlanQueries plans) : PageModel
+public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookings, IFloorPlanQueries plans, IProfileService profile) : PageModel
 {
     /// <summary>Cookie with the id of the floor shown last (functional, not personal data).</summary>
     public const string LastFloorCookie = "ob.lastFloor";
@@ -57,9 +58,13 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
     /// <summary>The floor's plan (T17b), when it has one.</summary>
     public FloorPlanLayout? Plan { get; private set; }
 
+    /// <summary>The user's chosen home site (T17k) – the default when nothing else picks a site.</summary>
+    private Guid? HomeSiteId { get; set; }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         Locations = await queries.GetLocationsAsync(cancellationToken);
+        HomeSiteId = await profile.GetHomeSiteIdAsync(cancellationToken);
         if (!ResolveLocation())
         {
             return Page();
@@ -126,14 +131,15 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
 
     /// <summary>
     /// Picks site, building and floor from the query (a higher level wins when the lower one does not belong to it, so
-    /// changing the site resets building and floor), else the remembered floor, else the first one. False = nothing to book.
+    /// changing the site resets building and floor), else the remembered floor, else the home site (T17k), else the first
+    /// one. False = nothing to book.
     /// </summary>
     private bool ResolveLocation()
     {
         var requested = Locations.FindFloor(FloorId);
         var remembered = Guid.TryParse(Request.Cookies[LastFloorCookie], out var lastFloor) ? Locations.FindFloor(lastFloor) : null;
 
-        Site = Locations.FindSite(SiteId) ?? requested?.Site ?? remembered?.Site ?? Locations.Sites.FirstOrDefault();
+        Site = Locations.FindSite(SiteId) ?? requested?.Site ?? remembered?.Site ?? Locations.FindSite(HomeSiteId) ?? Locations.Sites.FirstOrDefault();
         if (Site is null)
         {
             return false;

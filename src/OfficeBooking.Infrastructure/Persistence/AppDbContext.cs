@@ -46,6 +46,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
 
     public DbSet<RoleGroupMapping> RoleGroupMappings => Set<RoleGroupMapping>();
 
+    public DbSet<SiteAccessGrant> SiteAccessGrants => Set<SiteAccessGrant>();
+
     public DbSet<Booking> Bookings => Set<Booking>();
 
     public DbSet<BookingPolicy> BookingPolicies => Set<BookingPolicy>();

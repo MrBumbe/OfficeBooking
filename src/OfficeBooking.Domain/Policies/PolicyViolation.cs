@@ -17,6 +17,9 @@ public enum PolicyViolationCode
     DurationTooLong,
     TooManyActiveBookings,
     CancellationCutoffPassed,
+
+    /// <summary>The day lies after the user's last day of access to the site (site access grants, T17k).</summary>
+    AccessEnded,
 }
 
 /// <summary>A single policy rule failure with a user-facing (English) message.</summary>

@@ -55,7 +55,11 @@ public sealed class RoleGroupMapping : AuditableEntity, IAudited
         return (separator >= 0 ? trimmed[(separator + 1)..] : trimmed).Trim().ToUpperInvariant();
     }
 
-    private static RoleGroupMapping Create(string groupName, AppRole role, Guid? siteId)
+    /// <summary>
+    /// Validates an AD group name as entered (also used by site access grants, ADR-046) and returns it trimmed together
+    /// with its normalized form.
+    /// </summary>
+    public static (string Name, string Normalized) ValidateGroupName(string? groupName)
     {
         var name = Guard.Required(groupName, nameof(GroupName), GroupNameMaxLength);
         var normalized = NormalizeGroupName(name);
@@ -69,6 +73,12 @@ public sealed class RoleGroupMapping : AuditableEntity, IAudited
                 "Enter the group's account name (pre-Windows 2000 name), optionally as DOMAIN\\group.");
         }
 
+        return (name, normalized);
+    }
+
+    private static RoleGroupMapping Create(string groupName, AppRole role, Guid? siteId)
+    {
+        var (name, normalized) = ValidateGroupName(groupName);
         return new RoleGroupMapping { GroupName = name, NormalizedGroupName = normalized, Role = role, SiteId = siteId };
     }
 }

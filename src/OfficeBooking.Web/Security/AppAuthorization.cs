@@ -65,13 +65,18 @@ public sealed class ClaimsAccessScope : IAccessScope
         {
             AdministeredSiteIds = new HashSet<Guid>();
             ManagedSiteIds = new HashSet<Guid>();
+            BookingSites = new Dictionary<Guid, DateOnly?>();
             return;
         }
 
         IsGlobalAdmin = principal.IsGlobalAdmin();
         AdministeredSiteIds = principal.GetAdminSiteIds();
         ManagedSiteIds = principal.GetManagedSiteIds().Except(AdministeredSiteIds).ToHashSet();
+        BookingSites = principal.GetBookingSites();
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<Guid, DateOnly?> BookingSites { get; }
 
     public bool IsGlobalAdmin { get; }
 

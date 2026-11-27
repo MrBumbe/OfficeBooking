@@ -356,7 +356,7 @@
   - **Done when:** agreed behaviour implemented in `floor-plan-editor.js` with guides; GUI driven desktop + mobile on
     a dense plan; docs (ADR) updated.
 
-- [ ] **T17k – Site access for booking: which users/groups may book on which sites** *(deps: T13, T16; ADR-046)*
+- [x] **T17k – Site access for booking: which users/groups may book on which sites** *(deps: T13, T16; ADR-046)*
   - Owner 2026-11-27: users and AD groups should be given one or more sites they can reach – normally through one or
     more AD groups, otherwise directly as a user (e.g. someone who belongs to one site through a group but sometimes
     works at another site is added there as an individual user). Today every signed-in user can book on every active
@@ -387,6 +387,12 @@
     admin of the site, booking service rejects other sites, keep/cancel on removal); admin UI to add/remove grants (search
     like T13); booking pages filtered; ADR + DATABASE.md (migration) updated; GUI driven desktop + mobile; demo users
     covered (demo users have no AD groups – user grants only).
+  - Done 2026-11-27 (ADR-046): migration `SiteAccessGrants`, `SiteBookingAccessService` + page "Who can book"
+    (`/Admin/Sites/{id}/BookingAccess`), claims `ob:booking_site`, `SiteReach`/`CanBookOnSite` in booking queries and
+    `BookingService` (`AccessEnded` violation, date picker capped at the last day), profile home site picker
+    (`ProfileService`). Tests: 155 domain, 157 application, 487 integration (`Bookings/SiteAccessTests`,
+    `Web/SiteAccessPageTests`). Rollout: existing sites are closed until grants are added (lab: add the demo users
+    to the owner's test site right after deploying).
 
 ## PoC milestone – external test with colleagues
 

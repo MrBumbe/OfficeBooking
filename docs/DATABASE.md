@@ -36,6 +36,8 @@ erDiagram
     users ||--o{ user_role_assignments : has
     sites |o--o{ user_role_assignments : "site_id (NULL = GlobalAdmin)"
     sites |o--o{ role_group_mappings : "site_id (NULL = GlobalAdmin)"
+    sites ||--o{ site_access_grants : "who can book (T17k)"
+    users |o--o{ site_access_grants : "user_id (NULL = group grant)"
     sites |o--o| booking_policies : "site_id (NULL = global default)"
     floors ||--o| floor_plans : "floor_id (UK – one plan per floor for now)"
     floor_plans ||--|| floor_plan_images : "bytes (cascade)"
@@ -90,6 +92,12 @@ erDiagram
         text normalized_group_name
         text role
         uuid site_id FK }
+    site_access_grants { uuid id PK
+        uuid site_id FK
+        uuid user_id FK
+        text group_name
+        text normalized_group_name
+        date last_day }
 ```
 
 Stand-alone tables (no FKs on purpose – history must survive and retention deletes freely):
@@ -106,6 +114,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `users` | AD users, provisioned on first request | `ix_users_object_sid` unique, `ix_users_normalized_domain_username` (not unique – usernames can be renamed/reused) |
 | `user_role_assignments` | SiteAdmin / SiteManager per site, GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
 | `role_group_mappings` | AD group → GlobalAdmin, or SiteAdmin / SiteManager of a site (T13) | `ix_role_group_mappings_normalized_group_name_role_site_id` unique **NULLS NOT DISTINCT**, `ix_role_group_mappings_site_id` |
+| `site_access_grants` | Who can see and book a site (T17k, ADR-046): an AD group (`group_name`/`normalized_group_name`) **or** a user (`user_id`); `last_day` (site-local date, inclusive) or NULL = until further notice. Sites without rows are closed except to their admins/managers. Audited, hard-deleted on removal | `ix_site_access_grants_site_id_user_id` unique, `ix_site_access_grants_site_id_normalized_group_name` unique (NULLs distinct – the other kind's column is NULL), `ix_site_access_grants_user_id`, `ix_site_access_grants_normalized_group_name` |
 | `bookings` | Half-open interval `[start_utc, end_utc)` | `ix_bookings_desk_id_start_utc`, `ix_bookings_user_id_start_utc`, exclusion constraints below |
 | `booking_policies` | Global default (`site_id NULL`) + per-site overrides | `ix_booking_policies_site_id` unique **NULLS NOT DISTINCT** → exactly one global default |
 | `audit_entries` | Change history of `IAudited` entities (T09) | `timestamp`, `(entity_type, entity_id)`, `user_id`, `site_id` |
@@ -164,5 +173,7 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   CLR default), `SiteShowDeskLabelsOnPlan` (T17e: `sites.show_desk_labels_on_plan boolean not null`, existing rows
   default `false`), `DeskEquipmentAndNotes` (T17f: `desks.note`, tables `equipment_tags` and `desk_equipment`), `DeskShapesOnPlan` (T17g:
   `floor_plan_desks.width/height` nullable, `rotation` default 0, check `ck_floor_plan_desks_shape`;
-  `sites.plan_desk_fill varchar(32) not null`, existing rows default `Translucent`).
+  `sites.plan_desk_fill varchar(32) not null`, existing rows default `Translucent`), `SiteAccessGrants` (T17k: table
+  `site_access_grants`; **no rows are created – existing sites are closed after the migration until grants are added**,
+  see ADR-046 rollout).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

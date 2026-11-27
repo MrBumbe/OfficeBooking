@@ -33,6 +33,9 @@
         <a class="btn btn-outline-secondary" asp-page="/Admin/Policies/Site" asp-route-siteId="@site.Id" data-testid="site-policy">
             <i class="bi bi-sliders" aria-hidden="true"></i> Booking policy
         </a>
+        <a class="btn btn-outline-secondary" asp-page="BookingAccess" asp-route-siteId="@site.Id" data-testid="site-booking-access">
+            <i class="bi bi-door-open" aria-hidden="true"></i> Who can book
+        </a>
         <a class="btn btn-outline-secondary" asp-page="Access" asp-route-siteId="@site.Id" data-testid="site-access">
             <i class="bi bi-people" aria-hidden="true"></i> Admins &amp; managers
         </a>

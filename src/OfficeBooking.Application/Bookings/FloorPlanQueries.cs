@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Domain.Common;
 using OfficeBooking.Domain.Locations;
 
 namespace OfficeBooking.Application.Bookings;
@@ -38,7 +39,7 @@ public sealed record FloorPlanLayout(
 public sealed record FloorPlanImageContent(byte[] Data, string ContentType, string Sha256);
 
 /// <inheritdoc cref="IFloorPlanQueries"/>
-public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope) : IFloorPlanQueries
+public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope, IClock clock) : IFloorPlanQueries
 {
     public async Task<FloorPlanLayout?> GetLayoutAsync(Guid floorId, CancellationToken cancellationToken = default)
     {
@@ -91,7 +92,9 @@ public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope) : IFl
         return data is null ? null : new FloorPlanImageContent(data, plan.ContentType, plan.Sha256);
     }
 
-    private bool IsVisible(PlanRow plan) => plan.Active || scope.CanManageSite(plan.SiteId);
+    /// <summary>Managers of the site always (editor); others when the plan is active and they reach the site (T17k).</summary>
+    private bool IsVisible(PlanRow plan) =>
+        scope.CanManageSite(plan.SiteId) || (plan.Active && SiteReach.CanReach(scope, plan.SiteId, plan.TimeZoneId, clock.UtcNow));
 
     /// <summary>Filter <paramref name="plans"/> before this projection (a constructor projection cannot be filtered in SQL).</summary>
     private IQueryable<PlanRow> PlansWithFloor(IQueryable<Domain.Locations.FloorPlan> plans) =>
@@ -99,7 +102,7 @@ public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope) : IFl
         join f in db.Floors on p.FloorId equals f.Id
         join b in db.Buildings on f.BuildingId equals b.Id
         join s in db.Sites on b.SiteId equals s.Id
-        select new PlanRow(p.Id, p.FloorId, s.Id, f.IsActive && b.IsActive && s.IsActive, p.ImageWidth, p.ImageHeight, p.ImageSha256, p.ImageContentType, s.ShowDeskLabelsOnPlan, s.PlanDeskFill);
+        select new PlanRow(p.Id, p.FloorId, s.Id, s.TimeZoneId, f.IsActive && b.IsActive && s.IsActive, p.ImageWidth, p.ImageHeight, p.ImageSha256, p.ImageContentType, s.ShowDeskLabelsOnPlan, s.PlanDeskFill);
 
-    private sealed record PlanRow(Guid Id, Guid FloorId, Guid SiteId, bool Active, int Width, int Height, string Sha256, string ContentType, bool ShowDeskLabels, PlanDeskFill DeskFill);
+    private sealed record PlanRow(Guid Id, Guid FloorId, Guid SiteId, string TimeZoneId, bool Active, int Width, int Height, string Sha256, string ContentType, bool ShowDeskLabels, PlanDeskFill DeskFill);
 }

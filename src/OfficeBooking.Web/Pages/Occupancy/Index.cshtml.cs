@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Bookings;
+using OfficeBooking.Application.Users;
 
 namespace OfficeBooking.Web.Pages.Occupancy;
 
@@ -10,7 +11,7 @@ namespace OfficeBooking.Web.Pages.Occupancy;
 /// chosen floor, who sits where per area (names only when the site's privacy setting allows it). Read only – booking
 /// happens on <c>/</c>. Without a floor in the query the floor remembered by the booking page is used when it is on the site.
 /// </summary>
-public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries occupancy, IFloorPlanQueries plans) : PageModel
+public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries occupancy, IFloorPlanQueries plans, IProfileService profile) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "site")]
     public Guid? SiteId { get; set; }
@@ -38,7 +39,8 @@ public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries oc
 
         var requested = Locations.FindFloor(FloorId);
         var remembered = Guid.TryParse(Request.Cookies[LastFloorCookie], out var last) ? Locations.FindFloor(last) : null;
-        Site = Locations.FindSite(SiteId) ?? requested?.Site ?? remembered?.Site ?? Locations.Sites.FirstOrDefault();
+        var home = Locations.FindSite(await profile.GetHomeSiteIdAsync(cancellationToken));
+        Site = Locations.FindSite(SiteId) ?? requested?.Site ?? remembered?.Site ?? home ?? Locations.Sites.FirstOrDefault();
         if (Site is null)
         {
             return Page();

@@ -189,6 +189,8 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
         await using (var _ = Arrange(out var db))
         {
             alphaId = await db.Sites.Where(s => s.Name == "Site Alpha").Select(s => s.Id).SingleAsync();
+            db.SiteAccessGrants.Add(SiteAccessGrant.ForUser(alphaId, world.Alice.Id)); // Alpha is closed to others (T17k)
+            await db.SaveChangesAsync();
         }
 
         var html = await client.GetPageAsync($"/?site={alphaId}&floor={world.FloorId}");

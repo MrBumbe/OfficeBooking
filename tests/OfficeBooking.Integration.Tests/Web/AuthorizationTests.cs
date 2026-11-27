@@ -134,7 +134,7 @@ public class AuthorizationTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task WithoutConfiguredGroups_DirectoryIsNotAskedForGroups()
+    public async Task WithoutConfiguredGroups_MembershipOfTheFormerGlobalAdminGroupGivesNoRole()
     {
         var directory = new StubDirectoryService();
         using var host = WindowsHost(b =>
@@ -145,8 +145,8 @@ public class AuthorizationTests(PostgresWebApplicationFactory factory)
         var (sid, name) = NewAccount();
         directory.SetGroups(sid, PostgresWebApplicationFactory.GlobalAdminGroup);
 
+        // (The directory may still be asked: site access grants to groups exist in the shared test database, T17k.)
         Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(host, sid, name, "/Admin"));
-        Assert.Equal(0, directory.GroupLookups);
     }
 
     [Fact]

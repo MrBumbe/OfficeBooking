@@ -51,6 +51,8 @@ public interface IAppDbContext
 
     DbSet<RoleGroupMapping> RoleGroupMappings { get; }
 
+    DbSet<SiteAccessGrant> SiteAccessGrants { get; }
+
     DbSet<Booking> Bookings { get; }
 
     DbSet<BookingPolicy> BookingPolicies { get; }

@@ -20,6 +20,19 @@ public interface IAccessScope
     /// policy or administrators. Never contains a site of <see cref="AdministeredSiteIds"/>.
     /// </summary>
     IReadOnlySet<Guid> ManagedSiteIds { get; }
+
+    /// <summary>
+    /// Sites the user may see and book through access grants (T17k, ADR-046), with the last site-local day of the access
+    /// (<c>null</c> = until further notice). Sites without a grant are closed – except to their administrators and managers
+    /// (<see cref="AccessScopeExtensions.CanBookOnSite"/>).
+    /// </summary>
+    IReadOnlyDictionary<Guid, DateOnly?> BookingSites => NoBookingSites.Instance;
+}
+
+/// <summary>Shared empty grant list.</summary>
+internal static class NoBookingSites
+{
+    public static readonly IReadOnlyDictionary<Guid, DateOnly?> Instance = new Dictionary<Guid, DateOnly?>();
 }
 
 /// <summary>Checks and query filters based on an <see cref="IAccessScope"/>.</summary>
@@ -51,6 +64,18 @@ public static class AccessScopeExtensions
     {
         ArgumentNullException.ThrowIfNull(scope);
         return scope.CanAdministerSite(siteId) || scope.ManagedSiteIds.Contains(siteId);
+    }
+
+    /// <summary>
+    /// Whether the user may see the site and book on the site-local day <paramref name="day"/> (T17k, ADR-046): its
+    /// administrators/managers and Global Admins always; others through a grant that covers the day. For "may the user
+    /// see the site now" pass the site's today.
+    /// </summary>
+    public static bool CanBookOnSite(this IAccessScope scope, Guid siteId, DateOnly day)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.CanManageSite(siteId)
+               || (scope.BookingSites.TryGetValue(siteId, out var lastDay) && (lastDay is null || day <= lastDay.Value));
     }
 
     /// <summary>

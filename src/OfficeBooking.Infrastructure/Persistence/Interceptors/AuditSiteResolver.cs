@@ -90,6 +90,7 @@ internal sealed class AuditSiteResolver
         Booking booking => SiteOfDesk(booking.DeskId),
         UserRoleAssignment assignment => assignment.SiteId,
         RoleGroupMapping mapping => mapping.SiteId,
+        SiteAccessGrant grant => grant.SiteId,
         BookingPolicy policy => policy.SiteId,
         FloorPlan plan => SiteOfFloor(plan.FloorId),
         FloorPlanDesk placement => SiteOfDesk(placement.DeskId),

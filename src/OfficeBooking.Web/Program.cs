@@ -23,6 +23,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/Admin/Logs", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Audit", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizePage("/Admin/Sites/Access", AppPolicies.RequireSiteOrGlobalAdmin);
+    o.Conventions.AuthorizePage("/Admin/Sites/BookingAccess", AppPolicies.RequireSiteOrGlobalAdmin);
 });
 builder.Services.AddHealthChecks();
 // Before AddInfrastructure: registers the signed-in ICurrentActor (Infrastructure only TryAdds the system actor).

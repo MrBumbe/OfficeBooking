@@ -21,6 +21,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IUserProvisioningService, UserProvisioningService>();
         services.AddScoped<IUserQueries, UserQueries>();
+        services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IUserAccessResolver, UserAccessResolver>();
         services.AddScoped<IAdminOverviewQueries, AdminOverviewQueries>();
         services.AddScoped<ILocationAdminService, LocationAdminService>();
@@ -28,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<IEquipmentAdminService, EquipmentAdminService>();
         services.AddScoped<IPolicyAdminService, PolicyAdminService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
+        services.AddScoped<ISiteBookingAccessService, SiteBookingAccessService>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IDeskAvailabilityQueries, DeskAvailabilityQueries>();

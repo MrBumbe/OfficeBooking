@@ -47,6 +47,12 @@
 - Site-scoped admin operations: resolve the entity's `SiteId` from the database (not from the form)
   and authorize against it (prevents IDOR by tampering with ids).
 - Users may cancel/modify **only their own** bookings; admins may act on bookings within their scope.
+- **Site access for booking** (T17k, ADR-046): sites are closed by default; users see and book only sites granted to
+  them (AD group or user grant, optionally with a last day) – enforced in the booking service and every booking query
+  (site lists, floor availability, floor plans and images, occupancy), not just hidden in the UI. Unreachable floors
+  answer like missing ones (no information leak). Cancelling one's own booking stays possible after losing access.
+  Grants are managed by the site's Site Admins / Global Admins; a manager booking for someone else is not limited by
+  that person's grants (the manager's own scope decides).
 - Every role/permission rule has an automated test (allowed + forbidden case).
 - Role claims use the app-specific type `ob:role` (never `ClaimTypes.Role`), so Windows group names cannot be mistaken
   for application roles; role and site claims are only trusted together with `ob:user_id` (provisioned, active user).

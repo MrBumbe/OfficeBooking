@@ -18,8 +18,10 @@ internal sealed class FakeDirectoryService : IDirectoryService
     public Task<DirectoryUser?> FindBySidAsync(string objectSid, CancellationToken cancellationToken = default) =>
         Task.FromResult(_accounts.TryGetValue(objectSid, out var a) ? new DirectoryUser(a.ObjectSid, a.DisplayName, a.Email, a.Office) : null);
 
+    /// <summary>The account's groups plus <c>Domain Users</c> – every user is a member, as in Active Directory.</summary>
     public Task<IReadOnlyList<string>> GetGroupNamesAsync(string objectSid, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_accounts.TryGetValue(objectSid, out var a) ? a.Groups : (IReadOnlyList<string>)[]);
+        Task.FromResult<IReadOnlyList<string>>(
+            [.. (_accounts.TryGetValue(objectSid, out var a) ? a.Groups : []), FakeDirectoryAccounts.DomainUsersGroup]);
 
     public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default)
     {

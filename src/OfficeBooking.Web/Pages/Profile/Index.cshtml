@@ -44,13 +44,28 @@
 
                 <dt>Home site</dt>
                 <dd data-testid="profile-site">
-                    @if (!string.IsNullOrEmpty(p.HomeSiteName))
+                    @if (Model.Sites.Count == 0)
                     {
-                        @p.HomeSiteName
+                        <span class="text-body-secondary">No site yet – ask your site administrator for access.</span>
+                    }
+                    else if (Model.Sites.Count == 1)
+                    {
+                        @Model.Sites[0].Name
+                        <span class="small text-body-secondary">(the site you can book on)</span>
                     }
                     else
                     {
-                        <span class="text-body-secondary">Not set</span>
+                        <form method="post" asp-page-handler="HomeSite" class="d-flex flex-wrap align-items-center gap-2" data-testid="profile-home-site-form">
+                            <label class="visually-hidden" for="home-site">Home site</label>
+                            <select class="form-select form-select-sm w-auto" id="home-site" name="siteId" data-testid="profile-home-site">
+                                @foreach (var site in Model.Sites)
+                                {
+                                    <option value="@site.Id" selected="@(site.Id == Model.HomeSiteId)">@site.Name</option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-primary" data-testid="profile-home-site-save">Save</button>
+                        </form>
+                        <div class="form-text">Booking and occupancy open on this site. You can book on @Model.Sites.Count sites.</div>
                     }
                 </dd>
 

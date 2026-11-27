@@ -51,6 +51,8 @@ public sealed partial class BookingService(
     private const string BookingNotFound = "The booking does not exist.";
     private const string NotSignedIn = "Only signed-in users can book desks.";
 
+    private const string NoSiteAccess = "You do not have access to book on this site.";
+
     /// <summary>Saves tried in total when the database aborts a save because of a concurrent transaction.</summary>
     private const int MaxSaveAttempts = 3;
 
@@ -100,6 +102,12 @@ public sealed partial class BookingService(
             }
         }
 
+        if (forSelf && !SiteReach.CanReach(scope, desk.SiteId, desk.TimeZoneId, clock.UtcNow))
+        {
+            LogDenied(action, desk.SiteId);
+            return BookingResult.Forbidden(NoSiteAccess);
+        }
+
         if (!desk.CanBeBooked)
         {
             LogUnavailable(action, "DeskNotBookable");
@@ -117,6 +125,11 @@ public sealed partial class BookingService(
         }
 
         var (startUtc, endUtc) = evaluated.Interval;
+        if (forSelf && AccessEnded(desk, startUtc, action) is { } ended)
+        {
+            return ended;
+        }
+
         var overlap = await FindOverlapAsync(desk.Id, userId, startUtc, endUtc, null, cancellationToken).ConfigureAwait(false);
         if (overlap is { } kind)
         {
@@ -229,6 +242,13 @@ public sealed partial class BookingService(
             return BookingResult.Forbidden("You can only move this booking to desks on sites you manage.");
         }
 
+        // The owner needs access to the target site (T17k) – also on the same site, the access may have ended meanwhile.
+        if (forSelf && !SiteReach.CanReach(scope, desk.SiteId, desk.TimeZoneId, clock.UtcNow))
+        {
+            LogDenied(action, desk.SiteId);
+            return BookingResult.Forbidden(NoSiteAccess);
+        }
+
         if (input.RowVersion is not null && !RowVersions.TrySetOriginal(db.Bookings.Entry(booking), input.RowVersion))
         {
             LogStale(action);
@@ -267,6 +287,11 @@ public sealed partial class BookingService(
         }
 
         var (startUtc, endUtc) = evaluated.Interval;
+        if (forSelf && AccessEnded(desk, startUtc, action) is { } ended)
+        {
+            return ended;
+        }
+
         var overlap = await FindOverlapAsync(desk.Id, booking.UserId, startUtc, endUtc, booking.Id, cancellationToken).ConfigureAwait(false);
         if (overlap is { } kind)
         {
@@ -297,6 +322,19 @@ public sealed partial class BookingService(
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
+
+    /// <summary>A failure when the booking's site-local day lies after the user's last day of access (T17k).</summary>
+    private BookingResult? AccessEnded(DeskInfo desk, DateTimeOffset startUtc, string action)
+    {
+        var day = SiteReach.DayOf(startUtc, TimeZoneInfo.FindSystemTimeZoneById(desk.TimeZoneId));
+        if (SiteReach.AccessEndedViolation(scope, desk.SiteId, day) is not { } violation)
+        {
+            return null;
+        }
+
+        LogPolicyRejected(action, violation.Code.ToString());
+        return BookingResult.PolicyViolation([violation]);
+    }
 
     /// <summary>
     /// Desk with its site's time zone and whether it can be booked: the desk is active and bookable and every location

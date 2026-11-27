@@ -23,6 +23,11 @@ public static class AppClaimTypes
     /// <summary>Id of a site the user manages as Site Manager only (one claim per site, ADR-032).</summary>
     public const string ManagedSite = "ob:managed_site";
 
+    /// <summary>
+    /// Site the user may book through an access grant (T17k): <c>siteId</c> or <c>siteId|yyyy-MM-dd</c> with the last day.
+    /// </summary>
+    public const string BookingSite = "ob:booking_site";
+
     /// <summary>Authentication type of the identity carrying the app claims.</summary>
     public const string AuthenticationType = "OfficeBooking";
 }
@@ -106,6 +111,41 @@ public static class ClaimsPrincipalExtensions
         }
 
         return ids;
+    }
+
+    /// <summary>Claim value of a booking-site grant (<see cref="AppClaimTypes.BookingSite"/>).</summary>
+    public static string BookingSiteValue(Guid siteId, DateOnly? lastDay) =>
+        siteId.ToString("D", CultureInfo.InvariantCulture)
+        + (lastDay is { } day ? "|" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : string.Empty);
+
+    /// <summary>Sites the user may book through access grants, with the last day (<c>null</c> = until further notice).</summary>
+    public static IReadOnlyDictionary<Guid, DateOnly?> GetBookingSites(this ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        var sites = new Dictionary<Guid, DateOnly?>();
+        foreach (var claim in principal.FindAll(AppClaimTypes.BookingSite))
+        {
+            var parts = claim.Value.Split('|');
+            if (!Guid.TryParse(parts[0], CultureInfo.InvariantCulture, out var id))
+            {
+                continue;
+            }
+
+            DateOnly? lastDay = null;
+            if (parts.Length > 1)
+            {
+                if (!DateOnly.TryParseExact(parts[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+                {
+                    continue;
+                }
+
+                lastDay = day;
+            }
+
+            sites[id] = lastDay;
+        }
+
+        return sites;
     }
 
     /// <summary><c>true</c> when the request is authenticated through development impersonation.</summary>

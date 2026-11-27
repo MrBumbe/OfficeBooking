@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Web.Security;
 
 namespace OfficeBooking.Integration.Tests.Fixtures;
@@ -17,6 +19,10 @@ internal sealed partial class PageClient : IDisposable
     {
         _client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         _client.DefaultRequestHeaders.Add(DevImpersonationDefaults.HeaderName, username);
+
+        // Tests arrange sites and access grants directly in the database (the admin pages would invalidate the cached
+        // access): start every client with fresh access so the new sites are reachable (T17k).
+        factory.Services.GetRequiredService<IUserAccessCache>().InvalidateAll();
     }
 
     public async Task<(HttpStatusCode Status, string Html)> GetAsync(string path)

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using OfficeBooking.Application.Bookings;
+using OfficeBooking.Application.Users;
 using OfficeBooking.Domain.Common;
 using OfficeBooking.Domain.Users;
 using OfficeBooking.Web.Security;
@@ -46,6 +47,7 @@ internal sealed class BookingActor : IAsyncDisposable
         identity.AddClaim(new Claim(ClaimTypes.Name, user.DomainUsername));
         identity.AddClaim(new Claim(AppClaimTypes.UserId, user.Id.ToString()));
         identity.AddClaims(roleClaims);
+        identity.AddClaims(BookingSiteClaims(factory, user));
 
         var correlationId = "test-" + Guid.NewGuid().ToString("N");
         var accessor = factory.Services.GetRequiredService<IHttpContextAccessor>();
@@ -59,6 +61,19 @@ internal sealed class BookingActor : IAsyncDisposable
     /// <summary>Another application service in the same scope and with the same clock (e.g. <c>DeskAvailabilityQueries</c>).</summary>
     public T Create<T>()
         where T : class => ActivatorUtilities.CreateInstance<T>(_scope.ServiceProvider, _clock);
+
+    /// <summary>
+    /// The user's site access grants as the claims transformation would add them (T17k): resolved for real, so test sites
+    /// granted to "Domain Users" (<see cref="TestData.AddSiteWithDesks"/>) are reachable.
+    /// </summary>
+    private static IEnumerable<Claim> BookingSiteClaims(PostgresWebApplicationFactory factory, User user)
+    {
+        using var scope = factory.Services.CreateScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<IUserAccessResolver>();
+        var access = resolver.ResolveAsync(new ProvisionedUser(user.Id, user.ObjectSid, user.DomainUsername, user.DisplayName, user.IsActive))
+            .GetAwaiter().GetResult();
+        return [.. access.BookingSites.Select(g => new Claim(AppClaimTypes.BookingSite, ClaimsPrincipalExtensions.BookingSiteValue(g.Key, g.Value)))];
+    }
 
     public static Claim[] ManagerOf(Guid siteId) =>
         [new(AppClaimTypes.Role, AppRoles.SiteManager), new(AppClaimTypes.ManagedSite, siteId.ToString())];

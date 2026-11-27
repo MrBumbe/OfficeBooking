@@ -62,6 +62,12 @@ internal static class DevDataSeeder
             UserRoleAssignment.GrantSiteAdmin(users["test.siteadmin.beta"].Id, beta.Id),
             UserRoleAssignment.GrantGlobalAdmin(users["test.globaladmin"].Id));
 
+        // Who can book (T17k): each site's staff group; test.user1 also travels to Site Beta (until further notice).
+        db.SiteAccessGrants.AddRange(
+            SiteAccessGrant.ForGroup(alpha.Id, FakeDirectoryAccounts.AlphaStaffGroup),
+            SiteAccessGrant.ForGroup(beta.Id, FakeDirectoryAccounts.BetaStaffGroup),
+            SiteAccessGrant.ForUser(beta.Id, users["test.user1"].Id));
+
         var globalPolicy = BookingPolicy.CreateGlobalDefault();
         var betaPolicy = BookingPolicy.CreateForSite(beta.Id, BookingPolicySettings.Default with
         {

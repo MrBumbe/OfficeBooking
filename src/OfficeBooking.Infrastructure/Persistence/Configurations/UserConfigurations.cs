@@ -70,3 +70,25 @@ internal sealed class RoleGroupMappingConfiguration : IEntityTypeConfiguration<R
         builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class SiteAccessGrantConfiguration : IEntityTypeConfiguration<SiteAccessGrant>
+{
+    public void Configure(EntityTypeBuilder<SiteAccessGrant> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasAuditableStamps();
+
+        builder.Property(e => e.GroupName).HasMaxLength(RoleGroupMapping.GroupNameMaxLength);
+        builder.Property(e => e.NormalizedGroupName).HasMaxLength(RoleGroupMapping.GroupNameMaxLength);
+
+        // One grant per site and user, and per site and group (T17k). Exactly one of UserId/NormalizedGroupName is set
+        // (domain); PostgreSQL treats the NULL of the other kind as distinct, so both indexes stay plain unique indexes.
+        builder.HasIndex(e => new { e.SiteId, e.UserId }).IsUnique();
+        builder.HasIndex(e => new { e.SiteId, e.NormalizedGroupName }).IsUnique();
+        builder.HasIndex(e => e.UserId);
+        builder.HasIndex(e => e.NormalizedGroupName);
+
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

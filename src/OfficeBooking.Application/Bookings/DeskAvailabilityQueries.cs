@@ -61,7 +61,10 @@ public sealed class DeskAvailabilityQueries(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // Only sites the user reaches (closed by default, ADR-046).
+        var now = clock.UtcNow;
         var sites = rows
+            .Where(r => SiteReach.CanReach(scope, r.SiteId, r.TimeZoneId, now))
             .GroupBy(r => (r.SiteId, r.SiteName, r.TimeZoneId))
             .OrderBy(g => g.Key.SiteName, StringComparer.OrdinalIgnoreCase)
             .Select(site => new SiteOption(
@@ -104,15 +107,23 @@ public sealed class DeskAvailabilityQueries(
                 })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (floor is null)
+        var now = clock.UtcNow;
+        if (floor is null || !SiteReach.CanReach(scope, floor.SiteId, floor.TimeZoneId, now))
         {
-            return null;
+            return null; // unknown, inactive or not reachable for this user (hidden like a missing floor)
         }
 
-        var now = clock.UtcNow;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(floor.TimeZoneId);
         var policy = (await policies.GetEffectivePolicyAsync(floor.SiteId, cancellationToken).ConfigureAwait(false)).Policy;
         var options = OptionsFor(policy, TimeZoneInfo.ConvertTime(now, zone).DateTime);
+
+        // A grant with a last day (T17k) shortens the bookable window for this user – managers are not limited.
+        if (!scope.CanManageSite(floor.SiteId)
+            && scope.BookingSites.TryGetValue(floor.SiteId, out var lastDay) && lastDay is { } accessEnds
+            && accessEnds < options.LastDate)
+        {
+            options = options with { LastDate = accessEnds < options.Today ? options.Today : accessEnds };
+        }
         var request = Normalize(selection, policy, options, TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
         var userId = actor.UserId;
@@ -127,13 +138,20 @@ public sealed class DeskAvailabilityQueries(
             : 0;
 
         var evaluation = policy.Evaluate(request, zone, now, activeOnSite);
+        var violations = evaluation.Violations;
+        if (evaluation.StartUtc is { } requestedStart
+            && SiteReach.AccessEndedViolation(scope, floor.SiteId, SiteReach.DayOf(requestedStart, zone)) is { } accessEnded)
+        {
+            violations = [.. violations, accessEnded];
+        }
+
         var desks = await LoadDesksAsync(floorId, cancellationToken).ConfigureAwait(false);
 
         if (evaluation.StartUtc is not { } startUtc || evaluation.EndUtc is not { } endUtc)
         {
             // Times cannot be resolved (e.g. inside a DST gap): show the desks without a status claim.
             return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
-                options, request, null, null, evaluation.Violations, Group(desks, _ => DeskStatus.Unavailable), null);
+                options, request, null, null, violations, Group(desks, _ => DeskStatus.Unavailable), null);
         }
 
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
@@ -167,7 +185,7 @@ public sealed class DeskAvailabilityQueries(
 
         return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
             options, request, TimeZoneInfo.ConvertTime(startUtc, zone).DateTime, TimeZoneInfo.ConvertTime(endUtc, zone).DateTime,
-            evaluation.Violations, areas, own) with { ShowsBookedBy = showNames };
+            violations, areas, own) with { ShowsBookedBy = showNames };
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------

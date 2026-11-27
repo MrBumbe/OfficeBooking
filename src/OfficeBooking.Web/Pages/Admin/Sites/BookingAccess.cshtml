@@ -1,0 +1,172 @@
+@page "/Admin/Sites/{siteId:guid}/BookingAccess"
+@model OfficeBooking.Web.Pages.Admin.Sites.BookingAccessModel
+@using OfficeBooking.Application.Admin.Users
+@{
+    var a = Model.Access;
+    ViewData["Title"] = "Who can book – " + a.SiteName;
+    var today = OfficeBooking.Web.Pages.Admin.Sites.BookingAccessModel.Format(a.Today);
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@a.SiteId">@a.SiteName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Who can book</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Who can book</h1>
+        <p class="ob-lead">
+            Only the AD groups and people listed here can see and book <strong>@a.SiteName</strong> – plus its
+            <a asp-page="Access" asp-route-siteId="@a.SiteId">admins &amp; managers</a> and Global Admins.
+        </p>
+    </div>
+</div>
+
+@if (a.Grants.Count == 0)
+{
+    <div class="alert alert-warning d-flex gap-2" role="status" data-testid="booking-access-closed">
+        <i class="bi bi-lock" aria-hidden="true"></i>
+        <div>Nobody can book on this site yet. Add the AD group of the people who work here, or single people.</div>
+    </div>
+}
+
+@functions {
+    private static string PeriodClass(SiteAccessGrantItem grant) =>
+        grant.HasEnded ? "text-bg-secondary" : grant.LastDay is null ? "text-bg-success" : "text-bg-warning";
+}
+
+@{
+    async Task GrantRows(IEnumerable<SiteAccessGrantItem> grants, string testId)
+    {
+        <ul class="list-group list-group-flush" data-testid="@testId">
+            @foreach (var grant in grants)
+            {
+                var label = grant.IsGroup ? "group " + grant.Name : grant.Name;
+                <li class="list-group-item" data-testid="booking-access-row" data-grant-name="@(grant.DomainUsername ?? grant.Name)">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="flex-grow-1 min-w-0">
+                            @if (grant.UserId is { } userId)
+                            {
+                                <a class="fw-medium" asp-page="/Admin/Users/Details" asp-route-id="@userId">@grant.Name</a>
+                                @if (!grant.UserIsActive)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">Deactivated</span>
+                                }
+                                <div class="small text-body-secondary text-break">@grant.DomainUsername</div>
+                            }
+                            else
+                            {
+                                <span class="fw-medium text-break">@grant.Name</span>
+                                <div class="small text-body-secondary">Added @grant.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)@(grant.CreatedBy is null ? "" : " by " + grant.CreatedBy)</div>
+                            }
+                        </div>
+                        <span class="badge @PeriodClass(grant)" data-testid="booking-access-period">@OfficeBooking.Web.Pages.Admin.Sites.BookingAccessModel.Period(grant)</span>
+                    </div>
+                    <details class="mt-2 small ob-grant-actions">
+                        <summary class="text-primary" data-testid="booking-access-change">Change or remove</summary>
+                        <div class="row g-3 mt-1">
+                            <form method="post" asp-page-handler="LastDay" asp-route-siteId="@a.SiteId" asp-route-grantId="@grant.Id" class="col-md-7" data-testid="booking-access-lastday-form">
+                                <label class="form-label small mb-1" for="last-@grant.Id">Last day <span class="text-body-secondary">(empty = until further notice)</span></label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <input class="form-control form-control-sm w-auto" type="date" id="last-@grant.Id" name="lastDay" min="@today"
+                                           value="@(grant.LastDay is { } d ? OfficeBooking.Web.Pages.Admin.Sites.BookingAccessModel.Format(d) : "")" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                                </div>
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="cancelBookings" value="true" id="cancel-last-@grant.Id" />
+                                    <label class="form-check-label" for="cancel-last-@grant.Id">Cancel bookings after the last day that no other access covers</label>
+                                </div>
+                            </form>
+                            <form method="post" asp-page-handler="Remove" asp-route-siteId="@a.SiteId" asp-route-grantId="@grant.Id" class="col-md-5"
+                                  data-confirm="Remove the access of @label to @a.SiteName?" data-testid="booking-access-remove-form">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" name="cancelBookings" value="true" id="cancel-remove-@grant.Id" />
+                                    <label class="form-check-label" for="cancel-remove-@grant.Id">Also cancel future bookings that no other access covers</label>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" data-testid="booking-access-remove">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i> Remove access
+                                </button>
+                            </form>
+                        </div>
+                    </details>
+                </li>
+            }
+        </ul>
+    }
+}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="bi bi-people" aria-hidden="true"></i> AD groups <span class="small text-body-secondary fw-normal">– the normal way</span></div>
+            @if (!a.Groups.Any())
+            {
+                <div class="card-body small text-body-secondary" data-testid="booking-groups-empty">No groups yet.</div>
+            }
+            else
+            {
+                await GrantRows(a.Groups, "booking-groups");
+            }
+            <form method="post" asp-page-handler="AddGroup" asp-route-siteId="@a.SiteId" class="card-body border-top" data-testid="booking-add-group-form">
+                <h2 class="ob-fieldset-title">Add an AD group</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="row g-2">
+                    <div class="col-sm-7">
+                        <label asp-for="AddGroup.GroupName" class="form-label small"></label>
+                        <input asp-for="AddGroup.GroupName" class="form-control" placeholder="Group account name" autocomplete="off" />
+                        <span asp-validation-for="AddGroup.GroupName" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="col-sm-5">
+                        <label asp-for="AddGroup.LastDay" class="form-label small"></label>
+                        <input asp-for="AddGroup.LastDay" class="form-control" type="date" min="@today" />
+                        <span asp-validation-for="AddGroup.LastDay" class="invalid-feedback d-block"></span>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-2">Leave the last day empty for until further notice. Members get access on their next sign-in (within 10 minutes on other servers).</p>
+                <button type="submit" class="btn btn-primary btn-sm" data-testid="booking-add-group"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add group</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="bi bi-person" aria-hidden="true"></i> People <span class="small text-body-secondary fw-normal">– visitors and exceptions</span></div>
+            @if (!a.People.Any())
+            {
+                <div class="card-body small text-body-secondary" data-testid="booking-people-empty">Nobody added individually.</div>
+            }
+            else
+            {
+                await GrantRows(a.People, "booking-people");
+            }
+            <form method="post" asp-page-handler="AddUser" asp-route-siteId="@a.SiteId" class="card-body border-top" data-testid="booking-add-user-form">
+                <h2 class="ob-fieldset-title">Add a person</h2>
+                <div class="row g-2">
+                    <div class="col-sm-7">
+                        <label asp-for="AddUser.Username" class="form-label small"></label>
+                        <input asp-for="AddUser.Username" class="form-control" placeholder="DOMAIN\name" autocomplete="off" />
+                        <span asp-validation-for="AddUser.Username" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="col-sm-5">
+                        <label asp-for="AddUser.LastDay" class="form-label small"></label>
+                        <input asp-for="AddUser.LastDay" class="form-control" type="date" min="@today" />
+                        <span asp-validation-for="AddUser.LastDay" class="invalid-feedback d-block"></span>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-2">
+                    For example a visitor from another office (with a last day) or someone who travels between offices
+                    (until further notice). The person must have opened the app once.
+                </p>
+                <button type="submit" class="btn btn-primary btn-sm" data-testid="booking-add-user"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add person</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

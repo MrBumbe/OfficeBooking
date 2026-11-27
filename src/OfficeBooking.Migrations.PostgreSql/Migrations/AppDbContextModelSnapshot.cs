@@ -1217,6 +1217,78 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OfficeBooking.Domain.Users.SiteAccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("group_name");
+
+                    b.Property<DateOnly?>("LastDay")
+                        .HasColumnType("date")
+                        .HasColumnName("last_day");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("NormalizedGroupName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("normalized_group_name");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_site_access_grants");
+
+                    b.HasIndex("NormalizedGroupName")
+                        .HasDatabaseName("ix_site_access_grants_normalized_group_name");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_site_access_grants_user_id");
+
+                    b.HasIndex("SiteId", "NormalizedGroupName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_site_access_grants_site_id_normalized_group_name");
+
+                    b.HasIndex("SiteId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_site_access_grants_site_id_user_id");
+
+                    b.ToTable("site_access_grants", (string)null);
+                });
+
             modelBuilder.Entity("OfficeBooking.Domain.Users.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1551,6 +1623,22 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_role_group_mappings_sites_site_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Users.SiteAccessGrant", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_site_access_grants_sites_site_id");
+
+                    b.HasOne("OfficeBooking.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_site_access_grants_users_user_id");
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Users.User", b =>
