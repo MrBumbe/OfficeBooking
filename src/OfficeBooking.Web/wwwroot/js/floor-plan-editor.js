@@ -15,6 +15,10 @@
 // New and renamed areas travel with the layout too (new areas under a temporary key that the server swaps for their id).
 // Workspace: plain wheel zoom at the pointer, pan with the middle button or Space + drag, overview map, zoom to the
 // selection, + / − / 0 / Z / F keys, a hideable side panel and full screen.
+// T17j: "Snap" (on by default, remembered per browser) snaps moves, corner resizes, drawn shapes and placed dots to a
+// square grid (size chosen in the toolbar, % of the plan width): the nearer edge of the dragged desk – or of the whole
+// selection's bounding box – lands on a grid line, a dot's centre does. Alt drags freely; desks that are not at
+// 0/90/180/270° are never snapped. The grid is shown while dragging. Align/Distribute buttons line up a multi-selection.
 (function () {
     'use strict';
 
@@ -76,6 +80,9 @@
     var saveShortcut = editor.querySelector('[data-ob-save-shortcut]');
     var undoButton = editor.querySelector('[data-ob-undo]');
     var redoButton = editor.querySelector('[data-ob-redo]');
+    var snapToggle = editor.querySelector('[data-ob-snap]');
+    var gridSelect = editor.querySelector('[data-ob-grid-size]');
+    var alignPanel = editor.querySelector('[data-ob-align-panel]');
 
     var data = JSON.parse(dataElement.textContent || '{}');
     var desks = new Map();
@@ -126,6 +133,58 @@
         }
         var nearest = Math.round(r / 90) * 90;
         return Math.abs(r - nearest) <= SNAP_DEGREES ? normalizeRotation(nearest) : r;
+    }
+
+    // ---- snapping to the grid (T17j) ------------------------------------------------------------------------------
+    // Everything here works in "width units": x and y both as fractions of the image width, so grid cells are square.
+
+    var SNAP_KEY = 'ob.planEditor.snap';
+    var GRID_KEY = 'ob.planEditor.grid';
+    var GRID_MIN_PX = 8; // grid lines closer than this on screen are thinned out (every 2nd, 4th, … line is drawn)
+    var snapOn = true;
+    var gridStep = 0.005;
+
+    /** Snapping applies unless it is switched off or Alt is held during the drag. */
+    var snapping = function (event) { return snapOn && !(event && event.altKey); };
+    var toGrid = function (value) { return Math.round(value / gridStep) * gridStep; };
+
+    /** The shift that puts the nearer of two edges (lo, hi) on a grid line. */
+    function edgeShift(lo, hi) {
+        var a = toGrid(lo) - lo;
+        var b = toGrid(hi) - hi;
+        return Math.abs(a) <= Math.abs(b) ? a : b;
+    }
+
+    /** A plan point (fractions of the image) moved to the nearest grid crossing. */
+    function snapPoint(p, k) {
+        return { x: clamp(toGrid(p.x), 0, 1), y: clamp(toGrid(p.y * k) / k, 0, 1) };
+    }
+
+    /** Dots and shapes at 0/90/180/270° snap; freely rotated shapes do not. */
+    var isSquare = function (desk) { return !isDeskShape(desk) || (desk.r || 0) % 90 === 0; };
+
+    /** Half the width/height of a desk's axis-aligned bounding box in width units (a dot is a point). */
+    function halfExtents(desk) {
+        if (!isDeskShape(desk)) {
+            return { hx: 0, hy: 0 };
+        }
+        var t = (desk.r || 0) * Math.PI / 180;
+        var c = Math.abs(Math.cos(t));
+        var s = Math.abs(Math.sin(t));
+        return { hx: (desk.w * c + desk.h * s) / 2, hy: (desk.w * s + desk.h * c) / 2 };
+    }
+
+    /** Bounding box of desks in width units, or null when there are none. */
+    function boxOf(list, k) {
+        var box = null;
+        list.forEach(function (d) {
+            var e = halfExtents(d);
+            var b = { x0: d.x - e.hx, x1: d.x + e.hx, y0: d.y * k - e.hy, y1: d.y * k + e.hy };
+            box = box
+                ? { x0: Math.min(box.x0, b.x0), x1: Math.max(box.x1, b.x1), y0: Math.min(box.y0, b.y0), y1: Math.max(box.y1, b.y1) }
+                : b;
+        });
+        return box;
     }
 
     // Existing shapes give the default size of the next "Draw as shape".
@@ -400,6 +459,7 @@
         }
         renderShapePanel(item);
         renderDeskActions(item);
+        renderAlignPanel();
     }
 
     /** Delete/deactivate button, new-desk fields and copy panel for the desk selection (T17h). */
@@ -1148,6 +1208,135 @@
         }
     }
 
+    // ---- grid, snap settings and alignment (T17j) ----------------------------------------------------------------
+
+    var gridLayer = document.createElement('div');
+    gridLayer.className = 'ob-plan-grid';
+    gridLayer.setAttribute('aria-hidden', 'true');
+    gridLayer.setAttribute('data-testid', 'plan-grid');
+    stage.insertBefore(gridLayer, stage.querySelector('.ob-plan-image').nextSibling);
+
+    /** Sizes the drawn grid to the current zoom; too dense lines are thinned out to every 2nd, 4th, … line. */
+    function updateGrid() {
+        var rect = stage.getBoundingClientRect();
+        if (rect.width <= 0) {
+            return;
+        }
+        var every = 1;
+        while (rect.width * gridStep * every < GRID_MIN_PX && every < 64) {
+            every *= 2;
+        }
+        var cell = gridStep * every;
+        gridLayer.style.setProperty('--ob-grid-x', (cell * 100) + '%');
+        gridLayer.style.setProperty('--ob-grid-y', (cell * rect.width / rect.height * 100) + '%');
+    }
+
+    /** Shows the grid while a drag that snaps is under way (Alt hides it, as it turns snapping off). */
+    function showGrid(event, on) {
+        var visible = on && snapping(event);
+        if (visible && !editor.classList.contains('is-snap-grid')) {
+            updateGrid();
+        }
+        editor.classList.toggle('is-snap-grid', visible);
+    }
+
+    function remember(key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+        } catch (e) {
+            // storage blocked – the choice just is not remembered
+        }
+    }
+
+    function setSnap(on, store) {
+        snapOn = on;
+        snapToggle.checked = on;
+        gridSelect.disabled = !on;
+        if (store) {
+            remember(SNAP_KEY, on ? '1' : '0');
+        }
+    }
+
+    function setGridStep(value, store) {
+        var option = Array.prototype.find.call(gridSelect.options, function (o) { return parseFloat(o.value) === value; });
+        if (!option) {
+            return;
+        }
+        gridStep = value;
+        gridSelect.value = option.value;
+        if (store) {
+            remember(GRID_KEY, option.value);
+        }
+    }
+
+    /** Placed desks of the selection that the Align buttons move (desks marked for deletion stay put). */
+    function alignable() {
+        return mode === 'desks' ? selectedDesks().filter(function (d) { return isPlaced(d) && d.pending !== 'delete'; }) : [];
+    }
+
+    function renderAlignPanel() {
+        var list = alignable();
+        alignPanel.hidden = list.length < 2;
+        alignPanel.querySelectorAll('[data-ob-align$="space"]').forEach(function (button) {
+            button.disabled = list.length < 3;
+        });
+    }
+
+    /**
+     * Lines up the selected desks by the edges/centres of their bounding boxes, against the selection's bounding box
+     * (left/right/top/bottom/hcenter/vcenter), or spaces 3+ desks with equal gaps between the first and last one
+     * (hspace/vspace). Rotated desks count with their axis-aligned bounding box; dots are points.
+     */
+    function alignSelection(how) {
+        var list = alignable();
+        if (list.length < 2) {
+            return;
+        }
+        var k = planRatio();
+        var items = list.map(function (d) { return { desk: d, box: boxOf([d], k) }; });
+        var all = boxOf(list, k);
+        var shifts = new Map();
+        if (how === 'hspace' || how === 'vspace') {
+            if (items.length < 3) {
+                return;
+            }
+            var lo = how === 'hspace' ? 'x0' : 'y0';
+            var hi = how === 'hspace' ? 'x1' : 'y1';
+            items.sort(function (a, b) { return (a.box[lo] + a.box[hi]) - (b.box[lo] + b.box[hi]); });
+            var first = items[0].box;
+            var last = items[items.length - 1].box;
+            var used = items.reduce(function (sum, it) { return sum + it.box[hi] - it.box[lo]; }, 0);
+            var gap = (last[hi] - first[lo] - used) / (items.length - 1);
+            var cursor = first[lo];
+            items.forEach(function (it) {
+                var shift = cursor - it.box[lo];
+                shifts.set(it.desk, how === 'hspace' ? { x: shift, y: 0 } : { x: 0, y: shift });
+                cursor += it.box[hi] - it.box[lo] + gap;
+            });
+        } else {
+            items.forEach(function (it) {
+                var b = it.box;
+                var s = { x: 0, y: 0 };
+                switch (how) {
+                    case 'left': s.x = all.x0 - b.x0; break;
+                    case 'right': s.x = all.x1 - b.x1; break;
+                    case 'hcenter': s.x = (all.x0 + all.x1 - b.x0 - b.x1) / 2; break;
+                    case 'top': s.y = all.y0 - b.y0; break;
+                    case 'bottom': s.y = all.y1 - b.y1; break;
+                    case 'vcenter': s.y = (all.y0 + all.y1 - b.y0 - b.y1) / 2; break;
+                    default: return;
+                }
+                shifts.set(it.desk, s);
+            });
+        }
+        shifts.forEach(function (s, d) {
+            d.x = round(clamp(d.x + s.x, 0, 1));
+            d.y = round(clamp(d.y + s.y / k, 0, 1));
+        });
+        markDirty();
+        render();
+    }
+
     // ---- workspace: side panel, full screen (T17i) ----------------------------------------------------------------
 
     function setPanelHidden(hidden) {
@@ -1234,6 +1423,14 @@
         setFullscreen(!editor.classList.contains('is-fullscreen'));
     });
     saveShortcut.addEventListener('click', function () { submitLayout(); });
+    snapToggle.addEventListener('change', function () { setSnap(snapToggle.checked, true); });
+    gridSelect.addEventListener('change', function () { setGridStep(parseFloat(gridSelect.value), true); });
+    alignPanel.addEventListener('click', function (event) {
+        var button = event.target instanceof Element ? event.target.closest('[data-ob-align]') : null;
+        if (button && !button.disabled) {
+            alignSelection(button.getAttribute('data-ob-align'));
+        }
+    });
     window.addEventListener('resize', renderSaveShortcut);
 
     areaNameInput.addEventListener('input', function () {
@@ -1450,7 +1647,11 @@
                 render();
             }
             var moving = selectedDesks().filter(isPlaced).map(function (d) { return { desk: d, x: d.x, y: d.y }; });
-            drag = { kind: 'desk', item: desk, start: p, moving: moving, moved: false, id: event.pointerId };
+            var movingDesks = moving.map(function (m) { return m.desk; });
+            var k = planRatio();
+            // The selection snaps by its bounding box – only when no desk in it is rotated off the right angles.
+            var box = movingDesks.every(isSquare) ? boxOf(movingDesks, k) : null;
+            drag = { kind: 'desk', item: desk, start: p, moving: moving, box: box, k: k, moved: false, id: event.pointerId };
             marker.setPointerCapture(event.pointerId);
             event.preventDefault();
             return;
@@ -1473,7 +1674,7 @@
         if (mode === 'areas' && shape && !(selectedArea && !hasShape(selectedArea))) {
             var area = areas.get(shape.getAttribute('data-ob-area'));
             select('areas', area.id);
-            drag = { kind: 'move-area', item: area, dx: area.x - p.x, dy: area.y - p.y, moved: false, id: event.pointerId };
+            drag = { kind: 'move-area', item: area, dx: area.x - p.x, dy: area.y - p.y, k: planRatio(), moved: false, id: event.pointerId };
             shape.setPointerCapture(event.pointerId);
             event.preventDefault();
             return;
@@ -1501,7 +1702,8 @@
                 return;
             }
             drag.moved = true;
-            var box = rectOf(drag.x0, drag.y0, p.x, p.y);
+            showGrid(event, true);
+            var box = drawnRect(drag, p, event);
             drag.draft.hidden = false;
             drag.draft.style.left = pct(box.x);
             drag.draft.style.top = pct(box.y);
@@ -1510,9 +1712,16 @@
             return;
         }
         drag.moved = true;
+        showGrid(event, drag.kind !== 'rotate' && !(drag.kind === 'desk' && !drag.box) && !(drag.kind === 'resize' && !isSquare(drag.item)));
         if (drag.kind === 'desk') {
             var dx = p.x - drag.start.x;
             var dy = p.y - drag.start.y;
+            if (drag.box && snapping(event)) {
+                dx += edgeShift(drag.box.x0 + dx, drag.box.x1 + dx);
+                var du = dy * drag.k;
+                du += edgeShift(drag.box.y0 + du, drag.box.y1 + du);
+                dy = du / drag.k;
+            }
             drag.moving.forEach(function (m) {
                 m.desk.x = round(clamp(m.x + dx, 0, 1));
                 m.desk.y = round(clamp(m.y + dy, 0, 1));
@@ -1525,6 +1734,11 @@
             renderShapePanel(drag.item);
         } else if (drag.kind === 'resize') {
             var u = toUnits(event.clientX, event.clientY);
+            if (snapping(event) && isSquare(drag.item)) {
+                // The dragged corner lands on a grid crossing (the opposite corner stays where it is).
+                u.x = toGrid(u.x);
+                u.y = toGrid(u.y);
+            }
             var local = rotateVector(u.x - drag.ax, u.y - drag.ay, -drag.theta);
             var w = size(drag.sx * local.x);
             var h = size(drag.sy * local.y);
@@ -1544,11 +1758,19 @@
             renderShapePanel(drag.item);
         } else if (drag.kind === 'move-area') {
             var a = drag.item;
-            a.x = round(clamp(p.x + drag.dx, 0, 1 - a.w));
-            a.y = round(clamp(p.y + drag.dy, 0, 1 - a.h));
+            var ax = p.x + drag.dx;
+            var ay = p.y + drag.dy;
+            if (snapping(event)) {
+                ax += edgeShift(ax, ax + a.w);
+                var ayu = ay * drag.k;
+                ayu += edgeShift(ayu, ayu + a.h * drag.k);
+                ay = ayu / drag.k;
+            }
+            a.x = round(clamp(ax, 0, 1 - a.w));
+            a.y = round(clamp(ay, 0, 1 - a.h));
             renderArea(a);
         } else if (drag.kind === 'draw') {
-            var r = rectOf(drag.x0, drag.y0, p.x, p.y);
+            var r = drawnRect(drag, p, event);
             drag.draft.style.left = pct(r.x);
             drag.draft.style.top = pct(r.y);
             drag.draft.style.width = pct(r.w);
@@ -1562,6 +1784,7 @@
         }
         var finished = drag;
         drag = null;
+        showGrid(event, false);
         if (finished.kind === 'add') {
             finished.draft.remove();
             lastDragEnd = Date.now();
@@ -1569,19 +1792,20 @@
                 return;
             }
             var end = zoom.toPlan(event.clientX, event.clientY);
-            var box = rectOf(finished.x0, finished.y0, end.x, end.y);
+            var box = drawnRect(finished, end, event);
             var k = planRatio();
             if (finished.moved && box.w >= MIN_SIZE && box.h * k >= MIN_SIZE) {
                 addDeskAt({ x: round(box.x + box.w / 2), y: round(box.y + box.h / 2), w: size(box.w), h: size(box.h * k), r: 0 });
             } else {
-                addDeskAt({ x: round(clamp(finished.x0, 0, 1)), y: round(clamp(finished.y0, 0, 1)) });
+                var dot = snapping(event) ? snapPoint({ x: finished.x0, y: finished.y0 }, k) : { x: finished.x0, y: finished.y0 };
+                addDeskAt({ x: round(clamp(dot.x, 0, 1)), y: round(clamp(dot.y, 0, 1)) });
             }
             return;
         }
         if (finished.kind === 'draw') {
             finished.draft.remove();
             var p = zoom.toPlan(event.clientX, event.clientY);
-            var r = rectOf(finished.x0, finished.y0, p.x, p.y);
+            var r = drawnRect(finished, p, event);
             if (finished.moved && r.w >= 0.01 && r.h >= 0.01) {
                 finished.item.x = r.x;
                 finished.item.y = r.y;
@@ -1627,11 +1851,26 @@
             return;
         }
         var p = zoom.toPlan(event.clientX, event.clientY);
+        if (snapping(event)) {
+            p = snapPoint(p, planRatio());
+        }
         desk.x = round(p.x);
         desk.y = round(p.y);
         markDirty();
         render();
     });
+
+    /** The rectangle drawn from the drag's start to a plan point, both corners on the grid while snapping. */
+    function drawnRect(dragState, end, event) {
+        var a = { x: dragState.x0, y: dragState.y0 };
+        var b = end;
+        if (snapping(event)) {
+            var k = planRatio();
+            a = snapPoint(a, k);
+            b = snapPoint(b, k);
+        }
+        return rectOf(a.x, a.y, b.x, b.y);
+    }
 
     function rectOf(x0, y0, x1, y1) {
         var x = round(clamp(Math.min(x0, x1), 0, 1));
@@ -1887,6 +2126,16 @@
     } catch (e) {
         // storage blocked – start with the panel shown
     }
+    var storedSnap = null;
+    var storedGrid = null;
+    try {
+        storedSnap = window.localStorage.getItem(SNAP_KEY);
+        storedGrid = window.localStorage.getItem(GRID_KEY);
+    } catch (e) {
+        // storage blocked – snapping on with the default grid
+    }
+    setSnap(storedSnap !== '0', false);
+    setGridStep(storedGrid ? parseFloat(storedGrid) : parseFloat(gridSelect.value), false);
     renderAreaOptions();
     renderSaveShortcut();
     setMode('desks');

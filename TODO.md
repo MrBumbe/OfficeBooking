@@ -344,7 +344,7 @@
     several selected shapes now changes them all (same size change / turn, each around its own centre); undo/redo
     (Ctrl + Z / Ctrl + Y, toolbar buttons) for unsaved editor changes.
 
-- [ ] **T17j – Floor plan editor: snapping and alignment** *(deps: T17i)*
+- [x] **T17j – Floor plan editor: snapping and alignment** *(deps: T17i)*
   - Owner 2026-11-27: when desks are close to each other they should snap (e.g. to stand in a row), with a checkbox to
     turn it off. Needs a proper design first – discuss with the product owner before starting:
     - What snaps: desk edges/centres to neighbouring desks (align in a row/column, edge to edge without gap), equal
@@ -355,6 +355,21 @@
     - Setting: on/off checkbox in the editor (remembered per browser), default on.
   - **Done when:** agreed behaviour implemented in `floor-plan-editor.js` with guides; GUI driven desktop + mobile on
     a dense plan; docs (ADR) updated.
+  - Owner 2026-11-30: start with a **grid**; the other snap targets → T17l. Only 0/90/180/270° desks snap, a
+    multi-selection by its bounding box; Align + Distribute buttons; "Snap" checkbox (default on, per browser) + Alt.
+  - Done 2026-11-30 (ADR-047): toolbar "Snap" + grid size (0.25/0.5/1/2 % of plan width); moves snap the nearer bounding
+    box edge (dot: centre), corner resize snaps the dragged corner, new desks/areas and placed dots snap; grid drawn while
+    dragging; Align left/centre/right/top/middle/bottom + Distribute horizontally/vertically in the side panel. JS only –
+    tests unchanged (155/157/487).
+
+- [ ] **T17l – Floor plan editor: snap to neighbouring desks, equal spacing and area edges** *(deps: T17j)*
+  - Owner 2026-11-30 (T17j design): beyond the grid, a dragged desk should also snap to nearby desks – edges/centres in
+    line (row/column), edge to edge without gap – to the same spacing as between two neighbours, and to the edges of the
+    area rectangle it is in. Snap distance in screen pixels (independent of zoom); guide lines showing what it aligns to.
+  - Same rules as ADR-047: only 0/90/180/270° desks, a multi-selection by its bounding box, Alt = free, the "Snap"
+    toggle covers it (decide with the owner whether grid and object snapping get separate toggles).
+  - **Done when:** implemented in `floor-plan-editor.js` with guides; GUI driven desktop + mobile on a dense plan; ADR-047
+    extended.
 
 - [x] **T17k – Site access for booking: which users/groups may book on which sites** *(deps: T13, T16; ADR-046)*
   - Owner 2026-11-27: users and AD groups should be given one or more sites they can reach – normally through one or

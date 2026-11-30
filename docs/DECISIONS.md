@@ -892,6 +892,29 @@ ame`, `system` outside requests), one `IClock` reading per save,
   fake directory puts every user in `Domain Users` (as AD does); seeded sites are granted to `OB-Alpha-Staff` /
   `OB-Beta-Staff`, test.user1 also to Site Beta. Integration-test sites are granted to `Domain Users`.
 
+## ADR-047 – Floor plan editor: snap to grid, align and distribute (T17j)
+- **Date:** 2026-11-30 · **Status:** Accepted (product owner 2026-11-30: start with a grid; snapping to neighbouring
+  desks, equal spacing and area edges later – T17l; only 0/90/180/270° desks snap, a multi-selection snaps by its
+  bounding box; align + distribute buttons; checkbox on by default + Alt to drag freely)
+- **Decision:**
+  - **Grid:** square cells in plan-width units (0.25 / 0.5 / 1 / 2 % of the image width, default 0.5 %) – cells stay
+    square on non-square plans and match the desk-size unit (ADR-042). Snapping is a fixed grid, not a screen-pixel
+    distance, so it behaves the same at every zoom level.
+  - **What snaps:** moving desks – the nearer edge of the bounding box (per axis) of the dragged desk or the whole
+    selection lands on a grid line, a dot's centre does; resizing – the dragged corner lands on a grid crossing (the
+    opposite corner stays put); new desks (click = dot centre, drag = both corners), placing an unplaced desk, drawing and
+    moving area rectangles. Desks rotated off 0/90/180/270° are never snapped (nor a selection containing one). Arrow
+    keys keep their fixed steps (fine adjustment). Alt during a drag = free.
+  - **Visual:** the grid is drawn only while a snapping drag is under way (1 screen pixel lines; thinned to every 2nd,
+    4th, … line when cells would be under 8 px on screen).
+  - **Setting:** "Snap" toggle + grid size in the editor toolbar, remembered per browser (`localStorage`
+    `ob.planEditor.snap` / `ob.planEditor.grid`), default on.
+  - **Align/Distribute** (2+ placed desks selected): align left/centre/right/top/middle/bottom against the selection's
+    bounding box, using each desk's axis-aligned bounding box (dots are points); distribute 3+ desks with equal gaps
+    between the outermost ones. One undo step each.
+- **Consequences:** Client-side only (`floor-plan-editor.js`), no server, schema or API change – positions are saved
+  with "Save layout" as before. Existing layouts are not moved onto the grid until a desk is dragged.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

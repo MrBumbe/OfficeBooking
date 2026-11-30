@@ -854,6 +854,28 @@ body {
   pointer-events: none;
 }
 
+/* T17j: snap grid in the plan editor, shown while dragging with snapping on. Cell size in % of the stage (set by the
+   editor, square on screen); lines stay 1 screen pixel at every zoom level. */
+.ob-plan-grid {
+  --ob-grid-line: color-mix(in srgb, var(--ob-primary) 30%, transparent);
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--ob-grid-line) calc(1px / var(--ob-plan-scale, 1)), transparent 0),
+    linear-gradient(to bottom, var(--ob-grid-line) calc(1px / var(--ob-plan-scale, 1)), transparent 0);
+  background-size: var(--ob-grid-x, 1%) var(--ob-grid-y, 1%);
+}
+
+.ob-plan-editor.is-snap-grid .ob-plan-grid {
+  display: block;
+}
+
+.ob-snap-controls .form-select {
+  width: auto;
+}
+
 .ob-plan-area {
   position: absolute;
   border: 2px dashed color-mix(in srgb, var(--ob-primary) 55%, transparent);
