@@ -98,8 +98,16 @@ public sealed class BookingResult
 /// <param name="Request">Slot in the site's local time.</param>
 /// <param name="ForUserId">
 /// Book for another user (Site Managers / Site Admins of the desk's site, Global Admins). <c>null</c> = the signed-in user.
+/// With <paramref name="Guest"/> this is the guest's host.
 /// </param>
-public sealed record CreateBookingInput(Guid DeskId, BookingRequest Request, Guid? ForUserId = null);
+/// <param name="Guest">
+/// Book for an external guest (ADR-048, managers of the desk's site only); the booking belongs to the host
+/// (<paramref name="ForUserId"/> or the signed-in user). <c>null</c> = an ordinary booking.
+/// </param>
+public sealed record CreateBookingInput(Guid DeskId, BookingRequest Request, Guid? ForUserId = null, GuestInput? Guest = null);
+
+/// <summary>An external guest without a domain account: free-text name and optional company (ADR-048).</summary>
+public sealed record GuestInput(string Name, string? Company = null);
 
 /// <summary>Moves a booking to a (possibly different) desk and slot.</summary>
 /// <param name="DeskId">Target desk (may be the current one).</param>
@@ -120,4 +128,5 @@ public sealed record BookingSummary(
     DateTime StartLocal,
     DateTime EndLocal,
     BookingStatus Status,
-    string RowVersion);
+    string RowVersion,
+    string? GuestName = null);

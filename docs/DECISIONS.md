@@ -932,8 +932,24 @@ ame`, `system` outside requests), one `IClock` reading per save,
   - **Display:** "Guest: name" wherever a booker's name is shown, following the site's "show who booked" setting
     (ADR-036); managers of the site always see guest name and host. The host sees guest bookings in My bookings.
   - Guest names are personal data: not written to logs or the outbox payload.
+- **Implementation (T17m, 2026-12-01):** `Booking.CreateForGuest` (`guest_name`, `guest_company`, max 100 each),
+  migration `GuestBookings` (user overlap constraint `WHERE status = 'Active' AND guest_name IS NULL`).
+  `CreateBookingInput` takes `ForUserId` (colleague or host) and `GuestInput`; guest bookings lock only the desk, skip the
+  user overlap pre-check and the quota (they are also left out of every user's quota count). A host's own guest booking
+  is changed by the host as owner (cutoff applies) – also moved without quota/own-overlap checks. Removing a site access
+  grant never cancels guest bookings (made by managers, not bound to the host's access – like other bookings for
+  someone else, ADR-046). Outbox payload gets `isGuest` (no name). Display: `BookedByVisibility.Label` → "Guest: name
+  (company)" plus " – host X" for managers of the site; the host always sees the guest's name; a guest desk is "Booked",
+  never "Yours". Booking page: for managers of the site (`FloorAvailability.CanManage`) the dialog and the no-JavaScript
+  confirmation get "Book for: Me / Colleague / Guest"; the person picker is an `<input list>` filled from
+  `?handler=Users` (`IBookingUserLookup`: active users, display name or sign-in name contains the term, ≥ 2 characters,
+  10 results, managers of the site only) and resolved on post from "Display Name (DOMAIN\name)", a sign-in name or a
+  unique display name (authorized against the desk's site from the database). A manager whose own quota is used up can
+  still book for others (`CanBookForOthers`); "Me" is then disabled with the reason. My bookings shows a guest badge.
 - **Consequences:** schema change on `bookings` + changed exclusion constraint (a SQL Server provider must filter the
-  user overlap check the same way). Retention/anonymisation of guest names to be settled in T20.
+  user overlap check the same way). Retention/anonymisation of guest names to be settled in T20. Managers see bookings
+  they made for colleagues only on the floor (and the colleague in My bookings) – a site-wide booking list for managers
+  is a separate task (T17n).
 
 ## Open questions (to clarify with product owner)
 

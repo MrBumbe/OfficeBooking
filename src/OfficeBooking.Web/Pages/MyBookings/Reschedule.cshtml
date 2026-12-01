@@ -44,6 +44,10 @@
     <div class="card-body">
         <div class="text-body-secondary small mb-1">Current booking</div>
         <div class="fw-semibold">Desk @b.DeskLabel</div>
+        @if (b.GuestName is { } guest)
+        {
+            <div class="small" data-testid="guest-info">Guest: @guest@(b.GuestCompany is { } company ? $" ({company})" : "") – you are the host</div>
+        }
         <div>@BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal) <span class="text-body-secondary small">(@b.TimeZoneId)</span></div>
         <div class="text-body-secondary small">@b.AreaName · @b.FloorName · @b.BuildingName, @b.SiteName</div>
     </div>

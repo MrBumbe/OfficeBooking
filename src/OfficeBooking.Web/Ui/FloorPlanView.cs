@@ -50,7 +50,7 @@ public sealed record FloorPlanView(
             var status = DeskGrid.StatusName(desk.Status);
             var current = desk.Id == currentDeskId;
             var text = DeskGrid.StatusText(desk.Status) + (current ? " · current" : string.Empty);
-            var bookable = desk.Status == DeskStatus.Free && availability.CanBook;
+            var bookable = desk.Status == DeskStatus.Free && availability.CanBookAny;
             var description = desk.BookedBy is { Length: > 0 } person ? $"{desk.Label}: {text} – {person}" : $"{desk.Label}: {text}";
             markers.Add(new FloorPlanMarker(
                 desk.Id, desk.Code, desk.Label, position, status, description,

@@ -62,6 +62,65 @@
         });
     }
 
+    // "Book for" (T17m): managers book for themselves, a colleague or a guest. Shows the fields of the chosen option and
+    // fills the person list from the server as the user types (names are inserted as option values, never as HTML).
+    document.querySelectorAll('[data-ob-book-for]').forEach(function (fieldset) {
+        var person = fieldset.querySelector('[data-ob-person]');
+        var list = person ? document.getElementById(person.getAttribute('list')) : null;
+        var guestName = fieldset.querySelector('input[name="GuestName"]');
+        var site = fieldset.getAttribute('data-ob-site');
+
+        var apply = function () {
+            var checked = fieldset.querySelector('input[name="BookFor"]:checked');
+            var mode = checked ? checked.value : 'Self';
+            fieldset.querySelectorAll('[data-ob-for]').forEach(function (el) {
+                el.hidden = el.getAttribute('data-ob-for').split(' ').indexOf(mode) < 0;
+            });
+            if (guestName) {
+                guestName.required = mode === 'Guest';
+            }
+            if (person) {
+                person.required = mode === 'Colleague';
+            }
+        };
+
+        fieldset.addEventListener('change', function (event) {
+            if (event.target instanceof HTMLInputElement && event.target.name === 'BookFor') {
+                apply();
+            }
+        });
+        apply();
+
+        if (!person || !list || !site) {
+            return;
+        }
+
+        var timer = null;
+        var lastTerm = null;
+        person.addEventListener('input', function () {
+            window.clearTimeout(timer);
+            var term = person.value.trim();
+            if (term.length < 2 || term === lastTerm || term.indexOf(' (') > 0) {
+                return; // too short, unchanged, or an entry picked from the list
+            }
+            timer = window.setTimeout(function () {
+                lastTerm = term;
+                var url = '?handler=Users&site=' + encodeURIComponent(site) + '&q=' + encodeURIComponent(term);
+                fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                    .then(function (response) { return response.ok ? response.json() : []; })
+                    .then(function (names) {
+                        list.replaceChildren();
+                        (Array.isArray(names) ? names : []).forEach(function (name) {
+                            var option = document.createElement('option');
+                            option.value = name;
+                            list.appendChild(option);
+                        });
+                    })
+                    .catch(function () { /* the picker is a convenience; typing DOMAIN\name still works */ });
+            }, 250);
+        });
+    });
+
     // Desk dialog (T17f): every desk opens it. A free desk (data-ob-book) can be booked from it; other desks show their
     // details only. Details come from the page's JSON data block and are inserted as text, never as HTML.
     var modalElement = document.getElementById('book-modal');

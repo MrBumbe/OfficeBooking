@@ -23,7 +23,7 @@
                 @foreach (var desk in area.Desks)
                 {
                     var status = DeskGrid.StatusName(desk.Status);
-                    var bookable = desk.Status == DeskStatus.Free && a.CanBook;
+                    var bookable = desk.Status == DeskStatus.Free && a.CanBookAny;
                     var current = desk.Id == Model.CurrentDeskId;
                     var css = $"ob-desk ob-desk-{status}{(current ? " is-current" : "")}";
                     <li>

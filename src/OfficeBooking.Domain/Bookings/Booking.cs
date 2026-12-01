@@ -15,13 +15,29 @@ public sealed class Booking : AuditableEntity, IAudited
 {
     public const int ExternalCalendarEventIdMaxLength = 256;
 
+    public const int GuestNameMaxLength = 100;
+
+    public const int GuestCompanyMaxLength = 100;
+
     private Booking()
     {
     }
 
     public Guid DeskId { get; private set; }
 
+    /// <summary>
+    /// The user the booking belongs to; for a guest booking the internal <b>host</b> who is responsible (ADR-048).
+    /// </summary>
     public Guid UserId { get; private set; }
+
+    /// <summary>External guest's name (free text); <c>null</c> for an ordinary booking (ADR-048).</summary>
+    public string? GuestName { get; private set; }
+
+    /// <summary>Optional company (or other note) of the guest.</summary>
+    public string? GuestCompany { get; private set; }
+
+    /// <summary>A booking for an external guest, hosted by <see cref="UserId"/>. Exempt from the per-user overlap rule.</summary>
+    public bool IsGuest => GuestName is not null;
 
     public DateTimeOffset StartUtc { get; private set; }
 
@@ -53,6 +69,18 @@ public sealed class Booking : AuditableEntity, IAudited
             Status = BookingStatus.Active,
         };
         booking.SetInterval(startUtc, endUtc, now);
+        return booking;
+    }
+
+    /// <summary>
+    /// Creates an active booking for an external guest (no domain account) hosted by <paramref name="hostUserId"/>.
+    /// </summary>
+    public static Booking CreateForGuest(
+        Guid deskId, Guid hostUserId, string guestName, string? guestCompany, DateTimeOffset startUtc, DateTimeOffset endUtc, DateTimeOffset now)
+    {
+        var booking = Create(deskId, hostUserId, startUtc, endUtc, now);
+        booking.GuestName = Guard.Required(guestName, nameof(GuestName), GuestNameMaxLength);
+        booking.GuestCompany = Guard.Optional(guestCompany, nameof(GuestCompany), GuestCompanyMaxLength);
         return booking;
     }
 

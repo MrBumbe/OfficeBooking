@@ -190,7 +190,11 @@ public sealed class MyBookingsQueries(
                 booking.CancelledByUserId is { } by && by != booking.UserId,
                 RowVersions.Get(db.Bookings.Entry(booking)),
                 canChange,
-                reason));
+                reason)
+            {
+                GuestName = booking.GuestName,
+                GuestCompany = booking.GuestCompany,
+            });
         }
 
         return items;

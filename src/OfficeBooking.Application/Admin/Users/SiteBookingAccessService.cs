@@ -313,6 +313,7 @@ public sealed partial class SiteBookingAccessService(
                 from b in db.Bookings
                 join d in db.Desks on b.DeskId equals d.Id
                 where d.SiteId == site.Id && b.Status == BookingStatus.Active && b.StartUtc >= start
+                      && b.GuestName == null // guest bookings are made by managers, not bound to the host's access (ADR-048)
                       && (onlyUserId == null || b.UserId == onlyUserId)
                 select b)
             .ToListAsync(cancellationToken)

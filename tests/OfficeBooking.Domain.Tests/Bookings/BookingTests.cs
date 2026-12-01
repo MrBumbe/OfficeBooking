@@ -27,6 +27,64 @@ public class BookingTests
     }
 
     [Fact]
+    public void Create_IsNotAGuestBooking()
+    {
+        var booking = NewBooking();
+
+        Assert.False(booking.IsGuest);
+        Assert.Null(booking.GuestName);
+        Assert.Null(booking.GuestCompany);
+    }
+
+    [Fact]
+    public void CreateForGuest_StoresTrimmedGuestAndHost()
+    {
+        var booking = Booking.CreateForGuest(DeskId, UserId, "  Jane Doe ", " Example Corp ", Start, End, Now);
+
+        Assert.True(booking.IsGuest);
+        Assert.Equal("Jane Doe", booking.GuestName);
+        Assert.Equal("Example Corp", booking.GuestCompany);
+        Assert.Equal(UserId, booking.UserId);
+        Assert.Equal(BookingStatus.Active, booking.Status);
+    }
+
+    [Fact]
+    public void CreateForGuest_BlankCompany_IsNull()
+    {
+        var booking = Booking.CreateForGuest(DeskId, UserId, "Jane Doe", "  ", Start, End, Now);
+
+        Assert.Null(booking.GuestCompany);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void CreateForGuest_MissingName_Throws(string name)
+    {
+        var ex = Assert.Throws<DomainValidationException>(() => Booking.CreateForGuest(DeskId, UserId, name, null, Start, End, Now));
+        Assert.Equal("GuestName.Required", ex.Code);
+    }
+
+    [Fact]
+    public void CreateForGuest_TooLongName_Throws()
+    {
+        var name = new string('x', Booking.GuestNameMaxLength + 1);
+
+        var ex = Assert.Throws<DomainValidationException>(() => Booking.CreateForGuest(DeskId, UserId, name, null, Start, End, Now));
+        Assert.Equal("GuestName.TooLong", ex.Code);
+    }
+
+    [Fact]
+    public void Reschedule_GuestBooking_KeepsGuest()
+    {
+        var booking = Booking.CreateForGuest(DeskId, UserId, "Jane Doe", null, Start, End, Now);
+
+        booking.Reschedule(Guid.NewGuid(), Start.AddDays(1), End.AddDays(1), Now);
+
+        Assert.Equal("Jane Doe", booking.GuestName);
+    }
+
+    [Fact]
     public void Create_NormalizesTimestampsToUtc()
     {
         var localStart = new DateTimeOffset(2026, 6, 11, 8, 0, 0, TimeSpan.FromHours(2));

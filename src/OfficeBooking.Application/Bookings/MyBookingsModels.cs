@@ -69,6 +69,12 @@ public sealed record MyBookingItem(
     bool CanChange,
     string? ChangeBlockedReason)
 {
+    /// <summary>Guest's name when this is a guest booking the user hosts (ADR-048); <c>null</c> otherwise.</summary>
+    public string? GuestName { get; init; }
+
+    /// <summary>Guest's company (optional).</summary>
+    public string? GuestCompany { get; init; }
+
     /// <summary>Code, plus the friendly name when the desk has one.</summary>
     public string DeskLabel => string.IsNullOrEmpty(DeskName) ? DeskCode : $"{DeskCode} ({DeskName})";
 

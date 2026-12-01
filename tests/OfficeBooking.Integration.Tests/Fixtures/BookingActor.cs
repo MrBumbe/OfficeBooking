@@ -62,6 +62,10 @@ internal sealed class BookingActor : IAsyncDisposable
     public T Create<T>()
         where T : class => ActivatorUtilities.CreateInstance<T>(_scope.ServiceProvider, _clock);
 
+    /// <summary>A registered service of this actor's scope (for services that do not take a clock).</summary>
+    public T Resolve<T>()
+        where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
+
     /// <summary>
     /// The user's site access grants as the claims transformation would add them (T17k): resolved for real, so test sites
     /// granted to "Domain Users" (<see cref="TestData.AddSiteWithDesks"/>) are reachable.

@@ -25,7 +25,7 @@ public static class BookingEvents
         ArgumentNullException.ThrowIfNull(booking);
 
         var payload = new BookingEventPayload(
-            Version, booking.Id, booking.DeskId, siteId, booking.UserId, booking.StartUtc, booking.EndUtc, booking.Status.ToString(), actorUserId);
+            Version, booking.Id, booking.DeskId, siteId, booking.UserId, booking.StartUtc, booking.EndUtc, booking.Status.ToString(), actorUserId, booking.IsGuest);
         return IntegrationOutboxMessage.Create(type, JsonSerializer.Serialize(payload, JsonOptions), occurredAt);
     }
 
@@ -33,7 +33,10 @@ public static class BookingEvents
     public static BookingEventPayload? Read(string json) => JsonSerializer.Deserialize<BookingEventPayload>(json, JsonOptions);
 }
 
-/// <summary>JSON payload of a booking outbox message (camelCase).</summary>
+/// <summary>
+/// JSON payload of a booking outbox message (camelCase). <c>IsGuest</c> (ADR-048): a booking for an external guest hosted
+/// by <c>UserId</c> – the guest's name is personal data and is not part of the payload.
+/// </summary>
 public sealed record BookingEventPayload(
     int Version,
     Guid BookingId,
@@ -43,4 +46,5 @@ public sealed record BookingEventPayload(
     DateTimeOffset StartUtc,
     DateTimeOffset EndUtc,
     string Status,
-    Guid ActorUserId);
+    Guid ActorUserId,
+    bool IsGuest = false);

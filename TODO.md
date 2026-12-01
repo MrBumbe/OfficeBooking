@@ -409,7 +409,7 @@
     `Web/SiteAccessPageTests`). Rollout: existing sites are closed until grants are added (lab: add the demo users
     to the owner's test site right after deploying).
 
-- [ ] **T17m – Book on behalf of others and for external guests** *(deps: T17k, T16; ADR-048)*
+- [x] **T17m – Book on behalf of others and for external guests** *(deps: T17k, T16; ADR-048)*
   - Owner 2026-12-01: Site Managers ("power users"), Site Admins and Global Admins must be able to book in someone
     else's name and, when needed, several desks on the same day at the same time – e.g. an external visitor who needs
     a desk but is not in the domain. `BookingService` already accepts `ForUserId` for managers (ADR-033) – there is no UI
@@ -441,6 +441,16 @@
     of the site allowed; other site's manager forbidden; several guest desks same slot OK; same internal user twice →
     conflict both at pre-check and DB constraint; guest not counted in quota; policy still applies); UI driven desktop +
     mobile; ADR-048, DATABASE.md, ARCHITECTURE as needed.
+  - Done 2026-12-01 (ADR-048): migration `GuestBookings`, `Booking.CreateForGuest`, `BookingService` guest/colleague
+    rules, `IBookingUserLookup` + `?handler=Users`, "Book for" in the booking dialog, "Guest: name" in grid/plan/occupancy,
+    guest badge in My bookings. Tests: 162 domain, 161 application, 515 integration (`Bookings/GuestBookingTests`,
+    `Web/GuestBookingPageTests`). Guest bookings are not cancelled when the host loses site access.
+
+- [ ] **T17n – Manager view of all bookings on a site** *(deps: T17m)*
+  - Found in T17m: a manager who booked a desk for a colleague or a guest with another host can only find it on the
+    floor (desk dialog shows no cancel). Add a site-scoped list (date range, filter by person/guest) where Site Managers,
+    Site Admins and Global Admins cancel or move bookings on their sites (`BookingService` already allows it). Discuss
+    with the owner first (where in the menu, which columns, export?).
 
 ## PoC milestone – external test with colleagues
 
@@ -500,6 +510,7 @@
     entity property order) – cosmetic.
 
 - [ ] **T20 – Retention & system settings** *(deps: T08, T09)*
+  - Also decide with the owner: anonymise guest names (`bookings.guest_name/guest_company`, ADR-048) after N days.
   - `app_settings` editor (GlobalAdmin): log retention days, audit retention days, file log retention.
   - `RetentionCleanupJob` hosted service (daily, batched deletes), logs its own run.
   - **Done when:** test proves old rows deleted, recent kept.

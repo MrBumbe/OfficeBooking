@@ -110,6 +110,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `BookingResult` outcomes, `BookingSummary` with site-local times. Create/reschedule run in a transaction that first takes
   a desk + user write lock (`Common/Persistence/IBookingWriteLock`, T15) so concurrent requests queue instead of
   deadlocking at the exclusion constraints; a save aborted with `TransientDatabaseException` is still retried.
+  Guest bookings (T17m, ADR-048): `GuestInput` on create (managers of the site only), host = `user_id`; they lock only
+  the desk and skip the user overlap/quota rules. `Bookings/BookingUserLookup` (`IBookingUserLookup`) finds/resolves the
+  colleague or host for the booking page's person picker.
 - My bookings (T16, ADR-035): `Bookings/MyBookingsQueries` (`IMyBookingsQueries`) – the current user's upcoming/history
   bookings (paged) with site-local times, state and whether they can still be changed (cutoff for owners, not for
   managers), plus one own booking for the reschedule page. `BookingSelection.IgnoreBookingId` lets the availability
@@ -255,6 +258,7 @@ Key entities:
 2. **Database guarantees it**: `btree_gist` exclusion constraints
    - `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')`
    - same on `user_id` – always on: a user can never hold two overlapping active bookings (product owner 2026-11-24).
+     Guest bookings (`guest_name IS NOT NULL`) are exempt – a host may hold several guest desks at once (ADR-048).
 3. A violated constraint (SQLSTATE `23P01`) is translated in Infrastructure to `BookingConflictException` → user message
    "Desk already booked" and logged as a Warning with module `Booking`, action `CreateBooking` (T14). Simultaneous
    conflicting inserts may instead deadlock (`40P01`); the booking service retries and then gets the `23P01`.

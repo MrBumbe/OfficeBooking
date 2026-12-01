@@ -92,6 +92,10 @@ else
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <h2 class="h6 mb-0 fw-semibold">Desk @b.DeskLabel</h2>
                             <span class="badge @BookingDisplay.StateBadge(b.State)">@BookingDisplay.StateLabel(b.State)</span>
+                            @if (b.GuestName is { } guest)
+                            {
+                                <span class="badge text-bg-info" data-testid="guest-badge">Guest: @guest@(b.GuestCompany is { } company ? $" ({company})" : "")</span>
+                            }
                         </div>
                         <div class="ob-booking-when">@When(b) <span class="text-body-secondary small">(@b.TimeZoneId)</span></div>
                         <div class="text-body-secondary small">@Where(b)</div>

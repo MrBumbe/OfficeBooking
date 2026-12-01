@@ -61,6 +61,10 @@ see desk occupancy by date.
 Booking rules: prevent double bookings, prevent overlapping bookings, store booking history,
 record creation/modification timestamps.
 
+Booking for others (product owner 2026-12-01, ADR-048): Site Managers, Site Admins and Global Admins can book in a
+colleague's name, and for external guests without a domain account (free-text name + company, an internal host) –
+several guest desks at the same time are allowed.
+
 ## Administration features
 
 Admins manage: sites, buildings, floors, areas, desks, users (if required), booking policies.

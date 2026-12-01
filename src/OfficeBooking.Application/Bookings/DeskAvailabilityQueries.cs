@@ -128,9 +128,15 @@ public sealed class DeskAvailabilityQueries(
 
         var userId = actor.UserId;
         var ignore = selection.IgnoreBookingId;
-        var activeOnSite = userId is { } id
+
+        // Moving one's own guest booking (ADR-048): the host's quota and own bookings do not matter.
+        var movingGuest = ignore is { } ignoredId && userId is { } hostId
+            && await db.Bookings.AsNoTracking()
+                .AnyAsync(b => b.Id == ignoredId && b.UserId == hostId && b.GuestName != null, cancellationToken)
+                .ConfigureAwait(false);
+        var activeOnSite = userId is { } id && !movingGuest
             ? await db.Bookings.AsNoTracking()
-                .Where(b => b.UserId == id && b.Status == BookingStatus.Active && b.EndUtc > now)
+                .Where(b => b.UserId == id && b.GuestName == null && b.Status == BookingStatus.Active && b.EndUtc > now)
                 .Where(b => ignore == null || b.Id != ignore)
                 .Where(b => db.Desks.Any(d => d.Id == b.DeskId && d.SiteId == floor.SiteId))
                 .CountAsync(cancellationToken)
@@ -155,7 +161,8 @@ public sealed class DeskAvailabilityQueries(
         }
 
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
-        var taken = await (
+        var showHosts = scope.CanManageSite(floor.SiteId);
+        var rows = await (
                 from b in db.Bookings.AsNoTracking()
                 join d in db.Desks on b.DeskId equals d.Id
                 join a in db.Areas on d.AreaId equals a.Id
@@ -163,15 +170,29 @@ public sealed class DeskAvailabilityQueries(
                 where a.FloorId == floorId && b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc
                       && (ignore == null || b.Id != ignore || b.UserId != userId) // only an own booking can be ignored
                 orderby b.StartUtc
-                select new { b.DeskId, b.UserId, Name = showNames ? u.DisplayName : null })
+                select new { b.DeskId, b.UserId, u.DisplayName, b.GuestName, b.GuestCompany })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        var mine = taken.Where(t => t.UserId == userId).Select(t => t.DeskId).ToHashSet();
+
+        // A guest booking is not "yours" (the desk is taken by the guest); its host always sees the guest's name.
+        var taken = rows
+            .Select(t => new
+            {
+                t.DeskId,
+                IsMine = t.UserId == userId && t.GuestName == null,
+                Name = showNames || (t.GuestName != null && t.UserId == userId)
+                    ? BookedByVisibility.Label(t.DisplayName, t.GuestName, t.GuestCompany, showHosts)
+                    : null,
+            })
+            .ToList();
+        var mine = taken.Where(t => t.IsMine).Select(t => t.DeskId).ToHashSet();
         var bookedBy = taken
             .GroupBy(t => t.DeskId)
-            .ToDictionary(g => g.Key, g => showNames ? string.Join(", ", g.Select(t => t.Name).Distinct()) : null);
+            .ToDictionary(g => g.Key, g => g.Any(t => t.Name != null)
+                ? string.Join(", ", g.Where(t => t.Name != null).Select(t => t.Name).Distinct())
+                : null);
 
-        var own = userId is { } ownerId
+        var own = userId is { } ownerId && !movingGuest
             ? await FindOwnOverlapAsync(ownerId, startUtc, endUtc, ignore, cancellationToken).ConfigureAwait(false)
             : null;
 
@@ -185,7 +206,7 @@ public sealed class DeskAvailabilityQueries(
 
         return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
             options, request, TimeZoneInfo.ConvertTime(startUtc, zone).DateTime, TimeZoneInfo.ConvertTime(endUtc, zone).DateTime,
-            violations, areas, own) with { ShowsBookedBy = showNames };
+            violations, areas, own) with { ShowsBookedBy = showNames, CanManage = showHosts };
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------
@@ -243,7 +264,8 @@ public sealed class DeskAvailabilityQueries(
                 join a in db.Areas on d.AreaId equals a.Id
                 join f in db.Floors on a.FloorId equals f.Id
                 join s in db.Sites on d.SiteId equals s.Id
-                where b.UserId == userId && b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc
+                where b.UserId == userId && b.GuestName == null && b.Status == BookingStatus.Active
+                      && b.StartUtc < endUtc && startUtc < b.EndUtc
                       && (ignore == null || b.Id != ignore)
                 orderby b.StartUtc
                 select new { b.Id, d.Code, SiteName = s.Name, FloorName = f.Name, s.TimeZoneId, b.StartUtc, b.EndUtc })

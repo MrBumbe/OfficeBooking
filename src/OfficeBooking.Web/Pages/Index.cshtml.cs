@@ -12,9 +12,14 @@ namespace OfficeBooking.Web.Pages;
 /// <summary>
 /// Home = "Book a desk" (T15, ADR-034): pick site → building → floor, a date and a slot; the grid shows every desk of the
 /// floor as free / booked / mine / unavailable and a free desk is booked after a confirmation. The last floor is
-/// remembered in a cookie.
+/// remembered in a cookie. Managers of the site can also book for a colleague or an external guest (T17m, ADR-048).
 /// </summary>
-public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookings, IFloorPlanQueries plans, IProfileService profile) : PageModel
+public class IndexModel(
+    IDeskAvailabilityQueries queries,
+    IBookingService bookings,
+    IFloorPlanQueries plans,
+    IProfileService profile,
+    IBookingUserLookup users) : PageModel
 {
     /// <summary>Cookie with the id of the floor shown last (functional, not personal data).</summary>
     public const string LastFloorCookie = "ob.lastFloor";
@@ -80,10 +85,20 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
 
         RememberFloor(floorId);
         Plan = await plans.GetLayoutAsync(floorId, cancellationToken);
-        ConfirmDesk = ConfirmDeskId is { } deskId && Availability.CanBook
+        ConfirmDesk = ConfirmDeskId is { } deskId && Availability.CanBookAny
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == deskId && d.Status == DeskStatus.Free)
             : null;
         return Page();
+    }
+
+    /// <summary>
+    /// Person picker of the booking dialog (managers only, T17m): <c>?handler=Users&amp;site=…&amp;q=…</c> → JSON list of
+    /// "Display Name (DOMAIN\name)" texts. Users who do not manage the site get an empty list.
+    /// </summary>
+    public async Task<IActionResult> OnGetUsersAsync([FromQuery] string? q, CancellationToken cancellationToken)
+    {
+        var found = SiteId is { } siteId ? await users.SearchAsync(siteId, q, cancellationToken) : [];
+        return new JsonResult(found.Select(u => u.Text));
     }
 
     public async Task<IActionResult> OnPostBookAsync([FromForm] BookDeskForm form, CancellationToken cancellationToken)
@@ -97,11 +112,48 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
         }
 
         var request = new BookingRequest(slot, date, form.Start, form.End);
-        var result = await bookings.CreateAsync(new CreateBookingInput(form.DeskId, request), cancellationToken);
+        Guid? forUserId = null;
+        GuestInput? guest = null;
+        string? bookedFor = null;
+        if (form.BookFor is BookFor.Colleague or BookFor.Guest)
+        {
+            if (form.BookFor == BookFor.Guest && string.IsNullOrWhiteSpace(form.GuestName))
+            {
+                TempData.AddStatusMessage(StatusLevel.Danger, "Enter the guest's name.");
+                return RedirectToGrid(form);
+            }
+
+            // The colleague, or the guest's host (empty = the person booking).
+            if (form.BookFor == BookFor.Colleague || !string.IsNullOrWhiteSpace(form.Person))
+            {
+                var person = await users.ResolveAsync(form.DeskId, form.Person, cancellationToken);
+                if (person is null)
+                {
+                    TempData.AddStatusMessage(StatusLevel.Danger, form.BookFor == BookFor.Colleague
+                        ? "Pick the colleague from the list (no active user matches what was entered)."
+                        : "Pick the host from the list (no active user matches what was entered).");
+                    return RedirectToGrid(form);
+                }
+
+                forUserId = person.Id;
+                bookedFor = person.DisplayName;
+            }
+
+            if (form.BookFor == BookFor.Guest)
+            {
+                guest = new GuestInput(form.GuestName!, form.GuestCompany);
+                bookedFor = $"guest {form.GuestName!.Trim()}";
+            }
+        }
+
+        var result = await bookings.CreateAsync(new CreateBookingInput(form.DeskId, request, forUserId, guest), cancellationToken);
         if (result.Succeeded)
         {
             var booking = result.Booking!;
-            TempData.AddStatusMessage(StatusLevel.Success, $"Desk {booking.DeskCode} booked for {BookingDisplay.FormatSlot(booking.StartLocal, booking.EndLocal)}.");
+            var slotText = BookingDisplay.FormatSlot(booking.StartLocal, booking.EndLocal);
+            TempData.AddStatusMessage(StatusLevel.Success, bookedFor is null
+                ? $"Desk {booking.DeskCode} booked for {slotText}."
+                : $"Desk {booking.DeskCode} booked for {bookedFor}, {slotText}.");
         }
         else
         {
@@ -209,9 +261,29 @@ public class IndexModel(IDeskAvailabilityQueries queries, IBookingService bookin
     }
 }
 
+/// <summary>Who a booking is for (T17m): oneself, a colleague or an external guest – the last two for managers only.</summary>
+public enum BookFor
+{
+    Self,
+    Colleague,
+    Guest,
+}
+
 /// <summary>Posted by the confirmation dialog. Times are in the desk's site local time.</summary>
 public sealed class BookDeskForm
 {
+    public BookFor BookFor { get; set; }
+
+    /// <summary>Colleague, or the guest's host (optional): "Display Name (DOMAIN\name)" from the picker or a sign-in name.</summary>
+    [StringLength(400)]
+    public string? Person { get; set; }
+
+    [StringLength(Domain.Bookings.Booking.GuestNameMaxLength)]
+    public string? GuestName { get; set; }
+
+    [StringLength(Domain.Bookings.Booking.GuestCompanyMaxLength)]
+    public string? GuestCompany { get; set; }
+
     [Required]
     public Guid DeskId { get; set; }
 

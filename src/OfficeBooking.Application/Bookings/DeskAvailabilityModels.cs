@@ -107,6 +107,19 @@ public sealed record FloorAvailability(
     /// <summary>True when free desks can be booked for this slot (policy allows it).</summary>
     public bool CanBook => Violations.Count == 0 && StartLocal is not null;
 
+    /// <summary>The viewer manages the site and may book for colleagues and guests (T17m, ADR-048).</summary>
+    public bool CanManage { get; init; }
+
+    /// <summary>
+    /// A manager may book this slot for someone else: only the viewer's own limits (quota, end of access) stand in the way
+    /// of booking for themselves. The service checks the colleague's own limits on booking.
+    /// </summary>
+    public bool CanBookForOthers => CanManage && StartLocal is not null
+        && Violations.All(v => v.Code is PolicyViolationCode.TooManyActiveBookings or PolicyViolationCode.AccessEnded);
+
+    /// <summary>Free desks open the booking dialog (for oneself or – managers – for others).</summary>
+    public bool CanBookAny => CanBook || CanBookForOthers;
+
     public int DeskCount => Areas.Sum(a => a.Desks.Count);
 
     public int FreeCount => Areas.Sum(a => a.Desks.Count(d => d.Status == DeskStatus.Free));

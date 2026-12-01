@@ -76,14 +76,26 @@ public sealed partial class BookingService(
 
         using var __ = logger.BeginOperation(Module, action, desk.SiteId);
         var userId = input.ForUserId ?? actorId;
-        var forSelf = userId == actorId;
-        if (!forSelf)
+        var guest = input.Guest;
+        var forSelf = userId == actorId && guest is null;
+
+        // Guest bookings (ADR-048) and bookings for other users: only managers of the desk's site.
+        if (!forSelf && !scope.CanManageSite(desk.SiteId))
         {
-            if (!scope.CanManageSite(desk.SiteId))
-            {
-                LogDenied(action, desk.SiteId);
-                return BookingResult.Forbidden("You can only book desks for yourself.");
-            }
+            LogDenied(action, desk.SiteId);
+            return BookingResult.Forbidden(guest is null
+                ? "You can only book desks for yourself."
+                : "Only managers of this site can book desks for guests.");
+        }
+
+        if (guest is not null && string.IsNullOrWhiteSpace(guest.Name))
+        {
+            LogInvalidState(action, "GuestName.Required");
+            return BookingResult.InvalidState("Enter the guest's name.");
+        }
+
+        if (userId != actorId)
+        {
 
             var targetUser = await db.Users.AsNoTracking()
                 .Where(u => u.Id == userId)
@@ -115,10 +127,13 @@ public sealed partial class BookingService(
         }
 
         // Desk + user lock: concurrent requests for the same desk or user queue here instead of deadlocking at the
-        // exclusion constraints, and the active-booking count below is exact for this user.
-        await using var write = await writeLock.AcquireAsync([desk.Id, userId], cancellationToken).ConfigureAwait(false);
+        // exclusion constraints, and the active-booking count below is exact for this user. A guest booking is not
+        // bound by the host's overlap rule or quota, so only the desk is locked.
+        Guid[] lockKeys = guest is null ? [desk.Id, userId] : [desk.Id];
+        await using var write = await writeLock.AcquireAsync(lockKeys, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
-        var evaluated = await EvaluateAsync(desk, input.Request, userId, null, now, action, cancellationToken).ConfigureAwait(false);
+        Guid? quotaUser = guest is null ? userId : null;
+        var evaluated = await EvaluateAsync(desk, input.Request, quotaUser, null, now, action, cancellationToken).ConfigureAwait(false);
         if (evaluated.Failure is { } failure)
         {
             return failure;
@@ -130,14 +145,27 @@ public sealed partial class BookingService(
             return ended;
         }
 
-        var overlap = await FindOverlapAsync(desk.Id, userId, startUtc, endUtc, null, cancellationToken).ConfigureAwait(false);
+        var overlap = await FindOverlapAsync(desk.Id, quotaUser, startUtc, endUtc, null, cancellationToken).ConfigureAwait(false);
         if (overlap is { } kind)
         {
             LogConflict(action, kind, "pre-check");
             return BookingResult.Conflict(kind, forSelf);
         }
 
-        var booking = Booking.Create(desk.Id, userId, startUtc, endUtc, now);
+        Booking booking;
+        try
+        {
+            booking = guest is null
+                ? Booking.Create(desk.Id, userId, startUtc, endUtc, now)
+                : Booking.CreateForGuest(desk.Id, userId, guest.Name, guest.Company, startUtc, endUtc, now);
+        }
+        catch (DomainValidationException ex)
+        {
+            // Guest name/company too long – the UI limits the fields, so this is a tampered or scripted request.
+            LogInvalidState(action, ex.Code);
+            return BookingResult.InvalidState(ex.Message);
+        }
+
         db.Bookings.Add(booking);
         db.OutboxMessages.Add(BookingEvents.Create(BookingEvents.Created, booking, desk.SiteId, actorId, now));
 
@@ -148,7 +176,7 @@ public sealed partial class BookingService(
         }
 
         await write.CommitAsync(cancellationToken).ConfigureAwait(false);
-        LogCreated(booking.Id, desk.Code, userId, startUtc, endUtc);
+        LogCreated(booking.Id, desk.Code, userId, booking.IsGuest, startUtc, endUtc);
         return BookingResult.Ok(Summarize(booking, desk));
     }
 
@@ -279,8 +307,10 @@ public sealed partial class BookingService(
             }
         }
 
-        await using var write = await writeLock.AcquireAsync([desk.Id, booking.UserId], cancellationToken).ConfigureAwait(false);
-        var evaluated = await EvaluateAsync(desk, input.Request, booking.UserId, booking.Id, now, action, cancellationToken).ConfigureAwait(false);
+        Guid? quotaUser = booking.IsGuest ? null : booking.UserId;
+        Guid[] lockKeys = booking.IsGuest ? [desk.Id] : [desk.Id, booking.UserId];
+        await using var write = await writeLock.AcquireAsync(lockKeys, cancellationToken).ConfigureAwait(false);
+        var evaluated = await EvaluateAsync(desk, input.Request, quotaUser, booking.Id, now, action, cancellationToken).ConfigureAwait(false);
         if (evaluated.Failure is { } policyFailure)
         {
             return policyFailure;
@@ -292,7 +322,7 @@ public sealed partial class BookingService(
             return ended;
         }
 
-        var overlap = await FindOverlapAsync(desk.Id, booking.UserId, startUtc, endUtc, booking.Id, cancellationToken).ConfigureAwait(false);
+        var overlap = await FindOverlapAsync(desk.Id, quotaUser, startUtc, endUtc, booking.Id, cancellationToken).ConfigureAwait(false);
         if (overlap is { } kind)
         {
             LogConflict(action, kind, "pre-check");
@@ -405,18 +435,21 @@ public sealed partial class BookingService(
 
     /// <summary>Runs the site's effective policy for <paramref name="request"/>; the UTC interval or a failure result.</summary>
     private async Task<((DateTimeOffset Start, DateTimeOffset End) Interval, BookingResult? Failure)> EvaluateAsync(
-        DeskInfo desk, BookingRequest request, Guid userId, Guid? excludeBookingId, DateTimeOffset now, string action,
+        DeskInfo desk, BookingRequest request, Guid? quotaUserId, Guid? excludeBookingId, DateTimeOffset now, string action,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // Guest bookings neither count towards the host's quota nor are limited by it (ADR-048): quotaUserId = null.
         var effective = await policies.GetEffectivePolicyAsync(desk.SiteId, cancellationToken).ConfigureAwait(false);
-        var activeOnSite = await db.Bookings.AsNoTracking()
-            .Where(b => b.UserId == userId && b.Status == BookingStatus.Active && b.EndUtc > now)
-            .Where(b => excludeBookingId == null || b.Id != excludeBookingId)
-            .Where(b => db.Desks.Any(d => d.Id == b.DeskId && d.SiteId == desk.SiteId))
-            .CountAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var activeOnSite = quotaUserId is { } userId
+            ? await db.Bookings.AsNoTracking()
+                .Where(b => b.UserId == userId && b.GuestName == null && b.Status == BookingStatus.Active && b.EndUtc > now)
+                .Where(b => excludeBookingId == null || b.Id != excludeBookingId)
+                .Where(b => db.Desks.Any(d => d.Id == b.DeskId && d.SiteId == desk.SiteId))
+                .CountAsync(cancellationToken)
+                .ConfigureAwait(false)
+            : 0;
 
         var evaluation = effective.Policy.Evaluate(request, TimeZoneInfo.FindSystemTimeZoneById(desk.TimeZoneId), now, activeOnSite);
         if (!evaluation.IsAllowed)
@@ -428,9 +461,12 @@ public sealed partial class BookingService(
         return ((evaluation.StartUtc!.Value, evaluation.EndUtc!.Value), null);
     }
 
-    /// <summary>Application pre-check (friendly message); the exclusion constraints are the guarantee.</summary>
+    /// <summary>
+    /// Application pre-check (friendly message); the exclusion constraints are the guarantee. The user check covers only
+    /// the user's own (non-guest) bookings and is skipped for a guest booking (<paramref name="userId"/> = <c>null</c>).
+    /// </summary>
     private async Task<BookingConflictKind?> FindOverlapAsync(
-        Guid deskId, Guid userId, DateTimeOffset startUtc, DateTimeOffset endUtc, Guid? excludeBookingId, CancellationToken cancellationToken)
+        Guid deskId, Guid? userId, DateTimeOffset startUtc, DateTimeOffset endUtc, Guid? excludeBookingId, CancellationToken cancellationToken)
     {
         var overlapping = db.Bookings.AsNoTracking()
             .Where(b => b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc)
@@ -441,7 +477,8 @@ public sealed partial class BookingService(
             return BookingConflictKind.Desk;
         }
 
-        return await overlapping.AnyAsync(b => b.UserId == userId, cancellationToken).ConfigureAwait(false)
+        return userId is not null
+               && await overlapping.AnyAsync(b => b.UserId == userId && b.GuestName == null, cancellationToken).ConfigureAwait(false)
             ? BookingConflictKind.User
             : null;
     }
@@ -492,15 +529,16 @@ public sealed partial class BookingService(
             TimeZoneInfo.ConvertTime(booking.StartUtc, zone).DateTime,
             TimeZoneInfo.ConvertTime(booking.EndUtc, zone).DateTime,
             booking.Status,
-            RowVersions.Get(db.Bookings.Entry(booking)));
+            RowVersions.Get(db.Bookings.Entry(booking)),
+            booking.GuestName);
     }
 
     private sealed record DeskInfo(Guid Id, string Code, Guid SiteId, string TimeZoneId, bool CanBeBooked);
 
     private sealed record LoadedBooking(Booking Booking, DeskInfo Desk, BookingActorRole Role, Guid ActorId);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Booking {BookingId} created: desk {DeskCode} for user {BookingUserId}, {StartUtc:o} – {EndUtc:o}")]
-    private partial void LogCreated(Guid bookingId, string deskCode, Guid bookingUserId, DateTimeOffset startUtc, DateTimeOffset endUtc);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Booking {BookingId} created: desk {DeskCode} for user {BookingUserId} (guest: {IsGuest}), {StartUtc:o} – {EndUtc:o}")]
+    private partial void LogCreated(Guid bookingId, string deskCode, Guid bookingUserId, bool isGuest, DateTimeOffset startUtc, DateTimeOffset endUtc);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Booking {BookingId} on desk {DeskCode} of user {BookingUserId} cancelled (as {ActorRole})")]
     private partial void LogCancelled(Guid bookingId, string deskCode, Guid bookingUserId, BookingActorRole actorRole);

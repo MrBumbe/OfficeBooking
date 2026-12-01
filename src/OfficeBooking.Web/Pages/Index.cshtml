@@ -22,6 +22,53 @@
             <input type="hidden" name="End" value="@r.End?.ToString("HH:mm", inv)" />
         }
     }
+
+    // "Book for" (T17m, ADR-048): managers of the site book for themselves, a colleague or an external guest. Without
+    // JavaScript every field is shown; booking.js shows only the ones of the chosen option and fills the person list.
+    void BookForFields(FloorAvailability availability, string prefix)
+    {
+        if (!availability.CanBookForOthers)
+        {
+            return;
+        }
+
+        var self = availability.CanBook;
+        <fieldset class="ob-book-for mt-3" data-ob-book-for data-ob-site="@availability.SiteId" data-testid="book-for">
+            <legend class="form-label fw-semibold fs-6 mb-2">Book for</legend>
+            <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="BookFor" id="@(prefix)-for-self" value="Self" checked="@self" disabled="@(!self)" autocomplete="off" />
+                <label class="btn btn-outline-primary" for="@(prefix)-for-self">Me</label>
+                <input type="radio" class="btn-check" name="BookFor" id="@(prefix)-for-colleague" value="Colleague" checked="@(!self)" autocomplete="off" />
+                <label class="btn btn-outline-primary" for="@(prefix)-for-colleague">Colleague</label>
+                <input type="radio" class="btn-check" name="BookFor" id="@(prefix)-for-guest" value="Guest" autocomplete="off" />
+                <label class="btn btn-outline-primary" for="@(prefix)-for-guest">Guest</label>
+            </div>
+            @if (!self)
+            {
+                <div class="form-text" data-testid="book-for-self-blocked">
+                    You cannot book this time for yourself: @string.Join(" ", availability.Violations.Select(v => v.Message))
+                </div>
+            }
+            <div class="row g-2 mt-1" data-ob-for="Guest">
+                <div class="col-12 col-sm-6">
+                    <label class="form-label small mb-1" for="@(prefix)-guest-name">Guest's name</label>
+                    <input class="form-control" id="@(prefix)-guest-name" name="GuestName" maxlength="@OfficeBooking.Domain.Bookings.Booking.GuestNameMaxLength" autocomplete="off" />
+                </div>
+                <div class="col-12 col-sm-6">
+                    <label class="form-label small mb-1" for="@(prefix)-guest-company">Company <span class="text-body-secondary">(optional)</span></label>
+                    <input class="form-control" id="@(prefix)-guest-company" name="GuestCompany" maxlength="@OfficeBooking.Domain.Bookings.Booking.GuestCompanyMaxLength" autocomplete="off" />
+                </div>
+            </div>
+            <div class="mt-2" data-ob-for="Colleague Guest">
+                <label class="form-label small mb-1" for="@(prefix)-person">
+                    <span data-ob-for="Colleague">Colleague</span><span data-ob-for="NoScript">, or for a guest the </span><span data-ob-for="Guest">Host <span class="text-body-secondary">(optional – default: you)</span></span>
+                </label>
+                <input class="form-control" id="@(prefix)-person" name="Person" list="@(prefix)-people" maxlength="400"
+                       placeholder="Name or DOMAIN\name" autocomplete="off" data-ob-person />
+                <datalist id="@(prefix)-people"></datalist>
+            </div>
+        </fieldset>
+    }
 }
 
 <div class="ob-page-header">
@@ -137,6 +184,7 @@
             <div class="flex-grow-1">
                 <div class="fw-semibold">Book desk @confirm.Label?</div>
                 <div class="text-body-secondary small">@a.FloorName, @a.BuildingName, @a.SiteName · @BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</div>
+                @{ BookForFields(a, "inline"); }
             </div>
             <div class="d-flex gap-2">
                 <a class="btn btn-outline-secondary" asp-page="/Index" asp-all-route-data="Model.RouteFor()">Cancel</a>
@@ -158,7 +206,7 @@
 <div class="modal fade" id="book-modal" tabindex="-1" aria-labelledby="book-modal-title" aria-hidden="true" data-testid="book-modal">
     <div class="modal-dialog modal-dialog-centered">
         <form method="post" asp-page-handler="Book" class="modal-content">
-            @if (a.CanBook)
+            @if (a.CanBookAny)
             {
                 BookingFields(a, null);
             }
@@ -182,12 +230,15 @@
                         <dd>@BookingDisplay.FormatSlot(dialogStart, dialogEnd) <span class="text-body-secondary small">(@a.TimeZoneId)</span></dd>
                     }
                 </dl>
+                <div data-ob-mode="book">
+                    @{ BookForFields(a, "modal"); }
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     <span data-ob-mode="book">Cancel</span><span data-ob-mode="details" hidden>Close</span>
                 </button>
-                @if (a.CanBook)
+                @if (a.CanBookAny)
                 {
                     <button type="submit" class="btn btn-primary" data-ob-mode="book" data-testid="modal-book">
                         <i class="bi bi-calendar-check" aria-hidden="true"></i> Book desk

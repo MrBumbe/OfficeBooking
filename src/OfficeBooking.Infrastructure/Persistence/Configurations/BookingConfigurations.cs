@@ -23,6 +23,8 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .HasMaxLength(ConfigurationExtensions.EnumMaxLength)
             .IsRequired();
         builder.Property(e => e.ExternalCalendarEventId).HasMaxLength(Booking.ExternalCalendarEventIdMaxLength);
+        builder.Property(e => e.GuestName).HasMaxLength(Booking.GuestNameMaxLength);
+        builder.Property(e => e.GuestCompany).HasMaxLength(Booking.GuestCompanyMaxLength);
 
         // Overlap guarantees are provider-specific (PostgreSQL: exclusion constraints in the migration, ADR-019).
         builder.HasIndex(e => new { e.DeskId, e.StartUtc });

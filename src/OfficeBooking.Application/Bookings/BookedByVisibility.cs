@@ -14,4 +14,19 @@ public static class BookedByVisibility
         ArgumentNullException.ThrowIfNull(scope);
         return siteShowsBookedBy || scope.CanManageSite(siteId);
     }
+
+    /// <summary>
+    /// Text for who booked a desk: the user's display name, or "Guest: name (company)" for a guest booking (ADR-048),
+    /// followed by " – host X" when <paramref name="includeHost"/> (managers of the site).
+    /// </summary>
+    public static string Label(string displayName, string? guestName, string? guestCompany, bool includeHost)
+    {
+        if (guestName is null)
+        {
+            return displayName;
+        }
+
+        var guest = guestCompany is null ? $"Guest: {guestName}" : $"Guest: {guestName} ({guestCompany})";
+        return includeHost ? $"{guest} – host {displayName}" : guest;
+    }
 }

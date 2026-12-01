@@ -84,7 +84,10 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
         var selection = Date is null && Slot is null
             ? FromRequest(details.CurrentRequest)
             : new BookingSelection(Date, Slot, Start, End, Id);
-        Availability = await availability.GetFloorAvailabilityAsync(floor.Id, selection, cancellationToken);
+        // Moving one's own booking: the "book for others" mode of managers (T17m) does not apply here.
+        Availability = await availability.GetFloorAvailabilityAsync(floor.Id, selection, cancellationToken) is { } found
+            ? found with { CanManage = false }
+            : null;
         ConfirmDesk = ConfirmDeskId is { } deskId && Availability is { CanBook: true }
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == deskId && d.Status == DeskStatus.Free)
             : null;
