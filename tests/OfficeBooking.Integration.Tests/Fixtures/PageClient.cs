@@ -17,7 +17,12 @@ internal sealed partial class PageClient : IDisposable
 
     public PageClient(PostgresWebApplicationFactory factory, string username)
     {
-        _client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        _client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            // HTTPS like production: the antiforgery cookie is Secure (T22) and is not sent back over plain HTTP.
+            BaseAddress = new Uri("https://localhost/"),
+        });
         _client.DefaultRequestHeaders.Add(DevImpersonationDefaults.HeaderName, username);
 
         // Tests arrange sites and access grants directly in the database (the admin pages would invalidate the cached

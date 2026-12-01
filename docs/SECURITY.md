@@ -87,13 +87,18 @@
 - **CSV exports** (ADR-055): cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula/CSV
   injection); values with `;`, quotes or line breaks are quoted. Downloads are POST forms with antiforgery tokens.
 
-## 5. HTTP hardening (task T22)
+## 5. HTTP hardening (T22, ADR-057)
 
-- HTTPS only + HSTS in production.
-- Security headers: `Content-Security-Policy` (self only, no inline scripts – use nonces if needed),
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
-  `X-Frame-Options: DENY` / `frame-ancestors 'none'`, `Permissions-Policy`.
-- Remove `Server` / `X-Powered-By` headers (IIS + Kestrel).
+- HTTPS only + HSTS outside Development (365 days, no `includeSubDomains`).
+- Security headers on every response, error pages included (`SecurityHeaders.UseSecurityHeaders`):
+  `Content-Security-Policy` (own origin only, **no `unsafe-inline`** for scripts or styles, `object-src 'none'`,
+  `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` /
+  `Cross-Origin-Resource-Policy: same-origin`. Endpoint-specific headers win (floor plan images: sandbox CSP).
+- Views: no inline `<script>`, no `on*=` handlers, no `style` attributes – use script files and `data-ob-style`
+  (applied by `site.js` via the CSSOM). Enforced by `SecurityHeadersTests.Views_ContainNoInlineScriptStyleOrEventHandlers`.
+- Antiforgery cookie `Secure` (always outside Development), `HttpOnly`, `SameSite=Strict`.
+- No `Server` / `X-Powered-By` headers: Kestrel `AddServerHeader=false`, IIS via the app's `web.config`.
 - All front-end libraries served locally (no CDN, no third-party scripts).
 
 ## 6. Secrets & configuration
@@ -148,5 +153,6 @@
 - [ ] Forbidden-path test exists for new admin/site-scoped functionality.
 - [ ] No secrets or personal data added to tracked files (`git diff --cached` reviewed).
 - [ ] User input validated server-side; no `Html.Raw` on user data; no interpolated raw SQL.
+- [ ] No inline scripts/styles/event handlers in views (CSP, ADR-057); no new external origins.
 - [ ] Errors logged with context; users see friendly message + correlation id.
 - [ ] Audited entities changed only via tracked EF changes (no `ExecuteUpdate/ExecuteDelete`).

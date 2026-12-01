@@ -1275,6 +1275,40 @@ ame`); (4) **Power Users see no names in
 - **Consequences:** migration `ReportMail` (two tables). Subscriptions of users who lost their rights stay but send
   nothing. `report_mail_deliveries` grows by one row per subscriber, site and month (small; no retention yet).
 
+## ADR-057 – HTTP hardening: strict CSP, security headers, Secure antiforgery cookie (T22)
+
+**Context.** T22 hardens the HTTP layer. Most views already used script files; a few rendered server-computed layout
+values as inline `style` attributes (floor plan markers/areas, meter widths, style guide swatches). The antiforgery
+cookie had no `Secure` flag (found in T17c).
+
+**Decision.**
+- `SecurityHeaders.UseSecurityHeaders()` adds to **every** response (in `OnStarting`, so error/status pages too; a header
+  an endpoint set itself wins – floor plan images keep `default-src 'none'; sandbox`):
+  `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self';
+  connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`,
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (antiforgery's own `SAMEORIGIN` suppressed),
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, microphone, geolocation, payment,
+  USB, … off; fullscreen self), `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`.
+- **No `unsafe-inline` at all.** Inline `style` attributes became `data-ob-style="left: 25%; …"`, applied by `site.js`
+  through the CSSOM (allowed by CSP) before the page scripts run; only layout properties and `--ob-*` custom properties
+  are accepted. Without JavaScript markers are unpositioned – the desk grid below the plan stays the full fallback.
+  JSON data blocks (`<script type="application/json">`) are not executed and need no exception. A test scans all views
+  for inline scripts, `style` attributes/elements and `on*=` handlers.
+- `data:` images only for Bootstrap's CSS icons. No nonces needed today.
+- HSTS (outside Development): max-age 365 days, **no** `includeSubDomains`/`preload` – other intranet hosts under the same
+  domain may still use HTTP.
+- Antiforgery cookie: `Secure` always (Development: same as request, for the plain-HTTP launch profile), `HttpOnly`,
+  `SameSite=Strict`. Antiforgery then refuses plain-HTTP requests – fine for IIS (HTTPS only) and the demo tunnel
+  (forwarded HTTPS scheme). Integration tests now call the app over `https://localhost`.
+- No `Server` header: Kestrel `AddServerHeader=false`; IIS via the app's `web.config` (`removeServerHeader="true"`,
+  `<remove name="X-Powered-By" />`) – `dotnet publish` merges the ASP.NET Core handler into it.
+- Dependency scan 2026-12-01: `dotnet list package --vulnerable --include-transitive` → none; `npm audit` of the
+  vendored front-end versions → none. Available updates are .NET 11 majors only (not taken).
+
+**Consequences.** New views must not use inline scripts/styles (the test fails); dynamic positions go through
+`data-ob-style` or CSSOM in a script file. `dotnet watch` hot reload (websocket) is blocked by `connect-src 'self'` –
+use `dotnet run`. Verify the IIS headers on the lab at the next deployment (T24).
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

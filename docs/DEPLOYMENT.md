@@ -3,6 +3,13 @@
 The full IIS deployment guide is task T24. Until then, the install script and its help are described in the README
 ("Deployment (IIS)") and ADR-028. This file collects the settings that features need on a server.
 
+## HTTP headers (IIS)
+
+The app's `web.config` removes IIS's `Server` and `X-Powered-By` headers (IIS 10+, `removeServerHeader`); the app itself
+sends the security headers (CSP, HSTS, nosniff, …, ADR-057). Do not add these headers again in the IIS site's
+"HTTP Response Headers" – duplicate CSP headers are combined by browsers and only get stricter. The site must be
+reached over HTTPS: forms refuse plain HTTP (Secure antiforgery cookie).
+
 ## Monthly report e-mail (SMTP)
 
 Users opt in per site on **Administration → Monthly report** (card "Monthly e-mail"). On the first open day of each

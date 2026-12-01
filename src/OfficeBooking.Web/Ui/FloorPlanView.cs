@@ -102,7 +102,7 @@ public sealed record FloorPlanView(
     public static string Percent(double fraction) => (fraction * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
     /// <summary>
-    /// Inline style of a desk marker: its centre, and for a desk shape (T17g) its width (% of the image width – the stage
+    /// Style of a desk marker (rendered as <c>data-ob-style</c> and applied by site.js – CSP allows no inline styles, T22): its centre, and for a desk shape (T17g) its width (% of the image width – the stage
     /// is as wide as the image), its proportions (<c>aspect-ratio</c>, both sides are fractions of the image width) and its
     /// rotation (<c>--ob-desk-rot</c>, used by the CSS transform).
     /// </summary>

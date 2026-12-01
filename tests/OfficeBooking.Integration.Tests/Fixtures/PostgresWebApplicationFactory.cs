@@ -19,6 +19,12 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         .WithDatabase("officebooking_test")
         .Build();
 
+    public PostgresWebApplicationFactory()
+    {
+        // HTTPS like production: the antiforgery cookie is Secure (T22) and is not sent back over plain HTTP.
+        ClientOptions.BaseAddress = new Uri("https://localhost/");
+    }
+
     public string ConnectionString => _postgres.GetConnectionString();
 
     /// <summary>Folder of the rolling log file of this test run (deleted on dispose).</summary>

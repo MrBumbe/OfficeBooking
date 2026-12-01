@@ -268,8 +268,8 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
         foreach (var html in new[] { booking, occupancy })
         {
             Assert.Equal(2, MarkerCodes(html).Count);
-            Assert.Contains("style=\"left: 25%; top: 50%; width: 8%; aspect-ratio: 0.08 / 0.04; --ob-desk-rot: 90deg;\"", html, StringComparison.Ordinal);
-            Assert.Contains("style=\"left: 75%; top: 50%;\"", html, StringComparison.Ordinal); // no size = dot marker
+            Assert.Contains("data-ob-style=\"left: 25%; top: 50%; width: 8%; aspect-ratio: 0.08 / 0.04; --ob-desk-rot: 90deg;\"", html, StringComparison.Ordinal);
+            Assert.Contains("data-ob-style=\"left: 75%; top: 50%;\"", html, StringComparison.Ordinal); // no size = dot marker
             Assert.Matches("class=\"ob-plan-desk ob-plan-desk-free is-shape[^\"]*\"", html);
             Assert.Equal(fill == PlanDeskFill.Solid, html.Contains("class=\"ob-plan is-fill-solid\"", StringComparison.Ordinal));
             Assert.Equal(labels, html.Contains("<span class=\"ob-plan-desk-code\">D01</span>", StringComparison.Ordinal));
@@ -320,6 +320,8 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
             Assert.Equal(png, body);
             Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
             Assert.Equal("nosniff", string.Join(",", response.Headers.GetValues("X-Content-Type-Options")));
+            // The endpoint's sandbox CSP wins over the app-wide policy (T22).
+            Assert.Equal("default-src 'none'; sandbox", string.Join(",", response.Headers.GetValues("Content-Security-Policy")));
             Assert.Contains("immutable", response.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
         }
 
@@ -378,7 +380,7 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
         Assert.Contains("data-testid=\"floor-plan\"", html, StringComparison.Ordinal);
         Assert.Equal(2, MarkerCodes(html).Count);
         Assert.Contains($"data-ob-book=\"{site.DeskIds[0]}\"", html, StringComparison.Ordinal);
-        Assert.Contains("style=\"left: 25%; top: 50%;\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-ob-style=\"left: 25%; top: 50%;\"", html, StringComparison.Ordinal);
         Assert.Contains("data-testid=\"plan-area\"", html, StringComparison.Ordinal);
         Assert.Contains("1 desk is not on the plan yet", html, StringComparison.Ordinal);
         Assert.Contains("/js/floor-plan", html, StringComparison.Ordinal);

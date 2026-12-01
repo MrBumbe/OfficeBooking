@@ -660,10 +660,16 @@
 
 ## Phase 5 – Hardening & deployment
 
-- [ ] **T22 – Security hardening** *(deps: T15)*
+- [x] **T22 – Security hardening** *(deps: T15)*
   - Security headers/CSP (`/Dev/StyleGuide` swatches and floor plan markers/areas use inline `style`; all assets incl. icon font are local), HSTS, remove server headers, review antiforgery, vulnerable packages scan,
     walk SECURITY.md checklist; fix findings. Antiforgery cookie: `SecurePolicy=Always` (found in T17c – it has no
     `Secure` flag today).
+  - Done 2026-12-01 (ADR-057): `SecurityHeaders` (CSP without `unsafe-inline`, nosniff, X-Frame-Options DENY, Referrer-,
+    Permissions-, COOP/CORP headers on every response incl. error pages; HSTS 365 days), inline `style` → `data-ob-style`
+    applied by `site.js`, antiforgery cookie Secure/HttpOnly/Strict, Kestrel without `Server`, `web.config` removes IIS
+    `Server`/`X-Powered-By`. No vulnerable NuGet or vendored front-end packages. Tests: `Web/SecurityHeadersTests`
+    (headers, HSTS, cookie, view scan); integration tests now run over `https://localhost`.
+  - Follow-ups: verify the IIS headers on the lab at the next deployment (T24); .NET 11 package majors available (not taken).
 
 - [ ] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*
   - Tests for: book/cancel as user, forbidden admin as user, site admin scope, global admin CRUD, logs portal.

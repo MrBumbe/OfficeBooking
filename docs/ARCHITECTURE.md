@@ -243,9 +243,11 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `UseAppRequestLogging` (one summary event per request, module `Http`), `UseAppExceptionHandling` (outside Development:
   `UnhandledExceptionHandler` logs once at Error, then `/Error` page or ProblemDetails for `/api` / JSON clients),
   `/Dev/Throw` (Development/Testing) forces an exception. `AdminConfigurationLog` logs config-sourced admin groups at startup.
-- Middleware order: request logging → exception handler (non-Development) → status code pages → `NegotiateHandshakeMiddleware`
-  (no status page for NTLM handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints. Security
-  headers arrive with T22.
+- Middleware order: (demo tunnel forwarded headers) → security headers (T22, ADR-057) → request logging → exception handler
+  (non-Development) → HSTS (non-Development) → status code pages → `NegotiateHandshakeMiddleware` (no status page for NTLM
+  handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints.
+- CSP without `unsafe-inline` (ADR-057): no inline scripts/styles in views; server-computed positions/sizes are rendered as
+  `data-ob-style` and applied by `site.js` via the CSSOM; page data for scripts goes in `<script type="application/json">`.
 - All assets (Bootstrap 5, Bootstrap Icons, Chart.js) served from `wwwroot/lib` – **no CDN**
   (internal network may lack internet access). Versions in `wwwroot/lib/README.md`. jQuery is loaded only by
   `_ValidationScriptsPartial` (form pages); `site.js` is vanilla JS.

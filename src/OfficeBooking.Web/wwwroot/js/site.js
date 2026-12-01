@@ -2,6 +2,25 @@
 (function () {
     'use strict';
 
+    // Computed styles (T22): the Content Security Policy forbids inline style="" attributes, so server-computed
+    // positions and sizes (floor plan markers and areas, meter widths) come as data-ob-style="left: 25%; top: 50%"
+    // and are applied here through the CSSOM, which CSP allows. Runs first: floor-plan.js reads these values.
+    // Only layout properties and the app's own custom properties are accepted.
+    var allowedStyle = /^(left|top|width|height|aspect-ratio|background|--ob-[a-z-]+)$/;
+    document.querySelectorAll('[data-ob-style]').forEach(function (el) {
+        el.getAttribute('data-ob-style').split(';').forEach(function (declaration) {
+            var colon = declaration.indexOf(':');
+            if (colon < 0) {
+                return;
+            }
+            var name = declaration.slice(0, colon).trim();
+            var value = declaration.slice(colon + 1).trim();
+            if (allowedStyle.test(name) && value) {
+                el.style.setProperty(name, value);
+            }
+        });
+    });
+
     // Status-message toasts are rendered visible; give them Bootstrap behaviour (auto-hide per data-bs-autohide).
     document.querySelectorAll('.ob-toasts .toast').forEach(function (el) {
         bootstrap.Toast.getOrCreateInstance(el).show();

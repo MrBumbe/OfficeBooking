@@ -20,13 +20,13 @@
         </div>
     </div>
     <div class="card-body p-2">
-        <div class="ob-plan@(Model.DeskFill == OfficeBooking.Domain.Locations.PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan style="--ob-plan-w: @Model.Width.ToString(inv); --ob-plan-h: @Model.Height.ToString(inv);">
+        <div class="ob-plan@(Model.DeskFill == OfficeBooking.Domain.Locations.PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan data-ob-style="--ob-plan-w: @Model.Width.ToString(inv); --ob-plan-h: @Model.Height.ToString(inv);">
             <div class="ob-plan-stage" data-ob-plan-stage>
                 <img class="ob-plan-image" src="@Model.ImageUrl" alt="@Model.Caption" width="@Model.Width" height="@Model.Height" draggable="false" data-testid="floor-plan-image" />
                 @foreach (var area in Model.Areas)
                 {
                     <div class="ob-plan-area" aria-hidden="true" data-testid="plan-area"
-                         style="left: @FloorPlanView.Percent(area.Rect.X); top: @FloorPlanView.Percent(area.Rect.Y); width: @FloorPlanView.Percent(area.Rect.Width); height: @FloorPlanView.Percent(area.Rect.Height);">
+                         data-ob-style="left: @FloorPlanView.Percent(area.Rect.X); top: @FloorPlanView.Percent(area.Rect.Y); width: @FloorPlanView.Percent(area.Rect.Width); height: @FloorPlanView.Percent(area.Rect.Height);">
                         <span class="ob-plan-area-name">@area.Name</span>
                     </div>
                 }
@@ -39,19 +39,19 @@
                     var text = !Model.ShowLabels ? null : m.IsShape ? shapeLabel(m.Code) : m.Code;
                     if (m.Href is { } href)
                     {
-                        <a class="@css is-bookable" href="@href" style="@pos" title="@m.Description"
+                        <a class="@css is-bookable" href="@href" data-ob-style="@pos" title="@m.Description"
                            data-ob-book="@m.DeskId" data-ob-desk="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.ActionLabel"
                            data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status" data-ob-highlight="@highlight">@text</a>
                     }
                     else if (Model.OpensDetails)
                     {
-                        <button type="button" class="@css is-details" style="@pos" title="@m.Description"
+                        <button type="button" class="@css is-details" data-ob-style="@pos" title="@m.Description"
                                 data-ob-desk="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.Description. Show details"
                                 data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status" data-ob-highlight="@highlight">@text</button>
                     }
                     else
                     {
-                        <span class="@css" style="@pos" title="@m.Description" role="img" aria-label="@m.Description"
+                        <span class="@css" data-ob-style="@pos" title="@m.Description" role="img" aria-label="@m.Description"
                               data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status" data-ob-highlight="@highlight">@text</span>
                     }
                 }

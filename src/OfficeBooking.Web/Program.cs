@@ -33,6 +33,8 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 // Temporary demo login for the external PoC test – off unless DemoLogin:Enabled (ADR-023, ADR-044).
 builder.Services.AddDemoLogin(builder.Configuration);
+// T22: no Kestrel Server header, HSTS max-age, antiforgery cookie Secure + Strict (ADR-057).
+builder.Services.AddHttpHardening(builder.WebHost, builder.Environment);
 
 await using var app = builder.Build();
 
@@ -52,6 +54,8 @@ catch (Exception ex) when (ex is not OperationCanceledException)
 
 // Demo tunnel only: client IP + https scheme from the loopback tunnel client, before anything logs or redirects.
 app.UseDemoLoginForwardedHeaders();
+// CSP, nosniff, frame and referrer policy etc. on every response, error pages included (T22, ADR-057).
+app.UseSecurityHeaders();
 // Outermost: one summary event per request, with the final status code (also for handled exceptions).
 app.UseAppRequestLogging();
 // Outside Development: log unhandled exceptions once (Error + stack trace), then /Error page or ProblemDetails.

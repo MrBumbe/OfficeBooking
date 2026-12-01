@@ -133,13 +133,13 @@
                 </div>
                 <div class="card-body p-2">
                     <div class="ob-plan-frame">
-                        <div class="ob-plan@(e.DeskFill == PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan data-ob-plan-editor style="--ob-plan-w: @plan.Width.ToString(inv); --ob-plan-h: @plan.Height.ToString(inv);" data-testid="plan-canvas">
+                        <div class="ob-plan@(e.DeskFill == PlanDeskFill.Solid ? " is-fill-solid" : "")" data-ob-plan data-ob-plan-editor data-ob-style="--ob-plan-w: @plan.Width.ToString(inv); --ob-plan-h: @plan.Height.ToString(inv);" data-testid="plan-canvas">
                             <div class="ob-plan-stage" data-ob-plan-stage>
                                 <img class="ob-plan-image" src="@FloorPlanEndpoints.ImageUrl(plan.Id, plan.ImageVersion)" alt="Floor plan of @e.FloorName" width="@plan.Width" height="@plan.Height" draggable="false" />
                             </div>
                         </div>
                         <div class="ob-plan-minimap" data-ob-minimap hidden aria-hidden="true" title="Overview - click or drag to move there" data-testid="plan-minimap"
-                             style="aspect-ratio: @plan.Width.ToString(inv) / @plan.Height.ToString(inv);">
+                             data-ob-style="aspect-ratio: @plan.Width.ToString(inv) / @plan.Height.ToString(inv);">
                             <img src="@FloorPlanEndpoints.ImageUrl(plan.Id, plan.ImageVersion)" alt="" draggable="false" />
                             <span class="ob-plan-minimap-view" data-ob-minimap-view></span>
                         </div>

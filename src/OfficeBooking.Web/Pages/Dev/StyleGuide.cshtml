@@ -32,7 +32,7 @@
                     @foreach (var (name, cssVar) in swatches)
                     {
                         <div class="col">
-                            <div class="ob-swatch" style="background: var(@cssVar)"></div>
+                            <div class="ob-swatch" data-ob-style="background: var(@cssVar)"></div>
                             <div class="small mt-1 fw-medium">@name</div>
                             <code class="small">@cssVar</code>
                         </div>
