@@ -474,8 +474,8 @@
   - Done 2026-12-01 (ADR-049): `ISiteBookingsQueries`, `ISiteUsersQueries`, `IDirectoryService.GetGroupMemberSidsAsync`
     (AD: LDAP in-chain + primaryGroupID), pages `/Admin/Bookings` + `/Admin/Bookings/People`, move via the reschedule
     page with `returnUrl`. Tests: 162 domain, 161 application, 531 integration (`Bookings/SiteBookingsQueryTests`,
-    `Web/SiteBookingsPageTests`). Follow-ups: verify the AD member lookup in the lab (nested groups, Domain Users);
-    cache group members if the people page gets slow (T25).
+    `Web/SiteBookingsPageTests`). AD member lookup verified in the lab 2026-12-01 (nested group, Domain Users as
+    primary group, configured Global Admin group). Follow-up: cache group members if the people page gets slow (T25).
 
 - [ ] **T17o – Find a colleague** *(deps: T17n optional, T17k; ADR-049)*
   - Owner 2026-12-01: everyone can search for a colleague's name to see whether and which desk they have booked –
