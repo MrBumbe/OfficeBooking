@@ -446,11 +446,40 @@
     guest badge in My bookings. Tests: 162 domain, 161 application, 515 integration (`Bookings/GuestBookingTests`,
     `Web/GuestBookingPageTests`). Guest bookings are not cancelled when the host loses site access.
 
-- [ ] **T17n – Manager view of all bookings on a site** *(deps: T17m)*
-  - Found in T17m: a manager who booked a desk for a colleague or a guest with another host can only find it on the
-    floor (desk dialog shows no cancel). Add a site-scoped list (date range, filter by person/guest) where Site Managers,
-    Site Admins and Global Admins cancel or move bookings on their sites (`BookingService` already allows it). Discuss
-    with the owner first (where in the menu, which columns, export?).
+- [ ] **T17n – Site bookings and site users for admins/managers** *(deps: T17m, T17k; ADR-049)*
+  - Owner 2026-12-01: Site Admins, Global Admins and Site Managers ("power users" = Site Manager, ADR-032) must see all
+    bookings and users of their sites in a list. Found in T17m: bookings made for colleagues/guests with another host
+    can otherwise only be found on the floor.
+  - **Decided by the product owner 2026-12-01 (ADR-049):**
+    1. **Bookings list per site** (`/Admin/Sites/{id}/Bookings` or a "Bookings" admin entry with a site picker): filter
+       by date range (default today + 7 days), floor, status (active / cancelled / all) and a search on person or guest
+       name; columns date/time (site local), desk, floor/area, booked for (user or "Guest: name (company)"), host, booked
+       by, status. Paged. **Cancel and move** from the list for every booking on sites the viewer manages (uses
+       `BookingService` – managers are not bound by the cutoff; move = same rules as reschedule, target desk on a managed
+       site).
+    2. **Users who can book on the site:** everyone who reaches the site through a group grant, a user grant or a role,
+       with how (group / own grant until X / role), number of upcoming bookings on the site, last seen; clicking a user
+       shows their bookings in the list above (filtered). Site Managers see it for their sites too (read only).
+  - Scope/rules: every query through `IAccessScope` (`WhereManageable` / `CanManageSite`), site id from the route checked
+    against the DB; Site Managers allowed (unlike `/Admin/Users`). Group members: resolved from the directory for group
+    grants – only users who signed in once exist in the app; when the directory cannot be reached show the users known
+    from sign-in data with a warning (decide details when implementing). Guest names visible to managers (ADR-048).
+  - **Done when:** allowed + forbidden tests (Site Manager/Site Admin of the site, Global Admin allowed; manager of
+    another site and regular user forbidden – also for cancel/move posts); filters/paging tests; GUI desktop + mobile;
+    ADR-049 updated with implementation notes.
+
+- [ ] **T17o – Find a colleague** *(deps: T17n optional, T17k; ADR-049)*
+  - Owner 2026-12-01: everyone can search for a colleague's name to see whether and which desk they have booked –
+    only where names are visible for the site (`show_booked_by`, ADR-036) and only on sites the searcher reaches.
+  - **Decided (ADR-049):** both a **"Find colleague" page** in the main menu (search by name, the person's bookings for
+    the next 14 days: site, floor, desk, time, link to the floor plan) **and** a highlight on the floor plan/grid when
+    following that link (`?highlight={deskId}` or similar). **Internal colleagues only – guests are not searchable**
+    (managers find guests in the T17n list). Managers of a site also find people on sites that hide names (their usual
+    right to see names there).
+  - Privacy: only active users; no username/e-mail shown, display name only; minimum 2 characters; rate limit or
+    result cap (e.g. 20 people). Own bookings always found.
+  - **Done when:** tests for visible site, hidden site (not found), unreachable site (not found), manager of a hiding
+    site (found), guests not returned; highlight on plan + grid; GUI desktop + mobile.
 
 ## PoC milestone – external test with colleagues
 

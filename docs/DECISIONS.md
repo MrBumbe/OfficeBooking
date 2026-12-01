@@ -949,7 +949,23 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** schema change on `bookings` + changed exclusion constraint (a SQL Server provider must filter the
   user overlap check the same way). Retention/anonymisation of guest names to be settled in T20. Managers see bookings
   they made for colleagues only on the floor (and the colleague in My bookings) – a site-wide booking list for managers
-  is a separate task (T17n).
+  is a separate task (T17n, ADR-049).
+
+## ADR-049 – Site bookings list, site users and "Find colleague" (T17n, T17o)
+- **Date:** 2026-12-01 · **Status:** Accepted (decisions by the product owner; implementation in T17n/T17o)
+- **Context:** Admins and managers had no overview of the bookings and users of their sites (bookings made for others
+  were hard to find after T17m), and users asked for a way to see where a colleague sits.
+- **Decision:**
+  - **Bookings list per site** for Site Managers, Site Admins of the site and Global Admins: filter by date range,
+    floor, status and person/guest name; cancel and move from the list (`BookingService` rules for managers).
+  - **Users who can book on the site** (via group grant, user grant or role) with how they reach it and their upcoming
+    bookings count; a user links to their bookings in the list. Also for Site Managers (read only) – `/Admin/Users`
+    stays Site Admin / Global Admin only (ADR-032).
+  - **Find colleague** for everyone: a page (next 14 days of a colleague's bookings) plus a highlighted desk on the floor
+    plan/grid when following its link. Only sites the searcher reaches and where names are visible
+    (`BookedByVisibility`); internal users only, guests are not searchable.
+- **Consequences:** Site Managers get a user list for the first time (limited to their sites). Group grants need group
+  member lookup for the users list – only users who signed in once can be listed.
 
 ## Open questions (to clarify with product owner)
 
