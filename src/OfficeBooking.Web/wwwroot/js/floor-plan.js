@@ -359,8 +359,8 @@
     document.querySelectorAll('[data-ob-plan]:not([data-ob-plan-editor])').forEach(function (viewport) {
         var plan = attach(viewport);
 
-        // "Find colleague" link (T17o): zoom in around the highlighted desk.
-        var highlighted = viewport.querySelector('[data-ob-highlight]');
+        // "Find colleague" link (T17o): zoom in around the highlighted desk (value "true" – the others carry "").
+        var highlighted = viewport.querySelector('[data-ob-highlight="true"]');
         if (highlighted) {
             var x = parseFloat(highlighted.style.left) / 100;
             var y = parseFloat(highlighted.style.top) / 100;

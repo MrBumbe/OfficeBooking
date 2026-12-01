@@ -420,8 +420,9 @@
     }
 
     // "Find colleague" link (T17o): scroll to the note above the plan (the marker itself sits in the zoomable stage);
-    // without a plan to the highlighted tile in the list.
-    var highlighted = document.querySelector('[data-ob-highlight]');
+    // without a plan to the highlighted tile in the list. Match the value: Razor always renders data-* attributes,
+    // so every desk carries data-ob-highlight="" and only the highlighted one has "true".
+    var highlighted = document.querySelector('[data-ob-highlight="true"]');
     if (highlighted) {
         var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         var hasPlan = !!highlighted.closest('[data-testid="floor-plan"]');
