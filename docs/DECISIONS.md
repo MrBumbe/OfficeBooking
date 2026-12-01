@@ -1263,6 +1263,11 @@ ame`); (4) **Power Users see no names in
     `RetryDelay`, `InitialDelay`, `Interval`; `Smtp:Host`, `Port`, `Security` (`Auto`/`None`/`StartTls`/`SslOnConnect`),
     `Username`, `Password`, `FromAddress`, `FromName`, `Timeout`. When enabled, a missing or invalid setting stops the
     start-up with all problems listed. See `docs/DEPLOYMENT.md`.
+  - **Server file (owner, 2026-12-01):** the repository may become public, so no real SMTP details are needed or stored;
+    the setup is documented instead. On a server the settings go in the optional `appsettings.Email.json` next to
+    `appsettings.Server.json` (loaded by `ServerSettings` after it; the installer rewrites the server file and never
+    touches this one); `deploy/appsettings.Email.example.json` (placeholders) ships in the package. Secrets may also be
+    app pool environment variables (`Smtp__Password`).
 - **Consequences:** migration `ReportMail` (two tables). Subscriptions of users who lost their rights stay but send
   nothing. `report_mail_deliveries` grows by one row per subscriber, site and month (small; no retention yet).
 

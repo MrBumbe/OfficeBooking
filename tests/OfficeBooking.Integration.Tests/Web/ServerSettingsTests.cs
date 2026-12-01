@@ -64,6 +64,27 @@ public sealed class ServerSettingsTests : IDisposable
         Assert.Equal("2026-01-01T00:00:00Z", configuration["DemoLogin:ExpiresAt"]);
     }
 
+    [Fact]
+    public void EmailFile_NextToSettingsFile_IsOptional_AndEnvironmentVariablesStillWin()
+    {
+        var path = WriteSettings("""{ "ConnectionStrings": { "OfficeBooking": "Host=db" } }""");
+        var without = new ConfigurationBuilder().AddEnvironmentVariables();
+        without.AddServerSettingsFile(path);
+        Assert.Null(without.Build()["Smtp:Host"]);
+
+        File.WriteAllText(Path.Combine(_directory, ServerSettings.EmailFileName),
+            """{ "ReportMail": { "Enabled": true }, "Smtp": { "Host": "smtp.company.example", "Password": "from-file" } }""");
+        var builder = new ConfigurationBuilder().AddEnvironmentVariables();
+        builder.AddInMemoryCollection(new Dictionary<string, string?> { ["Smtp:Password"] = "from-environment" });
+        builder.AddServerSettingsFile(path);
+        var configuration = builder.Build();
+
+        Assert.Equal("smtp.company.example", configuration["Smtp:Host"]);
+        Assert.Equal("True", configuration["ReportMail:Enabled"], ignoreCase: true);
+        Assert.Equal("from-environment", configuration["Smtp:Password"]); // later sources (environment) override the file
+        Assert.Equal("Host=db", configuration["ConnectionStrings:OfficeBooking"]);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

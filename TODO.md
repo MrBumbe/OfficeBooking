@@ -651,9 +651,12 @@
     `IReportMailService` + `ReportMailJob`, `SmtpEmailSender` (MailKit 4.18.2); migration `ReportMail`
     (`report_subscriptions`, `report_mail_deliveries`); `docs/DEPLOYMENT.md` started. Tests: `ReportMailScheduleTests`,
     `Reports/ReportMailServiceTests`, `Reports/SmtpEmailSenderTests`, `Web/MonthlyReportPageTests` (opt-in), start-up check.
+  - Server settings in the optional `config\appsettings.Email.json` (installer never rewrites it), template
+    `deploy/appsettings.Email.example.json`, full SMTP guide in `docs/DEPLOYMENT.md` (owner: no real SMTP details – the
+    repository may become public).
   - Follow-ups: retention of old `report_mail_deliveries` rows (e.g. > 13 months) in the T20 cleanup; T24 merges
-    `docs/DEPLOYMENT.md` into the full guide and lets the installer ask for the `ReportMail`/`Smtp` settings; lab test
-    against the real SMTP relay (needs the owner's server details).
+    `docs/DEPLOYMENT.md` into the full guide; optional "Send test e-mail" for Global Admins (today the SMTP connection is
+    first exercised on the 1st open day of a month).
 
 ## Phase 5 – Hardening & deployment
 

@@ -19,8 +19,14 @@ public static class ServerSettings
     public const string DemoLoginFileName = "appsettings.DemoLogin.json";
 
     /// <summary>
+    /// Optional file next to the settings file with the <c>ReportMail</c> and <c>Smtp</c> sections (T30, ADR-056). Kept
+    /// separate for the same reason: the installer rewrites the settings file and would drop sections it does not manage.
+    /// </summary>
+    public const string EmailFileName = "appsettings.Email.json";
+
+    /// <summary>
     /// Adds the file named by <see cref="FileVariable"/> as a required JSON source, followed by the optional
-    /// <see cref="DemoLoginFileName"/> in the same folder. They are inserted before the
+    /// <see cref="DemoLoginFileName"/> and <see cref="EmailFileName"/> in the same folder. They are inserted before the
     /// environment variable sources so environment variables and the command line can still override single values.
     /// Does nothing when the variable is not set (development, tests).
     /// </summary>
@@ -46,6 +52,13 @@ public static class ServerSettings
             ReloadOnChange = false,
         };
         demoLogin.ResolveFileProvider();
+        var email = new JsonConfigurationSource
+        {
+            Path = Path.Combine(Path.GetDirectoryName(path)!, EmailFileName),
+            Optional = true,
+            ReloadOnChange = false,
+        };
+        email.ResolveFileProvider();
 
         // WebApplicationBuilder also has prefixed (DOTNET_/ASPNETCORE_) environment sources *before* appsettings.json:
         // the file belongs after appsettings.{Environment}.json, i.e. before the last unprefixed environment source.
@@ -55,11 +68,13 @@ public static class ServerSettings
         {
             configuration.Sources.Add(source);
             configuration.Sources.Add(demoLogin);
+            configuration.Sources.Add(email);
         }
         else
         {
             configuration.Sources.Insert(index, source);
             configuration.Sources.Insert(index + 1, demoLogin);
+            configuration.Sources.Insert(index + 2, email);
         }
 
         return configuration;

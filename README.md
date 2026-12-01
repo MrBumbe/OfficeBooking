@@ -82,8 +82,9 @@ working directory – `src/OfficeBooking.Web/logs/` with `dotnet run`; path, ret
 and the `system_logs` table (section `SystemLogs`; Information and above, request summaries only from Warning).
 Retention (T20): a daily cleanup (section `Retention`) deletes old `system_logs`/`audit_entries` rows and log files and
 anonymises old guest names; Global Admins edit the periods under Administration → System settings.
-Monthly report e-mail (T30): off by default; enable with section `ReportMail` (`Enabled`, `BaseUrl`) plus an SMTP
-server in section `Smtp` – see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Users opt in on Administration → Monthly report.
+Monthly report e-mail (T30): off by default. Users opt in on Administration → Monthly report; the server needs an SMTP
+server. How to configure it (server file `appsettings.Email.json`, settings, typical setups, trying it locally):
+[docs/DEPLOYMENT.md → Monthly report e-mail (SMTP)](docs/DEPLOYMENT.md#monthly-report-e-mail-smtp).
 `GET /Dev/Throw` (Development/Testing) throws a test exception; in Development the developer exception page is shown,
 in other environments the friendly `/Error` page with the correlation id that is stored with the log entry:
 
@@ -104,6 +105,8 @@ The installer is idempotent (re-run it to update the app or change settings), as
 Admin AD group(s), and writes `C:\inetpub\OfficeBooking\config\appsettings.Server.json` - see
 [ADR-028](docs/DECISIONS.md) and the script's help (`Get-Help .\Install-OfficeBooking.ps1 -Full`). Requirements: IIS with
 Windows Authentication, ASP.NET Core 10 Hosting Bundle, an `HTTP/<host>` SPN for Kerberos. Full guide: T24.
+Optional features need their own settings on the server, e.g. the monthly report e-mail (SMTP) – see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 Screenshots against a deployed server with a real AD account: `./scripts/screenshot.ps1 -BaseUrl https://<host>
 -Credential (Get-Credential) [-HostMap '<host>=127.0.0.1:<tunnel port>']`.
 
