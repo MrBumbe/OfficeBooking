@@ -59,8 +59,8 @@ internal sealed class BookingActor : IAsyncDisposable
     }
 
     /// <summary>Another application service in the same scope and with the same clock (e.g. <c>DeskAvailabilityQueries</c>).</summary>
-    public T Create<T>()
-        where T : class => ActivatorUtilities.CreateInstance<T>(_scope.ServiceProvider, _clock);
+    public T Create<T>(params object[] dependencies)
+        where T : class => ActivatorUtilities.CreateInstance<T>(_scope.ServiceProvider, [_clock, .. dependencies]);
 
     /// <summary>A registered service of this actor's scope (for services that do not take a clock).</summary>
     public T Resolve<T>()

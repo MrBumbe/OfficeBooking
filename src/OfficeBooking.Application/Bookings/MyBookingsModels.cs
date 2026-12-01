@@ -75,6 +75,12 @@ public sealed record MyBookingItem(
     /// <summary>Guest's company (optional).</summary>
     public string? GuestCompany { get; init; }
 
+    /// <summary>
+    /// Display name of the booking's owner when a manager looks at someone else's booking (T17n); <c>null</c> for the
+    /// user's own bookings.
+    /// </summary>
+    public string? OwnerName { get; init; }
+
     /// <summary>Code, plus the friendly name when the desk has one.</summary>
     public string DeskLabel => string.IsNullOrEmpty(DeskName) ? DeskCode : $"{DeskCode} ({DeskName})";
 

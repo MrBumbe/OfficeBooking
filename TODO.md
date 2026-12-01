@@ -450,7 +450,7 @@
     guest badge in My bookings. Tests: 162 domain, 161 application, 515 integration (`Bookings/GuestBookingTests`,
     `Web/GuestBookingPageTests`). Guest bookings are not cancelled when the host loses site access.
 
-- [ ] **T17n – Site bookings and site users for admins/managers** *(deps: T17m, T17k; ADR-049)*
+- [x] **T17n – Site bookings and site users for admins/managers** *(deps: T17m, T17k; ADR-049)*
   - Owner 2026-12-01: Site Admins, Global Admins and Site Managers ("power users" = Site Manager, ADR-032) must see all
     bookings and users of their sites in a list. Found in T17m: bookings made for colleagues/guests with another host
     can otherwise only be found on the floor.
@@ -471,6 +471,11 @@
   - **Done when:** allowed + forbidden tests (Site Manager/Site Admin of the site, Global Admin allowed; manager of
     another site and regular user forbidden – also for cancel/move posts); filters/paging tests; GUI desktop + mobile;
     ADR-049 updated with implementation notes.
+  - Done 2026-12-01 (ADR-049): `ISiteBookingsQueries`, `ISiteUsersQueries`, `IDirectoryService.GetGroupMemberSidsAsync`
+    (AD: LDAP in-chain + primaryGroupID), pages `/Admin/Bookings` + `/Admin/Bookings/People`, move via the reschedule
+    page with `returnUrl`. Tests: 162 domain, 161 application, 531 integration (`Bookings/SiteBookingsQueryTests`,
+    `Web/SiteBookingsPageTests`). Follow-ups: verify the AD member lookup in the lab (nested groups, Domain Users);
+    cache group members if the people page gets slow (T25).
 
 - [ ] **T17o – Find a colleague** *(deps: T17n optional, T17k; ADR-049)*
   - Owner 2026-12-01: everyone can search for a colleague's name to see whether and which desk they have booked –
@@ -575,6 +580,8 @@
 - [ ] **T25 – Scale & performance check** *(deps: T17, T21)*
   - Seed generator (5 sites, 2,000 desks, 5,000 users, 1 year bookings); check slow queries, add indexes,
     paging everywhere; document results.
+  - Include the site people page (T17n): AD group member lookup per page view for large groups (Domain Users) – add a
+    short cache if slow.
 
 ## Backlog (future – not scheduled)
 

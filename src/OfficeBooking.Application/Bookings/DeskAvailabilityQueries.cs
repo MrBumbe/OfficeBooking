@@ -127,14 +127,26 @@ public sealed class DeskAvailabilityQueries(
         var request = Normalize(selection, policy, options, TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
         var userId = actor.UserId;
-        var ignore = selection.IgnoreBookingId;
 
-        // Moving one's own guest booking (ADR-048): the host's quota and own bookings do not matter.
-        var movingGuest = ignore is { } ignoredId && userId is { } hostId
-            && await db.Bookings.AsNoTracking()
-                .AnyAsync(b => b.Id == ignoredId && b.UserId == hostId && b.GuestName != null, cancellationToken)
-                .ConfigureAwait(false);
-        var activeOnSite = userId is { } id && !movingGuest
+        // The booking being moved: one's own, or – for a manager of its site (T17n) – someone else's. Quota and overlap
+        // are then checked for the booking's owner ("subject"), as BookingService does; any other id is not ignored.
+        var moving = selection.IgnoreBookingId is { } ignoredId && userId is { } actorId
+            ? await (
+                    from b in db.Bookings.AsNoTracking()
+                    join d in db.Desks on b.DeskId equals d.Id
+                    where b.Id == ignoredId
+                    select new { b.Id, b.UserId, IsGuest = b.GuestName != null, d.SiteId })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false) is { } found && (found.UserId == actorId || scope.CanManageSite(found.SiteId))
+                ? found
+                : null
+            : null;
+        var ignore = moving?.Id;
+        var subjectId = moving?.UserId ?? userId;
+
+        // Moving a guest booking (ADR-048): the host's quota and own bookings do not matter.
+        var movingGuest = moving is { IsGuest: true };
+        var activeOnSite = subjectId is { } id && !movingGuest
             ? await db.Bookings.AsNoTracking()
                 .Where(b => b.UserId == id && b.GuestName == null && b.Status == BookingStatus.Active && b.EndUtc > now)
                 .Where(b => ignore == null || b.Id != ignore)
@@ -168,7 +180,7 @@ public sealed class DeskAvailabilityQueries(
                 join a in db.Areas on d.AreaId equals a.Id
                 join u in db.Users on b.UserId equals u.Id
                 where a.FloorId == floorId && b.Status == BookingStatus.Active && b.StartUtc < endUtc && startUtc < b.EndUtc
-                      && (ignore == null || b.Id != ignore || b.UserId != userId) // only an own booking can be ignored
+                      && (ignore == null || b.Id != ignore) // the booking being moved does not block its desk
                 orderby b.StartUtc
                 select new { b.DeskId, b.UserId, u.DisplayName, b.GuestName, b.GuestCompany })
             .ToListAsync(cancellationToken)
@@ -192,7 +204,7 @@ public sealed class DeskAvailabilityQueries(
                 ? string.Join(", ", g.Where(t => t.Name != null).Select(t => t.Name).Distinct())
                 : null);
 
-        var own = userId is { } ownerId && !movingGuest
+        var own = subjectId is { } ownerId && !movingGuest
             ? await FindOwnOverlapAsync(ownerId, startUtc, endUtc, ignore, cancellationToken).ConfigureAwait(false)
             : null;
 

@@ -1548,3 +1548,40 @@ button.ob-plan-desk {
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: .25rem 1rem;
 }
+
+/* Site bookings list (T17n): rows become stacked cards on small screens so the actions stay visible. */
+@media (max-width: 767.98px) {
+  .ob-site-bookings thead {
+    display: none;
+  }
+
+  .ob-site-bookings,
+  .ob-site-bookings tbody,
+  .ob-site-bookings tr,
+  .ob-site-bookings td {
+    display: block;
+    width: 100%;
+  }
+
+  .ob-site-bookings tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .25rem .75rem;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+
+  .ob-site-bookings td {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .ob-site-bookings td.ob-cell-wide {
+    grid-column: 1 / -1;
+  }
+
+  .ob-site-bookings td.text-end {
+    text-align: start !important;
+  }
+}

@@ -75,6 +75,73 @@ internal sealed class ActiveDirectoryDirectoryService(
             return group is not null;
         }, cancellationToken);
 
+    /// <summary>
+    /// One paged LDAP search for user objects that are members of the group – transitively (LDAP_MATCHING_RULE_IN_CHAIN)
+    /// or through their primary group (<c>primaryGroupID</c>, e.g. Domain Users) – reading only <c>objectSid</c>.
+    /// </summary>
+    public Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<string>?>(groupName, null, context =>
+        {
+            var name = Domain.Users.RoleGroupMapping.NormalizeGroupName(groupName);
+            using var group = GroupPrincipal.FindByIdentity(context, IdentityType.SamAccountName, name);
+            if (group?.DistinguishedName is not { } groupDn || group.Sid is not { } groupSid)
+            {
+                return null;
+            }
+
+            var domainDn = groupDn[groupDn.IndexOf("DC=", StringComparison.OrdinalIgnoreCase)..];
+            var rid = groupSid.Value[(groupSid.Value.LastIndexOf('-') + 1)..];
+            var server = string.IsNullOrEmpty(context.ConnectedServer) ? string.Empty : context.ConnectedServer + "/";
+            using var root = new DirectoryEntry($"LDAP://{server}{domainDn}");
+            using var searcher = new DirectorySearcher(
+                root,
+                $"(&(objectCategory=person)(objectClass=user)(|(memberOf:1.2.840.113556.1.4.1941:={EscapeFilter(groupDn)})(primaryGroupID={EscapeFilter(rid)})))",
+                ["objectSid"])
+            {
+                PageSize = 1000,
+            };
+
+            var sids = new List<string>();
+            using var results = searcher.FindAll();
+            foreach (SearchResult result in results)
+            {
+                if (result.Properties["objectSid"] is { Count: > 0 } values && values[0] is byte[] bytes)
+                {
+                    sids.Add(new System.Security.Principal.SecurityIdentifier(bytes, 0).Value.ToUpperInvariant());
+                }
+            }
+
+            return sids;
+        }, cancellationToken);
+
+    /// <summary>Escapes a value for an LDAP search filter (RFC 4515).</summary>
+    internal static string EscapeFilter(string value)
+    {
+        var builder = new System.Text.StringBuilder(value.Length);
+        foreach (var c in value)
+        {
+            var escaped = c switch
+            {
+                '\\' => @"\5c",
+                '*' => @"\2a",
+                '(' => @"\28",
+                ')' => @"\29",
+                '\0' => @"\00",
+                _ => null,
+            };
+            if (escaped is null)
+            {
+                builder.Append(c);
+            }
+            else
+            {
+                builder.Append(escaped);
+            }
+        }
+
+        return builder.ToString();
+    }
+
     /// <summary>Runs a directory lookup off the request thread; <c>subject</c> (SID or group name) is only logged.</summary>
     private async Task<T> RunAsync<T>(string subject, T fallback, Func<PrincipalContext, T> lookup, CancellationToken cancellationToken)
     {

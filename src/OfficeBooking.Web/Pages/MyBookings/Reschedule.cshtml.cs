@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using OfficeBooking.Application.Admin.Bookings;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Domain.Policies;
 using OfficeBooking.Web.Ui;
@@ -10,9 +11,15 @@ namespace OfficeBooking.Web.Pages.MyBookings;
 /// <summary>
 /// Reschedule one of the user's own bookings (T16, ADR-035): pick a floor of the same site, a date and a slot; the grid
 /// shows where the booking can go (the booking itself does not block its desk) and a free desk is confirmed like on the
-/// booking page. Other users' bookings are 404 here.
+/// booking page. Managers of the booking's site may also move other users' bookings from the site bookings list
+/// (T17n, ADR-049); any other booking is 404 here.
 /// </summary>
-public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQueries availability, IBookingService bookings, IFloorPlanQueries plans) : PageModel
+public class RescheduleModel(
+    IMyBookingsQueries myBookings,
+    ISiteBookingsQueries siteBookings,
+    IDeskAvailabilityQueries availability,
+    IBookingService bookings,
+    IFloorPlanQueries plans) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "id")]
     public Guid Id { get; set; }
@@ -36,7 +43,19 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
     [BindProperty(SupportsGet = true, Name = "desk")]
     public Guid? ConfirmDeskId { get; set; }
 
+    /// <summary>Where to go after the move (local URL only, e.g. the filtered site bookings list).</summary>
+    [BindProperty(SupportsGet = true, Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
     public MyBookingItem Booking { get; private set; } = null!;
+
+    /// <summary>A manager moves someone else's booking (<see cref="MyBookingItem.OwnerName"/> is set).</summary>
+    public bool IsManaged => Booking.OwnerName is not null;
+
+    /// <summary>Link back to where the user came from: the return URL when it is local, else "My bookings".</summary>
+    public string BackUrl => SafeReturnUrl ?? Url.Page("/MyBookings/Index")!;
+
+    public string? SafeReturnUrl => !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : null;
 
     /// <summary>Why the booking cannot be moved (shown instead of the grid), if it cannot.</summary>
     public string? BlockedReason { get; private set; }
@@ -52,7 +71,8 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
-        var details = await myBookings.GetBookingAsync(Id, cancellationToken);
+        var details = await myBookings.GetBookingAsync(Id, cancellationToken)
+                      ?? await siteBookings.GetManagedBookingAsync(Id, cancellationToken);
         if (details is null)
         {
             return NotFound();
@@ -112,19 +132,19 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
             var booking = result.Booking!;
             TempData.AddStatusMessage(StatusLevel.Success,
                 $"Booking moved to desk {booking.DeskCode}, {BookingDisplay.FormatSlot(booking.StartLocal, booking.EndLocal)}.");
-            return RedirectToPage("/MyBookings/Index");
+            return Back();
         }
 
         TempData.AddFailure(result);
         return result.Outcome is BookingOutcome.NotFound or BookingOutcome.Forbidden or BookingOutcome.InvalidState
-            ? RedirectToPage("/MyBookings/Index")
+            ? Back()
             : RedirectToGrid(form);
     }
 
     /// <summary>Query values that reproduce the current selection (for links).</summary>
     public Dictionary<string, string> RouteFor(Guid? deskId = null)
     {
-        var values = new Dictionary<string, string> { ["id"] = Id.ToString() };
+        var values = BaseRoute();
         if (Availability is { } a)
         {
             values["floor"] = a.FloorId.ToString();
@@ -142,9 +162,23 @@ public class RescheduleModel(IMyBookingsQueries myBookings, IDeskAvailabilityQue
     private BookingSelection FromRequest(BookingRequest request) =>
         new(request.Date, request.Slot, request.Start, request.End, Id);
 
-    private RedirectToPageResult RedirectToGrid(MoveBookingForm form)
+    private Dictionary<string, string> BaseRoute()
     {
         var values = new Dictionary<string, string> { ["id"] = Id.ToString() };
+        if (SafeReturnUrl is { } returnUrl)
+        {
+            values["returnUrl"] = returnUrl;
+        }
+
+        return values;
+    }
+
+    private IActionResult Back() =>
+        SafeReturnUrl is { } returnUrl ? LocalRedirect(returnUrl) : RedirectToPage("/MyBookings/Index");
+
+    private RedirectToPageResult RedirectToGrid(MoveBookingForm form)
+    {
+        var values = BaseRoute();
         if (form.FloorId is { } floorId)
         {
             values["floor"] = floorId.ToString();

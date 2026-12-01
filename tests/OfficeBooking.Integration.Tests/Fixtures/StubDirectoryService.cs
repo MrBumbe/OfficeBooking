@@ -26,4 +26,13 @@ internal sealed class StubDirectoryService : IDirectoryService
 
     public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default) =>
         Task.FromResult(GroupExists);
+
+    /// <summary>When <c>true</c>, member lookups answer <c>null</c> (directory unavailable).</summary>
+    public bool MembersUnavailable { get; set; }
+
+    /// <summary>Members of a group: every SID given to <see cref="SetGroups"/> with that group.</summary>
+    public Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>?>(MembersUnavailable
+            ? null
+            : [.. _groups.Where(g => g.Value.Contains(groupName, StringComparer.OrdinalIgnoreCase)).Select(g => g.Key.ToUpperInvariant())]);
 }

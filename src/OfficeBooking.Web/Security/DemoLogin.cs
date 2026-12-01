@@ -80,6 +80,10 @@ internal sealed class DemoDirectoryService(IDirectoryService inner, IOptions<Dem
 
     public Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default) =>
         inner.GroupExistsAsync(groupName, cancellationToken);
+
+    /// <summary>Demo accounts are in no group – only the real directory answers.</summary>
+    public Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default) =>
+        inner.GetGroupMemberSidsAsync(groupName, cancellationToken);
 }
 
 /// <summary>Registration of the demo login: cookie scheme, rate limiter, forwarded headers, directory decorator.</summary>

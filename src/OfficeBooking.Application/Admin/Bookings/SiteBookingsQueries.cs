@@ -1,0 +1,340 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using OfficeBooking.Application.Bookings;
+using OfficeBooking.Application.Common.Logging;
+using OfficeBooking.Application.Common.Persistence;
+using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Policies;
+using OfficeBooking.Domain.Bookings;
+using OfficeBooking.Domain.Common;
+using OfficeBooking.Domain.Users;
+
+namespace OfficeBooking.Application.Admin.Bookings;
+
+/// <summary>
+/// Read side of the site bookings list (T17n, ADR-049): every booking of a site – also those made for colleagues and
+/// guests – for its Site Managers, Site Admins and Global Admins. The site comes from the database and is checked with
+/// <see cref="AccessScopeExtensions.CanManageSite"/>; changes go through <see cref="IBookingService"/>.
+/// </summary>
+public interface ISiteBookingsQueries
+{
+    /// <summary>One page of the site's bookings matching <paramref name="filter"/>.</summary>
+    Task<AdminResult<SiteBookingsList>> GetBookingsAsync(SiteBookingsFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A booking on a site the user manages, for moving it (owner's name in <see cref="MyBookingItem.OwnerName"/>), or
+    /// <c>null</c> when it does not exist or its site is not managed by the user.
+    /// </summary>
+    Task<MyBookingDetails?> GetManagedBookingAsync(Guid bookingId, CancellationToken cancellationToken = default);
+}
+
+/// <inheritdoc cref="ISiteBookingsQueries"/>
+public sealed partial class SiteBookingsQueries(
+    IAppDbContext db,
+    IAccessScope scope,
+    IBookingPolicyResolver policies,
+    IClock clock,
+    ILogger<SiteBookingsQueries> logger) : ISiteBookingsQueries
+{
+    public const int PageSize = 25;
+
+    /// <summary>Default range: today and the next 7 days.</summary>
+    public const int DefaultDays = 7;
+
+    /// <summary>Longest range one list may cover (the To date is moved in).</summary>
+    public const int MaxDays = 366;
+
+    public async Task<AdminResult<SiteBookingsList>> GetBookingsAsync(SiteBookingsFilter filter, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var site = await db.Sites.AsNoTracking()
+            .Where(s => s.Id == filter.SiteId)
+            .Select(s => new { s.Id, s.Name, s.TimeZoneId })
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (site is null)
+        {
+            return AdminResult<SiteBookingsList>.From(AdminResult.NotFound());
+        }
+
+        if (!scope.CanManageSite(site.Id))
+        {
+            using var _ = logger.BeginOperation("Admin", "ViewSiteBookings", site.Id);
+            LogForbidden("ViewSiteBookings", site.Id);
+            return AdminResult<SiteBookingsList>.From(AdminResult.Forbidden());
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(site.TimeZoneId);
+        var now = clock.UtcNow;
+        var today = SiteReach.DayOf(now, zone);
+        var from = filter.From ?? today;
+        var to = filter.To ?? from.AddDays(DefaultDays);
+        if (to < from)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (to.DayNumber - from.DayNumber >= MaxDays)
+        {
+            to = from.AddDays(MaxDays - 1);
+        }
+
+        var fromUtc = Occupancy.DayUtc(from, zone).StartUtc;
+        var toUtc = Occupancy.DayUtc(to, zone).EndUtc;
+
+        var floors = await (
+                from f in db.Floors.AsNoTracking()
+                join b in db.Buildings on f.BuildingId equals b.Id
+                where b.SiteId == site.Id
+                orderby b.SortOrder, b.Name, f.SortOrder, f.Name
+                select new SiteFloorOption(f.Id, f.Name, b.Name, f.IsActive && b.IsActive))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var floorId = filter.FloorId is { } wanted && floors.Any(f => f.Id == wanted) ? wanted : (Guid?)null;
+
+        var query =
+            from b in db.Bookings
+            join d in db.Desks on b.DeskId equals d.Id
+            join a in db.Areas on d.AreaId equals a.Id
+            join f in db.Floors on a.FloorId equals f.Id
+            join bu in db.Buildings on f.BuildingId equals bu.Id
+            join u in db.Users on b.UserId equals u.Id
+            where d.SiteId == site.Id && b.StartUtc < toUtc && fromUtc < b.EndUtc
+            select new Row
+            {
+                Booking = b,
+                DeskCode = d.Code,
+                DeskName = d.Name,
+                AreaName = a.Name,
+                FloorId = f.Id,
+                FloorName = f.Name,
+                BuildingName = bu.Name,
+                UserName = u.DisplayName,
+                UserIsActive = u.IsActive,
+                NormalizedUsername = u.NormalizedDomainUsername,
+            };
+
+        if (floorId is { } floor)
+        {
+            query = query.Where(r => r.FloorId == floor);
+        }
+
+        query = filter.Status switch
+        {
+            SiteBookingStatusFilter.Active => query.Where(r => r.Booking.Status == BookingStatus.Active),
+            SiteBookingStatusFilter.Cancelled => query.Where(r => r.Booking.Status == BookingStatus.Cancelled),
+            _ => query,
+        };
+
+        string? userName = null;
+        if (filter.UserId is { } userId)
+        {
+            query = query.Where(r => r.Booking.UserId == userId);
+            userName = await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => u.DisplayName)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var search = filter.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            var upper = search.ToUpperInvariant();
+            var lower = search.ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // ToLower() is translated to SQL (LOWER) – culture overloads are not.
+            query = query.Where(r => r.NormalizedUsername.Contains(upper)
+                                     || r.UserName.ToLower().Contains(lower)
+                                     || (r.Booking.GuestName != null && r.Booking.GuestName.ToLower().Contains(lower))
+                                     || (r.Booking.GuestCompany != null && r.Booking.GuestCompany.ToLower().Contains(lower)));
+#pragma warning restore CA1304, CA1311, CA1862
+        }
+        else
+        {
+            search = null;
+        }
+
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        var pageCount = Math.Max(1, (total + PageSize - 1) / PageSize);
+        var page = Math.Clamp(filter.Page, 1, pageCount);
+
+        // Tracked on purpose: the row version is a shadow property only available through the change tracker.
+        var rows = await query
+            .OrderBy(r => r.Booking.StartUtc).ThenBy(r => r.DeskCode).ThenBy(r => r.Booking.Id)
+            .Skip((page - 1) * PageSize)
+            .Take(PageSize)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var actors = await ActorNamesAsync(rows, cancellationToken).ConfigureAwait(false);
+        var items = rows.Select(r => ToItem(r, zone, now, actors)).ToList();
+        return AdminResult<SiteBookingsList>.Ok(new SiteBookingsList(
+            site.Id, site.Name, site.TimeZoneId, today, from, to, floorId, filter.Status, search, filter.UserId, userName,
+            floors, items, total, page, PageSize));
+    }
+
+    public async Task<MyBookingDetails?> GetManagedBookingAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        var row = await (
+                from b in db.Bookings
+                join d in db.Desks on b.DeskId equals d.Id
+                join a in db.Areas on d.AreaId equals a.Id
+                join f in db.Floors on a.FloorId equals f.Id
+                join bu in db.Buildings on f.BuildingId equals bu.Id
+                join s in db.Sites on d.SiteId equals s.Id
+                join u in db.Users on b.UserId equals u.Id
+                where b.Id == bookingId
+                select new
+                {
+                    Booking = b,
+                    d.Code,
+                    d.Name,
+                    AreaName = a.Name,
+                    FloorId = f.Id,
+                    FloorName = f.Name,
+                    BuildingName = bu.Name,
+                    SiteId = s.Id,
+                    SiteName = s.Name,
+                    s.TimeZoneId,
+                    OwnerName = u.DisplayName,
+                })
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (row is null || !scope.CanManageSite(row.SiteId))
+        {
+            return null;
+        }
+
+        var booking = row.Booking;
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(row.TimeZoneId);
+        var now = clock.UtcNow;
+        var state = StateOf(booking, now);
+        var item = new MyBookingItem(
+            booking.Id,
+            booking.DeskId,
+            row.Code,
+            row.Name,
+            row.AreaName,
+            row.FloorId,
+            row.FloorName,
+            row.BuildingName,
+            row.SiteId,
+            row.SiteName,
+            row.TimeZoneId,
+            TimeZoneInfo.ConvertTime(booking.StartUtc, zone).DateTime,
+            TimeZoneInfo.ConvertTime(booking.EndUtc, zone).DateTime,
+            state,
+            booking.CancelledAt is { } cancelled ? TimeZoneInfo.ConvertTime(cancelled, zone).DateTime : null,
+            booking.CancelledByUserId is { } by && by != booking.UserId,
+            RowVersions.Get(db.Bookings.Entry(booking)),
+            state is MyBookingState.Upcoming or MyBookingState.InProgress, // managers are not bound by the cutoff
+            null)
+        {
+            GuestName = booking.GuestName,
+            GuestCompany = booking.GuestCompany,
+            OwnerName = row.OwnerName,
+        };
+
+        var policy = (await policies.GetEffectivePolicyAsync(row.SiteId, cancellationToken).ConfigureAwait(false)).Policy;
+        return new MyBookingDetails(item, MyBookingsQueries.CurrentRequest(policy, item.StartLocal, item.EndLocal));
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------------
+
+    /// <summary>Display names of the users who made or cancelled the bookings (stamped as <c>DOMAIN\name</c> / user id).</summary>
+    private async Task<ActorNames> ActorNamesAsync(List<Row> rows, CancellationToken cancellationToken)
+    {
+        var usernames = rows
+            .Select(r => r.Booking.CreatedBy)
+            .OfType<string>()
+            .Select(User.NormalizeUsername)
+            .Distinct()
+            .ToList();
+        var byUsername = usernames.Count == 0
+            ? new Dictionary<string, string>()
+            : await db.Users.AsNoTracking()
+                .Where(u => usernames.Contains(u.NormalizedDomainUsername))
+                .ToDictionaryAsync(u => u.NormalizedDomainUsername, u => u.DisplayName, cancellationToken)
+                .ConfigureAwait(false);
+
+        var cancellerIds = rows.Select(r => r.Booking.CancelledByUserId).OfType<Guid>().Distinct().ToList();
+        var byId = cancellerIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Users.AsNoTracking()
+                .Where(u => cancellerIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancellationToken)
+                .ConfigureAwait(false);
+        return new ActorNames(byUsername, byId);
+    }
+
+    private SiteBookingItem ToItem(Row r, TimeZoneInfo zone, DateTimeOffset now, ActorNames actors)
+    {
+        var b = r.Booking;
+        var state = StateOf(b, now);
+        var bookedBy = b.CreatedBy is null ? null
+            : actors.ByUsername.TryGetValue(User.NormalizeUsername(b.CreatedBy), out var name) ? name
+            : b.CreatedBy;
+        var cancelledBy = b.CancelledByUserId is { } by ? actors.ById.GetValueOrDefault(by) : null;
+        return new SiteBookingItem(
+            b.Id,
+            b.DeskId,
+            r.DeskCode,
+            r.DeskName,
+            r.AreaName,
+            r.FloorId,
+            r.FloorName,
+            r.BuildingName,
+            TimeZoneInfo.ConvertTime(b.StartUtc, zone).DateTime,
+            TimeZoneInfo.ConvertTime(b.EndUtc, zone).DateTime,
+            state,
+            b.UserId,
+            r.UserName,
+            r.UserIsActive,
+            b.GuestName,
+            b.GuestCompany,
+            bookedBy,
+            b.CancelledAt is { } cancelled ? TimeZoneInfo.ConvertTime(cancelled, zone).DateTime : null,
+            cancelledBy,
+            RowVersions.Get(db.Bookings.Entry(b)),
+            state is MyBookingState.Upcoming or MyBookingState.InProgress);
+    }
+
+    private static MyBookingState StateOf(Booking booking, DateTimeOffset now) => booking.Status switch
+    {
+        BookingStatus.Cancelled => MyBookingState.Cancelled,
+        BookingStatus.NoShow => MyBookingState.NoShow,
+        BookingStatus.Completed => MyBookingState.Completed,
+        _ when booking.EndUtc <= now => MyBookingState.Completed,
+        _ when booking.StartUtc <= now => MyBookingState.InProgress,
+        _ => MyBookingState.Upcoming,
+    };
+
+    private sealed record ActorNames(Dictionary<string, string> ByUsername, Dictionary<Guid, string> ById);
+
+    /// <summary>Query row (a class with settable members so EF Core can translate filters on it).</summary>
+    private sealed class Row
+    {
+        public required Booking Booking { get; init; }
+
+        public required string DeskCode { get; init; }
+
+        public string? DeskName { get; init; }
+
+        public required string AreaName { get; init; }
+
+        public Guid FloorId { get; init; }
+
+        public required string FloorName { get; init; }
+
+        public required string BuildingName { get; init; }
+
+        public required string UserName { get; init; }
+
+        public bool UserIsActive { get; init; }
+
+        public required string NormalizedUsername { get; init; }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Admin action {AdminAction} denied for site {TargetSiteId}: outside the user's scope")]
+    private partial void LogForbidden(string adminAction, Guid targetSiteId);
+}

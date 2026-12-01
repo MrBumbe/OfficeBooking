@@ -28,7 +28,7 @@
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a asp-page="/MyBookings/Index">My bookings</a></li>
+        <li class="breadcrumb-item"><a href="@Model.BackUrl">@(Model.IsManaged ? "Site bookings" : "My bookings")</a></li>
         <li class="breadcrumb-item active" aria-current="page">Reschedule</li>
     </ol>
 </nav>
@@ -36,7 +36,14 @@
 <div class="ob-page-header">
     <div>
         <h1>Reschedule booking</h1>
-        <p class="ob-lead">Pick a new time and a free desk. Your current booking is kept until the move is confirmed.</p>
+        @if (Model.IsManaged)
+        {
+            <p class="ob-lead">Pick a new time and a free desk for the booking of <strong>@b.OwnerName</strong>. The current booking is kept until the move is confirmed.</p>
+        }
+        else
+        {
+            <p class="ob-lead">Pick a new time and a free desk. Your current booking is kept until the move is confirmed.</p>
+        }
     </div>
 </div>
 
@@ -46,7 +53,11 @@
         <div class="fw-semibold">Desk @b.DeskLabel</div>
         @if (b.GuestName is { } guest)
         {
-            <div class="small" data-testid="guest-info">Guest: @guest@(b.GuestCompany is { } company ? $" ({company})" : "") – you are the host</div>
+            <div class="small" data-testid="guest-info">Guest: @guest@(b.GuestCompany is { } company ? $" ({company})" : "") – @(Model.IsManaged ? $"host: {b.OwnerName}" : "you are the host")</div>
+        }
+        else if (Model.IsManaged)
+        {
+            <div class="small" data-testid="booking-owner">Booked for @b.OwnerName</div>
         }
         <div>@BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal) <span class="text-body-secondary small">(@b.TimeZoneId)</span></div>
         <div class="text-body-secondary small">@b.AreaName · @b.FloorName · @b.BuildingName, @b.SiteName</div>
@@ -58,11 +69,15 @@
     <div class="alert alert-warning" role="status" data-testid="reschedule-blocked">
         <i class="bi bi-lock-fill me-1" aria-hidden="true"></i> This booking can no longer be changed. @blocked
     </div>
-    <a class="btn btn-outline-secondary" asp-page="/MyBookings/Index">Back to my bookings</a>
+    <a class="btn btn-outline-secondary" href="@Model.BackUrl">@(Model.IsManaged ? "Back to site bookings" : "Back to my bookings")</a>
     return;
 }
 
 <form method="get" class="card mb-4" id="booking-filter" data-testid="booking-filter">
+    @if (Model.RouteFor().TryGetValue("returnUrl", out var returnUrl))
+    {
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+    }
     <div class="card-body">
         <div class="row g-3">
             <div class="col-12 col-md-4">
@@ -136,7 +151,7 @@
 {
     <div class="alert alert-info" role="status" data-testid="own-booking">
         <i class="bi bi-info-circle-fill me-1" aria-hidden="true"></i>
-        You also have desk <strong>@own.DeskCode</strong> (@own.FloorName, @own.SiteName) booked for
+        @(Model.IsManaged ? $"{b.OwnerName} also has" : "You also have") desk <strong>@own.DeskCode</strong> (@own.FloorName, @own.SiteName) booked for
         @BookingDisplay.FormatSlot(own.StartLocal, own.EndLocal). Pick a time that does not overlap it.
     </div>
 }
@@ -144,7 +159,7 @@
 @if (Model.ConfirmDesk is { } confirm)
 {
     <div class="card border-primary mb-4" id="confirm" data-testid="confirm-inline">
-        <form method="post" asp-page-handler="Move" asp-route-id="@Model.Id" class="card-body d-flex flex-wrap align-items-center gap-3">
+        <form method="post" asp-page-handler="Move" asp-route-id="@Model.Id" asp-route-returnUrl="@Model.SafeReturnUrl" class="card-body d-flex flex-wrap align-items-center gap-3">
             @{ MoveFields(a, confirm.Id); }
             <div class="flex-grow-1">
                 <div class="fw-semibold">Move the booking to desk @confirm.Label?</div>
@@ -169,7 +184,7 @@
 <partial name="_DeskDetailsData" model="a" />
 <div class="modal fade" id="book-modal" tabindex="-1" aria-labelledby="book-modal-title" aria-hidden="true" data-testid="book-modal">
     <div class="modal-dialog modal-dialog-centered">
-        <form method="post" asp-page-handler="Move" asp-route-id="@Model.Id" class="modal-content">
+        <form method="post" asp-page-handler="Move" asp-route-id="@Model.Id" asp-route-returnUrl="@Model.SafeReturnUrl" class="modal-content">
             @if (a.CanBook)
             {
                 MoveFields(a, null);

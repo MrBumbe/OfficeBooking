@@ -352,7 +352,7 @@ public class GuestBookingTests(PostgresWebApplicationFactory factory)
     public async Task Lookup_ManagerFindsAndResolvesUsers_RegularUserGetsNothing()
     {
         var world = await ArrangeAsync();
-        var term = world.Bob.DisplayName[..Math.Min(6, world.Bob.DisplayName.Length)].ToLowerInvariant();
+        var term = world.Bob.DisplayName[^6..].ToLowerInvariant(); // unique part (many test users share the prefix)
 
         IReadOnlyList<BookingUserOption> found;
         BookingUserOption? byText, byUsername;

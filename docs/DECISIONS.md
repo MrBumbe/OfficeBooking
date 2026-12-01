@@ -982,6 +982,16 @@ ame`, `system` outside requests), one `IClock` reading per save,
     (`BookedByVisibility`); internal users only, guests are not searchable.
 - **Consequences:** Site Managers get a user list for the first time (limited to their sites). Group grants need group
   member lookup for the users list – only users who signed in once can be listed.
+- **Implementation (T17n, 2026-12-01):** admin entry "Site bookings" → `/Admin/Bookings?site=` (site picker; default =
+  home site if managed, else the first active one) and `/Admin/Bookings/People?site=`; links on the site page. Default
+  range today … today + 7 (max 366 days), status Active, 25 per page; "Booked by" = the `created_by` user's display
+  name. Cancel posts to `IBookingService.CancelAsync` (manager role → no cutoff) with a confirm prompt; Move opens the
+  existing reschedule page with a local `returnUrl`, same floor/site rules as reschedule. People list: active users
+  only, grants whose last day has passed are left out, roles include Site Admin/Manager of the site and Global Admins
+  (assigned, GUI group mapping, configured group). Group members come from a new directory call (nested + primary
+  group); when the directory cannot answer, the group is named in a warning and users with upcoming bookings on the
+  site that nothing else explains are listed as "Has bookings here – group membership not checked". Site Admins / Global
+  Admins get a link to the user admin page; Site Managers do not (ADR-032). No caching of group members yet (T25).
 
 ## Open questions (to clarify with product owner)
 

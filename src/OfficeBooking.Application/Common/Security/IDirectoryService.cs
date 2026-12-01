@@ -17,6 +17,13 @@ public interface IDirectoryService
     /// <summary>Whether a security group with this sAMAccountName (optionally <c>DOMAIN\group</c>) exists.</summary>
     /// <returns><c>true</c>/<c>false</c>, or <c>null</c> when the directory is unavailable (cannot verify).</returns>
     Task<bool?> GroupExistsAsync(string groupName, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Object SIDs of the user accounts in a security group (sAMAccountName, optionally <c>DOMAIN\group</c>), including
+    /// members of nested groups and users with the group as primary group (T17n: who can book on a site).
+    /// </summary>
+    /// <returns>The SIDs (upper case), or <c>null</c> when the group is unknown or the directory is unavailable.</returns>
+    Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Directory attributes of a user. The sign-in name (<c>DOMAIN\name</c>) comes from the Windows principal.</summary>

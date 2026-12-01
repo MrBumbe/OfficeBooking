@@ -23,6 +23,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", AdminLevel.SiteManager, Page: "/Admin/Sites/Index"),
+        new("Locations", "bi-calendar-week", "Site bookings", "All bookings of your sites, and who can book there.", AdminLevel.SiteManager, Page: "/Admin/Bookings/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
         new("People & operations", "bi-people", "Users & roles", "Find users, assign site admins and managers, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),
         new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", AdminLevel.SiteAdmin, Page: "/Admin/Logs/Index"),

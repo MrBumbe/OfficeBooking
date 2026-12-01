@@ -113,6 +113,15 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   Guest bookings (T17m, ADR-048): `GuestInput` on create (managers of the site only), host = `user_id`; they lock only
   the desk and skip the user overlap/quota rules. `Bookings/BookingUserLookup` (`IBookingUserLookup`) finds/resolves the
   colleague or host for the booking page's person picker.
+- Site bookings and site people (T17n, ADR-049): `Admin/Bookings/SiteBookingsQueries` (`ISiteBookingsQueries`) – a
+  site's bookings with filters (site-local date range, floor, status, person/guest search, user) and paging, plus
+  `GetManagedBookingAsync` for the move page; `Admin/Bookings/SiteUsersQueries` (`ISiteUsersQueries`) – who can book on
+  a site and how (group grant, own grant, role; group members via `IDirectoryService.GetGroupMemberSidsAsync` matched to
+  signed-in users by SID; unresolved groups reported, booked users then listed as "unverified"). Both check
+  `CanManageSite` on the site read from the DB (Site Managers included). Pages `/Admin/Bookings` (cancel via
+  `IBookingService`) and `/Admin/Bookings/People`; moving reuses `/MyBookings/Reschedule/{id}?returnUrl=` (local URLs
+  only). `DeskAvailabilityQueries` treats `IgnoreBookingId` of a managed booking as "moving for its owner" (owner's
+  quota and overlaps).
 - My bookings (T16, ADR-035): `Bookings/MyBookingsQueries` (`IMyBookingsQueries`) – the current user's upcoming/history
   bookings (paged) with site-local times, state and whether they can still be changed (cutoff for owners, not for
   managers), plus one own booking for the reschedule page. `BookingSelection.IgnoreBookingId` lets the availability
@@ -159,7 +168,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   entities first, then one query per hierarchy level). A failed save discards its unsaved audit entries.
 - `Security/Directory/`: `IDirectoryService` (Application port) implemented by `ActiveDirectoryDirectoryService`
   (System.DirectoryServices.AccountManagement, Windows only; display name, mail, `physicalDeliveryOfficeName`, nested
-  groups; returns nothing and backs off 5 min when the machine is not domain-joined or no DC answers) and
+  groups; group members (T17n) by one paged LDAP search on nested membership + `primaryGroupID`, reading only
+  `objectSid`; returns nothing and backs off 5 min when the machine is not domain-joined or no DC answers) and
   `FakeDirectoryService` (fictional `FakeDirectoryAccounts`, shared with the dev seeder). Selected by `Directory:Provider`
   (`ActiveDirectory` default, `Fake` only in Development/Testing – startup guard); optional `Directory:Domain`.
 - `Logging/` (T08, ADR-026): `SystemLogSink` (Serilog `IBatchedLogEventSink`) + `SystemLogEventMapper` (provider-neutral:

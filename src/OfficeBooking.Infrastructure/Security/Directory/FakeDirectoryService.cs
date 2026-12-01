@@ -30,4 +30,21 @@ internal sealed class FakeDirectoryService : IDirectoryService
             .Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase));
         return Task.FromResult<bool?>(exists);
     }
+
+    /// <summary>Accounts listing the group; <c>Domain Users</c> = every account. <c>null</c> for an unknown group.</summary>
+    public Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default)
+    {
+        var name = Domain.Users.RoleGroupMapping.NormalizeGroupName(groupName);
+        if (!FakeDirectoryAccounts.Groups.Concat(_accounts.Values.SelectMany(a => a.Groups))
+                .Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Task.FromResult<IReadOnlyList<string>?>(null);
+        }
+
+        var everyone = string.Equals(name, FakeDirectoryAccounts.DomainUsersGroup, StringComparison.OrdinalIgnoreCase);
+        return Task.FromResult<IReadOnlyList<string>?>(
+            [.. _accounts.Values
+                .Where(a => everyone || a.Groups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
+                .Select(a => a.ObjectSid.ToUpperInvariant())]);
+    }
 }
