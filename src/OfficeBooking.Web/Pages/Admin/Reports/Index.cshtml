@@ -1,0 +1,117 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Reports.IndexModel
+@using OfficeBooking.Application.Admin.Reports
+@{
+    ViewData["Title"] = "Monthly report";
+    var site = Model.Site;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Monthly report</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Monthly report</h1>
+        <p class="ob-lead">Download a month of one site as PDF or CSV. The report holds what you can see on the dashboard and attendance pages.</p>
+    </div>
+</div>
+
+@if (site is null)
+{
+    <div class="ob-state" data-testid="reports-no-site">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-file-earmark-arrow-down"></i></div>
+        <h2 class="h4">No sites yet</h2>
+        <p class="mb-0">Reports are made per site. Create a site first.</p>
+    </div>
+    return;
+}
+
+<form method="get" class="card card-body mb-3" data-testid="reports-filter">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-6 col-xl-4">
+            <label for="f-site" class="form-label small mb-1">Site</label>
+            <select id="f-site" name="site" class="form-select" data-testid="filter-site">
+                @foreach (var s in Model.Sites)
+                {
+                    <option value="@s.Id" selected="@(s.Id == site.Id)">@s.Name@(s.IsActive ? "" : " (inactive)")</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-3 col-xl-2">
+            <label for="f-month" class="form-label small mb-1">Month</label>
+            <input id="f-month" name="month" type="month" class="form-control" value="@Model.MonthValue" required
+                   pattern="[0-9]{4}-[0-9]{2}" placeholder="yyyy-mm" data-testid="filter-month" />
+        </div>
+        <div class="col-12 col-md-auto">
+            <button type="submit" class="btn btn-outline-primary w-100" data-testid="filter-submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Change</button>
+        </div>
+    </div>
+</form>
+
+<div class="card" data-testid="report-card">
+    <div class="card-body">
+        <h2 class="h5 mb-1" data-testid="report-title">@site.Name · @Model.MonthLabel</h2>
+        <p class="small text-body-secondary mb-3">Days are local to the site. A month that is not over yet counts the bookings made so far.</p>
+
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div asp-validation-summary="All" class="alert alert-danger" role="alert" data-testid="report-errors"></div>
+        }
+
+        <h3 class="h6">The report contains</h3>
+        <ul class="list-unstyled mb-3" data-testid="report-contents">
+            @if (site.Overview)
+            {
+                <li data-testid="contents-overview">
+                    <i class="bi bi-graph-up text-primary" aria-hidden="true"></i>
+                    <strong>Overview</strong> – bookings, occupancy per day and floor, most used desks and most active users
+                    (<a asp-page="/Admin/Dashboard/Index" asp-all-route-data="@Model.PeriodRoute">dashboard</a>).
+                </li>
+            }
+            @if (site.Attendance)
+            {
+                <li data-testid="contents-attendance">
+                    <i class="bi bi-person-check text-primary" aria-hidden="true"></i>
+                    <strong>Attendance</strong> – booked days per person and team,
+                    @(site.AttendanceSiteWide ? "for the whole site" : "for the members of your teams")
+                    (<a asp-page="/Admin/Attendance/Index" asp-all-route-data="@Model.PeriodRoute">attendance</a>).
+                </li>
+            }
+        </ul>
+
+        @if (site.Attendance || site.Overview)
+        {
+            <div class="alert alert-warning small d-flex gap-2" role="note" data-testid="report-personal-data">
+                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                <div>
+                    The files contain personal data (names and usernames). Store and share them only as your organisation's rules allow.
+                    Every download is recorded in the audit log.
+                </div>
+            </div>
+        }
+
+        <form method="post" class="d-grid d-sm-flex flex-wrap gap-2" data-testid="report-download">
+            <input type="hidden" name="site" value="@site.Id" />
+            <input type="hidden" name="month" value="@Model.MonthValue" />
+            <button type="submit" name="format" value="@ReportFormat.Pdf" class="btn btn-primary" data-testid="download-pdf">
+                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Download PDF
+            </button>
+            @if (site.Attendance)
+            {
+                <button type="submit" name="format" value="@ReportFormat.AttendanceCsv" class="btn btn-outline-secondary" data-testid="download-attendance-csv">
+                    <i class="bi bi-filetype-csv" aria-hidden="true"></i> Attendance (CSV)
+                </button>
+            }
+            @if (site.Overview)
+            {
+                <button type="submit" name="format" value="@ReportFormat.OverviewCsv" class="btn btn-outline-secondary" data-testid="download-overview-csv">
+                    <i class="bi bi-filetype-csv" aria-hidden="true"></i> Overview per day (CSV)
+                </button>
+            }
+        </form>
+    </div>
+</div>

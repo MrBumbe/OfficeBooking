@@ -31,10 +31,17 @@ public sealed record AuditSearch(
 /// <summary>Entity types that are audited: every <see cref="IAudited"/> class of the domain (no hardcoded list).</summary>
 public static class AuditEntityTypes
 {
-    /// <summary>CLR names as stored in <c>audit_entries.entity_type</c>, alphabetical.</summary>
+    /// <summary>
+    /// Pseudo entity type of report exports (T29, ADR-055): <c>entity_id</c> is the site id, action
+    /// <see cref="AuditActions.ReportExported"/>.
+    /// </summary>
+    public const string Report = "Report";
+
+    /// <summary>CLR names as stored in <c>audit_entries.entity_type</c> plus <see cref="Report"/>, alphabetical.</summary>
     public static readonly IReadOnlyList<string> All = [.. typeof(IAudited).Assembly.GetTypes()
         .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IAudited).IsAssignableFrom(t))
         .Select(t => t.Name)
+        .Append(Report)
         .Order(StringComparer.Ordinal)];
 
     /// <summary>The canonical spelling of <paramref name="entityType"/>, or <c>null</c> when unknown.</summary>
@@ -78,6 +85,7 @@ public static class AuditActionNames
         AuditActions.BookingCancelled,
         AuditActions.BookingRescheduled,
         AuditActions.GuestAnonymized,
+        AuditActions.ReportExported,
     ];
 
     /// <summary>The canonical spelling of <paramref name="action"/>, or <c>null</c> when unknown.</summary>

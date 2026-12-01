@@ -1190,6 +1190,47 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** no check-in yet, so attendance means *booked* days. Large sites with many AD group members resolve
   the groups on every page load (measure in T25). Export (PDF/CSV) is T29.
 
+## ADR-055 – Monthly report export, PDF and CSV (T29)
+- **Date:** 2026-12-01 · **Status:** Accepted (scope decided by the product owner)
+- **Context:** ADR-053 left the export of a monthly report (PDF + CSV) open: contents per role, PDF library, delivery
+  (download or scheduled e-mail) and personal data in the files.
+- **Owner decisions (2026-12-01):** (1) the report **follows the rights of the pages** it summarises; (2) **download
+  only** for now – a scheduled e-mail is a later task (T30), and the code is built so it can reuse the report; (3) PDF
+  with **PDFsharp/MigraDoc** (MIT); (4) files hold **display name + username** (`DOMAIN\name`), every export is audited.
+- **Decision:**
+  - **Report** = one calendar month of one site (site-local days), page `/Admin/Reports?site=&month=yyyy-MM` ("Monthly
+    report" in the admin menu's Bookings group, Power User and up plus Group Managers; linked from the dashboard and
+    attendance pages with the last complete month of their period). Default month: the last complete month. Months more
+    than five years away are refused (Invalid).
+  - **Parts per role:** *Overview* (the T21 dashboard figures: KPIs, utilization per floor, most used desks, most active
+    users, occupancy per day) when `CanManageBookings` – Power User, Site Manager, Site Admin, Global Admin. *Attendance*
+    (T28: summary, teams, people) for the whole site when `CanSeeSiteAttendance`, or the Group Manager's own teams. A
+    Power User gets the overview only (incl. the most active users, as on the dashboard), a Group Manager without a site
+    role the attendance of their teams only. The parts are built with `IDashboardQueries` / `IAttendanceQueries`, so
+    their scope checks apply unchanged. No team filter: the report shows every team the viewer may see.
+  - **Formats:** PDF (A4, every part the viewer has); **attendance CSV** (one row per person: site, month, name,
+    username, active, teams, booked days, open days, percent, level); **overview CSV** (one row per day). A format
+    whose part the viewer lacks → 403. CSV = UTF-8 with BOM, `;` separator, CRLF (opens directly in Excel with a
+    Swedish locale), cells starting with `= + - @` (or tab/CR) are prefixed with `'` (CSV injection).
+  - **Personal data:** the PDF says "Contains personal data" in the header and footer, the page warns before download.
+    Every export writes an audit entry (entity type `Report`, entity id = site id, action `ReportExported`, new values
+    `Format`, `Month`, `Overview`, `Attendance` (`Site`/`OwnTeams`), `People`) – directly, because it is not an entity
+    change; refused exports write none. Downloads are POST forms (antiforgery), not GET links.
+  - **PDF library:** `PDFsharp-MigraDoc` **6.2.4**, the last MIT version – **6.5.0 and later are AGPL-3.0**; do not
+    upgrade without a licence decision. Its transitive `System.Security.Cryptography.Pkcs` 8.0.1 has known
+    vulnerabilities and is pinned to 10.0.15. Fonts: Windows fonts (`UseWindowsFontsUnderWindows`, Arial) – the app
+    runs on IIS; a non-Windows host would need a font resolver.
+  - **Code:** `Application/Admin/Reports` – `IMonthlyReportService` (`ListSitesAsync`, `BuildAsync`, `ExportAsync` →
+    `ReportFile(FileName, ContentType, Content)`), `MonthlyReportCsv`, `IMonthlyReportPdfRenderer`; renderer
+    `Infrastructure/Reports/MigraDocMonthlyReportPdfRenderer`. Nothing depends on HTTP.
+- **Prepared for the scheduled e-mail (T30):** a job can build and render the report through the same service and
+  attach the `ReportFile`. It must run with the **recipient's** access (an `ICurrentActor`/`IAccessScope` for that user
+  in a DI scope, e.g. from `IUserAccessResolver`), so the e-mail never holds more than the recipient may see on the
+  pages. Still to decide then: SMTP setup, recipients per role/site, opt-in/out, schedule and time zone, attachment vs.
+  link, how the audit entry names the job and the recipient.
+- **Consequences:** no migration. The audit viewer lists `Report` as entity type and `Report exported` as action; the
+  entry's label is the site name.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

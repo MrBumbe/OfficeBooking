@@ -41,6 +41,13 @@
             }
         </p>
     </div>
+    @if (report is not null)
+    {
+        <a class="btn btn-outline-secondary" asp-page="/Admin/Reports/Index" asp-route-site="@report.SiteId"
+           asp-route-month="@OfficeBooking.Application.Admin.Reports.MonthlyReportService.MonthFor(report.From, report.To, report.Today).ToString("yyyy-MM", inv)" data-testid="attendance-monthly-report">
+            <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i> Monthly report
+        </a>
+    }
 </div>
 
 @if (report is null)

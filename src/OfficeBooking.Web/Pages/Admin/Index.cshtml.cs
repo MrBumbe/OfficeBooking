@@ -28,6 +28,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
         new("Bookings", "bi-diagram-3", "Teams", "Teams and their group managers; group managers see their own teams.", AdminLevel.GroupManager, Page: "/Admin/Teams/Index"),
         new("Bookings", "bi-person-check", "Attendance", "Booked days per person, team and month; group managers see their own teams.", AdminLevel.SiteManager, Page: "/Admin/Attendance/Index", ForGroupManagers: true),
         new("Bookings", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.PowerUser, Page: "/Admin/Dashboard/Index"),
+        new("Bookings", "bi-file-earmark-arrow-down", "Monthly report", "A month of one site as PDF or CSV – overview and attendance, as your role allows.", AdminLevel.PowerUser, Page: "/Admin/Reports/Index", ForGroupManagers: true),
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas, desks and floor plans.", AdminLevel.SiteAdmin, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
         new("People & operations", "bi-people", "Users & roles", "Find users, assign site roles, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),

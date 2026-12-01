@@ -266,6 +266,7 @@ public sealed partial class AuditQueries(IAppDbContext db, IAccessScope scope, I
         switch (entityType)
         {
             case nameof(Site):
+            case AuditEntityTypes.Report: // entity id = the report's site
                 return Pairs(await db.Sites.AsNoTracking().Where(x => ids.Contains(x.Id))
                     .Select(x => new { x.Id, Label = x.Name }).ToListAsync(ct).ConfigureAwait(false), x => (x.Id, x.Label));
             case nameof(Building):

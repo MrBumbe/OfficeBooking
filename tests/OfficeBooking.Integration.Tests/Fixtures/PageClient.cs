@@ -52,6 +52,20 @@ internal sealed partial class PageClient : IDisposable
         return new PostResult(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync());
     }
 
+    /// <summary>Like <see cref="PostAsync"/>, but returns the raw response (headers + bytes), e.g. for file downloads.</summary>
+    public async Task<(HttpStatusCode Status, byte[] Body, HttpResponseMessage Response)> PostRawAsync(
+        string path, string tokenSourceHtml, params (string Key, string Value)[] fields)
+    {
+        var token = AntiforgeryToken().Match(tokenSourceHtml).Groups["token"].Value;
+        Assert.False(string.IsNullOrEmpty(token), "antiforgery token missing in the source page");
+
+        var values = fields.Select(f => new KeyValuePair<string, string>(f.Key, f.Value)).ToList();
+        values.Add(new("__RequestVerificationToken", token));
+        using var content = new FormUrlEncodedContent(values);
+        var response = await _client.PostAsync(new Uri(path, UriKind.Relative), content);
+        return (response.StatusCode, await response.Content.ReadAsByteArrayAsync(), response);
+    }
+
     /// <summary>Posts a multipart form with one file (<paramref name="fileField"/>) and the antiforgery token of <paramref name="tokenSourceHtml"/>.</summary>
     public async Task<PostResult> PostFileAsync(
         string path,

@@ -62,4 +62,7 @@ public static class AuditActions
 
     /// <summary>A guest booking's name/company were removed by the retention job; the old values are not recorded.</summary>
     public const string GuestAnonymized = "GuestAnonymized";
+
+    /// <summary>A monthly report was exported (T29, ADR-055) – not an entity change; written by the report service.</summary>
+    public const string ReportExported = "ReportExported";
 }

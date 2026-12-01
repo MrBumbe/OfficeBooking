@@ -5,6 +5,7 @@ using OfficeBooking.Application.Admin.Attendance;
 using OfficeBooking.Application.Admin.Audit;
 using OfficeBooking.Application.Admin.Bookings;
 using OfficeBooking.Application.Admin.Dashboard;
+using OfficeBooking.Application.Admin.Reports;
 using OfficeBooking.Application.Admin.Logs;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Admin.Policies;
@@ -41,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<ISiteBookingsQueries, SiteBookingsQueries>();
         services.AddScoped<IDashboardQueries, DashboardQueries>();
         services.AddScoped<IAttendanceQueries, AttendanceQueries>();
+        services.AddScoped<IMonthlyReportService, MonthlyReportService>();
         services.AddScoped<ISiteUsersQueries, SiteUsersQueries>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
         services.AddScoped<IBookingService, BookingService>();
