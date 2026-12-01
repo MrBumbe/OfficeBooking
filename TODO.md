@@ -578,6 +578,44 @@
   - Done 2026-12-01 (ADR-052): `/Admin/Dashboard` for managers/admins; open days follow the site policy (weekends).
     Follow-up: measure a 366-day period on a large site in T25 (in-memory aggregation).
 
+## Phase 4b – Role model v2: Power User, Site Manager, Group Manager (ADR-053)
+
+- [ ] **T26 – Power User role + Site Manager without location admin** *(deps: T13, T17n, T21; ADR-053)*
+  - New per-site role `PowerUser` (users + AD groups, like Site Manager): book for anyone/guests on the site, always see
+    names, cancel/move, Site bookings + People lists, dashboard (overview).
+  - Site Manager loses location administration (buildings, floors, areas, desks, floor plan editor, tags) → Site Admin
+    only. Split `IAccessScope.CanManageSite`/`WhereManageable` into a booking-management check (Power User, Site Manager,
+    Site Admin, Global Admin) and a location-administration check (Site Admin, Global Admin); review every caller.
+  - Site Access page: assign Power User (and Site Manager as today); admin menu/start page per role.
+  - Update ARCHITECTURE/SECURITY role sections (SECURITY.md §roles), REQUIREMENTS already updated.
+  - **Done when:** allowed + forbidden tests per role for locations, bookings for others/guests, lists, dashboard;
+    existing Site Manager tests adjusted (location pages now 403); GUI desktop + mobile per role.
+
+- [ ] **T27 – Teams and the Group Manager** *(deps: T26; ADR-053)*
+  - Domain/DB: team (site, Group Manager user, name optional) + members (user or AD group by SID), audited; migration +
+    DATABASE.md. Managed by Site Admins, Site Managers of the site and Global Admins (`/Admin/Sites/{id}/Teams`, user/group
+    search like T13). Decide (ask the owner): Group Manager combinable with another site role? booking for a team member
+    without site access?
+  - Resolver/claims: team member ids per site for Group Managers (group members via the directory, cached like ADR-032).
+  - Group Manager rights: book for team members + guests on the site, cancel/move team bookings and the guests they
+    host/booked, see names of team + own guests only (`BookedByVisibility`), Site bookings/People lists filtered to the team.
+  - **Several teams:** a user may be in several teams on a site – clearly shown ("member of n teams" + names) on the team
+    page, People list, user detail and the Group Manager's views.
+  - **Done when:** allowed + forbidden tests (team member vs. non-member, other site, AD group member, multi-team user,
+    name visibility on a hiding site); GUI desktop + mobile.
+
+- [ ] **T28 – Attendance statistics for teams and sites** *(deps: T27, T21; ADR-053)*
+  - Attendance = booked days on the site's open days (ADR-052 rules), per person and month/period.
+  - Group Manager: own team(s) – per member, team average, trend per month, people with few/no booked days.
+  - Site Manager / Site Admin / Global Admin: per person and per team for the whole site; site totals count a person
+    once. Power User: overview dashboard only (T21).
+  - **Done when:** numbers verified against seeded data (incl. multi-team users, AD group members, closed days); scope
+    tests per role; GUI desktop + mobile.
+
+- [ ] **T29 – Monthly report export (PDF + CSV)** *(deps: T28; discuss scope with the owner first)*
+  - Agree with the owner: contents per role (Power User, Group Manager, Site Manager, Site Admin, Global Admin), PDF
+    library (vendored/licence, server-side), scheduled e-mail or download only, personal data in exports (GDPR).
+
 ## Phase 5 – Hardening & deployment
 
 - [ ] **T22 – Security hardening** *(deps: T15)*

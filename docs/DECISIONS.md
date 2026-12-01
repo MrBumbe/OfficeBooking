@@ -1089,6 +1089,52 @@ ame`, `system` outside requests), one `IClock` reading per save,
   T25 and move the aggregation to SQL/materialized views if needed. Capacity history (desks added/removed during the
   period) is not modelled.
 
+## ADR-053 – Role model v2: Power User, Site Manager, Group Manager and teams (T26–T29)
+- **Date:** 2026-12-01 · **Status:** Accepted (decisions by the product owner; implementation in T26–T29)
+- **Context:** The product owner wants roles for people who organise booking without administering the site: someone
+  who books for others and for guests on a whole site, a line manager responsible for a team on a site, and someone
+  who follows attendance for the whole site. The Site Manager role of ADR-032 mixes booking management with location
+  administration (buildings … desks, floor plans), which the owner now sees as an admin function.
+- **Decision:** per-site roles, each assigned to single users (Power User, Site Manager also to AD groups like today)
+  by Site Admins of the site or Global Admins; changes audited and applied immediately (ADR-032 cache rules).
+
+  | Capability (on the role's site) | Group Manager | Power User | Site Manager | Site Admin | Global Admin |
+  |---|---|---|---|---|---|
+  | Book for others | own team | whole site | whole site | whole site | all sites |
+  | Book for guests (host: self or a person they may book for) | yes | yes | yes | yes | yes |
+  | Always see who booked (ignores "show who booked") | own team + own guests | whole site | whole site | yes | yes |
+  | Cancel / move others' bookings | own team + guests they host/booked | whole site | whole site | yes | yes |
+  | Site bookings list / people list | filtered to team | whole site | whole site | yes | yes |
+  | Statistics | team: attendance per member | site overview (dashboard) | site overview + attendance per person/team | yes | yes |
+  | Manage teams (members of Group Managers) | – | – | yes | yes | yes |
+  | Locations (buildings, floors, areas, desks, floor plans) | – | – | – | yes | yes |
+  | Policy, site settings, booking access, roles | – | – | – | yes | yes |
+
+  - **Site Manager redefined:** location administration moves to **Site Admin only**. Existing Site Manager assignments
+    (users and AD groups) keep the role name and lose location editing; they gain attendance statistics and team
+    management. No data migration of assignments is needed – only the authorization rules change (`CanManageSite`
+    splits into booking-management vs. location-administration checks).
+  - **Power User** = Site Manager without attendance per person and without team management.
+  - **Group Manager / teams:** a team belongs to one Group Manager on one site. Members are single users and/or AD groups
+    (group members resolved through the directory – only users who signed in once count). Assigned by Site Admins,
+    Site Managers of the site and Global Admins. **A user may belong to several teams on the same site** (e.g. line
+    manager + project lead); this must be clearly visible – a "member of n teams" marker with the team names wherever
+    team members are listed (team page, people list, Group Manager's statistics) and in the user's detail. Each Group
+    Manager counts the person in their own statistics; site-level totals count a person once.
+  - **Names for Group Managers:** only their team members and the guests they host/booked; other bookings follow the
+    site's "show who booked" setting (ADR-036).
+  - **Attendance** = booked days (no check-in yet), counted on the site's open days (policy, ADR-052); cancelled
+    bookings do not count. Shown per month and per period.
+  - **Export** (monthly report as PDF and CSV) is a separate task (T29) – scope and per-role permissions (Power User,
+    Group Manager, Site Manager, Site Admin, Global Admin) to be agreed with the owner first.
+- **Open (decide when implementing, ask the owner):** whether a Group Manager may book for a team member who has no
+  booking access to the site (today: booking for a colleague needs the colleague to reach the site?); whether a person
+  may hold Group Manager together with another role on the same site (ADR-032: one role per user and site) – proposal:
+  Group Manager is a team ownership, not a site role, so it combines with Power User/Site Manager.
+- **Consequences:** new tables for teams/team members (audited), new role values in `user_role_assignments`, new claims
+  and `IAccessScope` members (team member ids per site), `BookedByVisibility` and the booking service gain a team check.
+  ARCHITECTURE/SECURITY role sections and REQUIREMENTS are updated in T26.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
@@ -1116,5 +1162,6 @@ ame`, `system` outside requests), one `IClock` reading per save,
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.
   Exception 2026-12-01: guest bookings (ADR-048) – a host may hold several guest desks at the same time.
 - ~~"Power users" per site~~ → answered 2026-11-26: a narrower **Site Manager** role (locations + bookings, not policies
-  or admins) – ADR-032.
+  or admins) – ADR-032. Revised 2026-12-01: Power User, Site Manager (no location editing) and Group Manager with
+  teams – ADR-053.
 - If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?

@@ -65,6 +65,16 @@ Booking for others (product owner 2026-12-01, ADR-048): Site Managers, Site Admi
 colleague's name, and for external guests without a domain account (free-text name + company, an internal host) –
 several guest desks at the same time are allowed.
 
+Roles for booking organisers (product owner 2026-12-01, ADR-053), all per site and assigned by Site Admins/Global Admins:
+- **Power User** – books for anyone and for guests on the site, always sees who booked, cancels/moves bookings, sees the
+  site's overview statistics.
+- **Group Manager** – responsible for a team on a site (single users and/or AD groups, assigned by Site Admins, Site
+  Managers or Global Admins); same rights as a Power User but for the team only, plus guests; attendance statistics for
+  the team. A user may be in several teams – shown clearly.
+- **Site Manager** – Power User rights plus attendance statistics per person/team for the whole site and team
+  management; no admin functions (locations, policy, settings, roles are Site Admin only).
+- Monthly report export (PDF + CSV) – scope and permissions to be agreed (T29).
+
 ## Administration features
 
 Admins manage: sites, buildings, floors, areas, desks, users (if required), booking policies.
