@@ -122,6 +122,11 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `IBookingService`) and `/Admin/Bookings/People`; moving reuses `/MyBookings/Reschedule/{id}?returnUrl=` (local URLs
   only). `DeskAvailabilityQueries` treats `IgnoreBookingId` of a managed booking as "moving for its owner" (owner's
   quota and overlaps).
+- Find colleague (T17o, ADR-049): `Bookings/ColleagueFinder` (`IColleagueFinder`) – active users by display name
+  (min 2 chars, max 20 people), their active internal bookings of the next 14 days filtered in memory by
+  `SiteReach.CanReach` + `BookedByVisibility.CanSeeNames` (own bookings always); each item carries the booking-page
+  selection (`MyBookingsQueries.CurrentRequest`). Page `/Colleagues`; the booking page takes `?highlight={deskId}`
+  (display only) and marks the desk on plan + grid (`is-highlighted`, `data-ob-highlight`; floor-plan.js zooms to it).
 - My bookings (T16, ADR-035): `Bookings/MyBookingsQueries` (`IMyBookingsQueries`) – the current user's upcoming/history
   bookings (paged) with site-local times, state and whether they can still be changed (cutoff for owners, not for
   managers), plus one own booking for the reschedule page. `BookingSelection.IgnoreBookingId` lets the availability

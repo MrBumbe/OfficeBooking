@@ -167,6 +167,15 @@
     </div>
 }
 
+@if (Model.HighlightDesk is { } highlightDesk)
+{
+    <div class="alert alert-info ob-highlight-info d-flex flex-wrap align-items-center gap-2" role="status" data-testid="highlight-info">
+        <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+        <span class="flex-grow-1">Desk <strong>@highlightDesk.Label</strong> is highlighted on the floor@(Model.Plan is null ? "" : " plan and in the list").</span>
+        <a class="btn btn-sm btn-outline-secondary" asp-page="/Colleagues/Index">Find another colleague</a>
+    </div>
+}
+
 @if (a.OwnOverlappingBooking is { } own)
 {
     <div class="alert alert-info" role="status" data-testid="own-booking">
@@ -196,10 +205,10 @@
 
 @if (Model.Plan is { } plan)
 {
-    <partial name="_FloorPlan" model="@FloorPlanView.ForAvailability(plan, a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!)" />
+    <partial name="_FloorPlan" model="@FloorPlanView.ForAvailability(plan, a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!, highlightDeskId: Model.HighlightDesk?.Id)" />
 }
 
-<partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!))" />
+<partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!, HighlightDeskId: Model.HighlightDesk?.Id))" />
 
 @* One dialog for every desk (T17f): free desks can be booked from it, other desks show their details only. *@
 <partial name="_DeskDetailsData" model="a" />

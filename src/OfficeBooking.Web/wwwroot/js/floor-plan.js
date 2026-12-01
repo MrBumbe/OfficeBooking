@@ -357,6 +357,16 @@
     window.obFloorPlan = { attach: attach };
 
     document.querySelectorAll('[data-ob-plan]:not([data-ob-plan-editor])').forEach(function (viewport) {
-        attach(viewport);
+        var plan = attach(viewport);
+
+        // "Find colleague" link (T17o): zoom in around the highlighted desk.
+        var highlighted = viewport.querySelector('[data-ob-highlight]');
+        if (highlighted) {
+            var x = parseFloat(highlighted.style.left) / 100;
+            var y = parseFloat(highlighted.style.top) / 100;
+            if (isFinite(x) && isFinite(y)) {
+                plan.zoomToRect(x - 0.25, y - 0.25, 0.5, 0.5, 0);
+            }
+        }
     });
 })();

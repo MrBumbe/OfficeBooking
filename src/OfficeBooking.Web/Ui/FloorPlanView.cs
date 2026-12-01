@@ -31,7 +31,8 @@ public sealed record FloorPlanView(
         FloorAvailability availability,
         Func<Guid, string> confirmUrl,
         string actionLabel = "Book desk",
-        Guid? currentDeskId = null)
+        Guid? currentDeskId = null,
+        Guid? highlightDeskId = null)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(availability);
@@ -51,12 +52,14 @@ public sealed record FloorPlanView(
             var current = desk.Id == currentDeskId;
             var text = DeskGrid.StatusText(desk.Status) + (current ? " · current" : string.Empty);
             var bookable = desk.Status == DeskStatus.Free && availability.CanBookAny;
-            var description = desk.BookedBy is { Length: > 0 } person ? $"{desk.Label}: {text} – {person}" : $"{desk.Label}: {text}";
+            var highlighted = desk.Id == highlightDeskId;
+            var mark = highlighted ? DeskGrid.HighlightText : string.Empty;
+            var description = desk.BookedBy is { Length: > 0 } person ? $"{desk.Label}{mark}: {text} – {person}" : $"{desk.Label}{mark}: {text}";
             markers.Add(new FloorPlanMarker(
                 desk.Id, desk.Code, desk.Label, position, status, description,
                 bookable ? confirmUrl(desk.Id) : null,
-                bookable ? $"{actionLabel} {desk.Label}{(current ? " (current desk)" : string.Empty)}" : null,
-                current));
+                bookable ? $"{actionLabel} {desk.Label}{(current ? " (current desk)" : string.Empty)}{mark}" : null,
+                current) { IsHighlighted = highlighted });
         }
 
         return Create(layout, $"Floor plan of {availability.FloorName}, {availability.BuildingName}", markers, AreaShapes(layout, availability.Areas.Select(a => (a.Id, a.Name))), unplaced)
@@ -143,6 +146,9 @@ public sealed record FloorPlanMarker(
     string? ActionLabel,
     bool IsCurrent)
 {
+    /// <summary>Highlighted desk ("Find colleague" link, T17o).</summary>
+    public bool IsHighlighted { get; init; }
+
     /// <summary>The desk is drawn as a sized, rotated shape (T17g) instead of a dot/label marker.</summary>
     public bool IsShape => Position.HasShape;
 }

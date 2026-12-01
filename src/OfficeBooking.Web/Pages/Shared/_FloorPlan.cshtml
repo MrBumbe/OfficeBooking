@@ -33,25 +33,26 @@
                 @foreach (var m in Model.Markers)
                 {
                     var shape = m.IsShape ? " is-shape" : Model.ShowLabels ? "" : " is-unlabelled";
-                    var css = $"ob-plan-desk ob-plan-desk-{m.Status}{(m.IsCurrent ? " is-current" : "")}{shape}";
+                    var css = $"ob-plan-desk ob-plan-desk-{m.Status}{(m.IsCurrent ? " is-current" : "")}{(m.IsHighlighted ? " is-highlighted" : "")}{shape}";
+                    var highlight = m.IsHighlighted ? "true" : null;
                     var pos = FloorPlanView.MarkerStyle(m.Position);
                     var text = !Model.ShowLabels ? null : m.IsShape ? shapeLabel(m.Code) : m.Code;
                     if (m.Href is { } href)
                     {
                         <a class="@css is-bookable" href="@href" style="@pos" title="@m.Description"
                            data-ob-book="@m.DeskId" data-ob-desk="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.ActionLabel"
-                           data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</a>
+                           data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status" data-ob-highlight="@highlight">@text</a>
                     }
                     else if (Model.OpensDetails)
                     {
                         <button type="button" class="@css is-details" style="@pos" title="@m.Description"
                                 data-ob-desk="@m.DeskId" data-ob-label="@m.Label" aria-label="@m.Description. Show details"
-                                data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</button>
+                                data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status" data-ob-highlight="@highlight">@text</button>
                     }
                     else
                     {
                         <span class="@css" style="@pos" title="@m.Description" role="img" aria-label="@m.Description"
-                              data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status">@text</span>
+                              data-testid="plan-desk" data-desk-code="@m.Code" data-status="@m.Status" data-ob-highlight="@highlight">@text</span>
                     }
                 }
             </div>

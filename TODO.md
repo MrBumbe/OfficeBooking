@@ -477,7 +477,7 @@
     `Web/SiteBookingsPageTests`). AD member lookup verified in the lab 2026-12-01 (nested group, Domain Users as
     primary group, configured Global Admin group). Follow-up: cache group members if the people page gets slow (T25).
 
-- [ ] **T17o – Find a colleague** *(deps: T17n optional, T17k; ADR-049)*
+- [x] **T17o – Find a colleague** *(deps: T17n optional, T17k; ADR-049)*
   - Owner 2026-12-01: everyone can search for a colleague's name to see whether and which desk they have booked –
     only where names are visible for the site (`show_booked_by`, ADR-036) and only on sites the searcher reaches.
   - **Decided (ADR-049):** both a **"Find colleague" page** in the main menu (search by name, the person's bookings for
@@ -489,6 +489,10 @@
     result cap (e.g. 20 people). Own bookings always found.
   - **Done when:** tests for visible site, hidden site (not found), unreachable site (not found), manager of a hiding
     site (found), guests not returned; highlight on plan + grid; GUI desktop + mobile.
+  - Done 2026-12-01 (ADR-049): `IColleagueFinder`, page `/Colleagues` ("Find colleague" in the main menu), booking page
+    `?highlight={deskId}` (plan + grid, plan zooms to the desk). Display name search only, cap 20 people, 14 days.
+    Tests: 162 domain, 161 application, 541 integration (`Bookings/ColleagueFinderTests`, `Web/FindColleaguePageTests`,
+    `FloorPlanTests` highlight).
 
 ## PoC milestone – external test with colleagues
 

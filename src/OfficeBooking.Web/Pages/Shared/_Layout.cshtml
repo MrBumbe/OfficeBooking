@@ -95,6 +95,12 @@
                                 <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Occupancy
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link@(ViewContext.ActiveClass("/Colleagues/Index"))" asp-page="/Colleagues/Index"
+                               aria-current="@(ViewContext.IsActive("/Colleagues/Index") ? "page" : null)" data-testid="nav-find-colleague">
+                                <i class="bi bi-people" aria-hidden="true"></i> Find colleague
+                            </a>
+                        </li>
                         @if (isAdmin)
                         {
                             <li class="nav-item dropdown" data-testid="admin-menu">

@@ -992,6 +992,17 @@ ame`, `system` outside requests), one `IClock` reading per save,
   group); when the directory cannot answer, the group is named in a warning and users with upcoming bookings on the
   site that nothing else explains are listed as "Has bookings here – group membership not checked". Site Admins / Global
   Admins get a link to the user admin page; Site Managers do not (ADR-032). No caching of group members yet (T25).
+- **Implementation (T17o, 2026-12-01):** page "Find colleague" `/Colleagues?q=` in the main menu for every signed-in
+  user. Search on the **display name only** (the sign-in name is not searchable, so it cannot be probed), active users,
+  at least 2 characters, at most 20 people per search (result cap instead of a rate limit; "type more" hint). Per
+  person: active, non-guest bookings that have not ended and start within 14 days from now, only on active sites the
+  searcher reaches today (`SiteReach`) and where names are visible to them (`BookedByVisibility` – managers of a hiding
+  site included); the searcher's own bookings always. A person whose bookings are all hidden is listed with "no
+  bookings you can see" – indistinguishable from not having booked. "Show on floor" opens the booking page for the
+  booking's floor, date and slot (custom times when the policy allows, else the closest slot) with
+  `highlight={deskId}`: a coloured, briefly pulsing ring on the plan marker and the grid tile, "(highlighted)" in the
+  accessible names, an info note, and the plan zoomed to the desk. The highlight parameter is display only and kept
+  in the desk links of that page; an id not on the floor is ignored.
 
 ## Open questions (to clarify with product owner)
 

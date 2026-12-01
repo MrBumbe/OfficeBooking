@@ -10,12 +10,17 @@ namespace OfficeBooking.Web.Ui;
 /// <param name="ConfirmUrl">URL of the inline confirmation for a desk id.</param>
 /// <param name="ActionLabel">Verb for the tile's accessible name ("Book desk", "Move to desk").</param>
 /// <param name="CurrentDeskId">Desk of the booking being moved (marked "Current"), if any.</param>
+/// <param name="HighlightDeskId">Desk to highlight ("Find colleague" link, T17o), if any.</param>
 public sealed record DeskGrid(
     FloorAvailability Availability,
     Func<Guid, string> ConfirmUrl,
     string ActionLabel = "Book desk",
-    Guid? CurrentDeskId = null)
+    Guid? CurrentDeskId = null,
+    Guid? HighlightDeskId = null)
 {
+    /// <summary>Text appended to a highlighted desk's accessible name.</summary>
+    public const string HighlightText = " (highlighted)";
+
     public static string StatusName(DeskStatus status) => status switch
     {
         DeskStatus.Free => "free",

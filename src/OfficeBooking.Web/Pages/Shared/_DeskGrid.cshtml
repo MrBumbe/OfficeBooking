@@ -25,13 +25,15 @@
                     var status = DeskGrid.StatusName(desk.Status);
                     var bookable = desk.Status == DeskStatus.Free && a.CanBookAny;
                     var current = desk.Id == Model.CurrentDeskId;
-                    var css = $"ob-desk ob-desk-{status}{(current ? " is-current" : "")}";
+                    var highlighted = desk.Id == Model.HighlightDeskId;
+                    var css = $"ob-desk ob-desk-{status}{(current ? " is-current" : "")}{(highlighted ? " is-highlighted" : "")}";
+                    var mark = highlighted ? DeskGrid.HighlightText : string.Empty;
                     <li>
                         @if (bookable)
                         {
                             <a class="@css is-bookable" href="@Model.ConfirmUrl(desk.Id)"
                                data-ob-book="@desk.Id" data-ob-desk="@desk.Id" data-ob-label="@desk.Label" data-testid="desk" data-desk-code="@desk.Code" data-status="@status"
-                               aria-label="@Model.ActionLabel @desk.Label@(current ? " (current desk)" : "")">
+                               aria-label="@Model.ActionLabel @desk.Label@(current ? " (current desk)" : "")@mark" data-ob-highlight="@(highlighted ? "true" : null)">
                                 <span class="ob-desk-code">@desk.Code</span>
                                 @if (!string.IsNullOrEmpty(desk.Name))
                                 {
@@ -44,7 +46,7 @@
                         {
                             var person = desk.BookedBy is { Length: > 0 } name ? $" – {name}" : string.Empty;
                             <button type="button" class="@css is-details" data-ob-desk="@desk.Id" data-ob-label="@desk.Label"
-                                    aria-label="Desk @desk.Label: @DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")@person. Show details"
+                                    aria-label="Desk @desk.Label@mark: @DeskGrid.StatusText(desk.Status)@(current ? " · current" : "")@person. Show details" data-ob-highlight="@(highlighted ? "true" : null)"
                                     data-testid="desk" data-desk-code="@desk.Code" data-status="@status">
                                 <span class="ob-desk-code">@desk.Code</span>
                                 @if (!string.IsNullOrEmpty(desk.Name))

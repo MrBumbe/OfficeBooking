@@ -339,6 +339,30 @@ public partial class FloorPlanTests(PostgresWebApplicationFactory factory)
     // ---- booking & occupancy views ----------------------------------------------------------------------------------
 
     [Fact]
+    public async Task BookingPage_HighlightsTheDeskFromAFindColleagueLink_OnPlanAndGrid()
+    {
+        var site = await NewSiteAsync(deskCount: 2);
+        using var admin = new PageClient(factory, site.Admin);
+        await UploadAsync(admin, site, TestImages.Png(400, 300));
+        await SaveLayoutAsync(admin, site, Layout(desks: [(site.DeskIds[0], 0.25, 0.5), (site.DeskIds[1], 0.75, 0.5)], areas: []));
+        using var user = new PageClient(factory, User);
+        var page = $"/?floor={site.FloorId}&date={DayText}&slot=FullDay";
+
+        var html = await user.GetPageAsync($"{page}&highlight={site.DeskIds[1]}");
+
+        Assert.Equal(2, html.Split("is-highlighted").Length - 1); // plan marker + grid tile
+        Assert.Equal(2, html.Split("data-ob-highlight=\"true\"").Length - 1);
+        Assert.Contains("aria-label=\"Book desk D02 (highlighted)\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"highlight-info\"", html, StringComparison.Ordinal);
+        Assert.Contains($"highlight={site.DeskIds[1]}", html, StringComparison.Ordinal); // kept in the confirm links
+
+        // A desk that is not on the shown floor highlights nothing.
+        var other = await user.GetPageAsync($"{page}&highlight={Guid.CreateVersion7()}");
+        Assert.DoesNotContain("is-highlighted", other, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"highlight-info\"", other, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task BookingPage_ShowsPlacedDesksOnThePlan_FreeDeskOpensTheBookingDialog()
     {
         var site = await NewSiteAsync(deskCount: 3);

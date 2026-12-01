@@ -49,6 +49,13 @@ public class IndexModel(
     [BindProperty(SupportsGet = true, Name = "desk")]
     public Guid? ConfirmDeskId { get; set; }
 
+    /// <summary>Desk to highlight on the plan and in the grid ("Find colleague" link, T17o). Display only.</summary>
+    [BindProperty(SupportsGet = true, Name = "highlight")]
+    public Guid? HighlightDeskId { get; set; }
+
+    /// <summary>The highlighted desk when it is on the shown floor.</summary>
+    public DeskAvailability? HighlightDesk { get; private set; }
+
     public BookingLocations Locations { get; private set; } = new([]);
 
     public SiteOption? Site { get; private set; }
@@ -85,6 +92,9 @@ public class IndexModel(
 
         RememberFloor(floorId);
         Plan = await plans.GetLayoutAsync(floorId, cancellationToken);
+        HighlightDesk = HighlightDeskId is { } highlight
+            ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == highlight)
+            : null;
         ConfirmDesk = ConfirmDeskId is { } deskId && Availability.CanBookAny
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == deskId && d.Status == DeskStatus.Free)
             : null;
@@ -176,6 +186,11 @@ public class IndexModel(
         if (deskId is { } id)
         {
             values["desk"] = id.ToString();
+        }
+
+        if (HighlightDesk is { } highlighted)
+        {
+            values["highlight"] = highlighted.Id.ToString();
         }
 
         return values;

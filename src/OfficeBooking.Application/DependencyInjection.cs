@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IDeskAvailabilityQueries, DeskAvailabilityQueries>();
         services.AddScoped<IMyBookingsQueries, MyBookingsQueries>();
         services.AddScoped<IBookingUserLookup, BookingUserLookup>();
+        services.AddScoped<IColleagueFinder, ColleagueFinder>();
         services.AddScoped<IOccupancyQueries, OccupancyQueries>();
         services.AddScoped<IFloorPlanQueries, FloorPlanQueries>();
         services.AddScoped<ISystemLogQueries, SystemLogQueries>();

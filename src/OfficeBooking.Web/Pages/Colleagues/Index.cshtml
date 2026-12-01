@@ -1,0 +1,110 @@
+@page
+@model OfficeBooking.Web.Pages.Colleagues.IndexModel
+@using System.Globalization
+@using OfficeBooking.Application.Bookings
+@{
+    ViewData["Title"] = "Find colleague";
+    var result = Model.Result;
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="ob-page-header">
+    <div>
+        <h1>Find colleague</h1>
+        <p class="ob-lead">See where a colleague sits in the next @ColleagueFinder.DaysAhead days. Only sites you can book on
+            and that show who booked a desk are included. Times are local to each site.</p>
+    </div>
+</div>
+
+<form method="get" class="card mb-4" role="search" data-testid="colleague-search">
+    <div class="card-body">
+        <label class="form-label" for="colleague-q">Colleague's name</label>
+        <div class="input-group">
+            <input class="form-control" id="colleague-q" name="q" value="@Model.Query" type="search"
+                   minlength="@ColleagueFinder.MinTermLength" maxlength="@ColleagueFinder.MaxTermLength" required
+                   placeholder="e.g. Jane" autocomplete="off" autofocus="@(result is null)" />
+            <button type="submit" class="btn btn-primary" data-testid="colleague-search-submit">
+                <i class="bi bi-search" aria-hidden="true"></i> Search
+            </button>
+        </div>
+        <div class="form-text">At least @ColleagueFinder.MinTermLength characters of the name.</div>
+    </div>
+</form>
+
+@if (result is null)
+{
+    return;
+}
+
+@if (result.TooShort)
+{
+    <div class="alert alert-warning" role="status" data-testid="colleague-too-short">
+        Enter at least @ColleagueFinder.MinTermLength characters.
+    </div>
+    return;
+}
+
+@if (result.People.Count == 0)
+{
+    <div class="ob-state" data-testid="colleague-none">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-person-x"></i></div>
+        <h2 class="h4">Nobody found</h2>
+        <p class="mb-0">No colleague's name contains “@result.Term”. Only people who have signed in to the app can be found.</p>
+    </div>
+    return;
+}
+
+<p class="text-body-secondary small" role="status" data-testid="colleague-count">
+    @result.People.Count @(result.People.Count == 1 ? "person" : "people") found for “@result.Term”.
+    @if (result.Truncated)
+    {
+        <strong data-testid="colleague-truncated">Showing the first @ColleagueFinder.MaxPeople – type more of the name to narrow the search.</strong>
+    }
+</p>
+
+<ul class="list-unstyled ob-colleague-list" data-testid="colleague-results">
+    @foreach (var person in result.People)
+    {
+        <li class="card mb-3" data-testid="colleague" data-user-id="@person.UserId">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <i class="bi bi-person-circle text-body-secondary" aria-hidden="true"></i>
+                <h2 class="h6 mb-0 fw-semibold" data-testid="colleague-name">@person.DisplayName</h2>
+                @if (person.IsMe)
+                {
+                    <span class="badge text-bg-light border">You</span>
+                }
+            </div>
+            @if (person.Bookings.Count == 0)
+            {
+                <div class="card-body text-body-secondary small" data-testid="colleague-no-bookings">
+                    No bookings you can see in the next @ColleagueFinder.DaysAhead days.
+                </div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var b in person.Bookings)
+                    {
+                        <li class="list-group-item ob-colleague-booking" data-testid="colleague-booking" data-desk-id="@b.DeskId">
+                            <div class="ob-booking-date" aria-hidden="true">
+                                <span class="ob-booking-day">@b.StartLocal.ToString("%d", inv)</span>
+                                <span class="ob-booking-month">@b.StartLocal.ToString("MMM", inv)</span>
+                            </div>
+                            <div class="ob-booking-main">
+                                <div class="fw-semibold">Desk @b.DeskLabel</div>
+                                <div>@BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal) <span class="text-body-secondary small">(@b.TimeZoneId)</span></div>
+                                <div class="text-body-secondary small">@b.AreaName · @b.FloorName · @b.BuildingName, @b.SiteName</div>
+                            </div>
+                            <div class="ob-booking-actions">
+                                <a class="btn btn-sm btn-outline-primary" asp-page="/Index" asp-all-route-data="IndexModel.FloorRoute(b)"
+                                   data-testid="colleague-show" aria-label="Show desk @b.DeskLabel on the floor">
+                                    <i class="bi bi-geo-alt" aria-hidden="true"></i> Show on floor
+                                </a>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </li>
+    }
+</ul>

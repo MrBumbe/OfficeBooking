@@ -22,6 +22,7 @@
   --ob-desk-booked: #c2410c;
   --ob-desk-mine: #1d5fd1;
   --ob-desk-unavailable: #8a94a3;
+  --ob-highlight: #7c3aed;
 
   --ob-radius: .625rem;
   --ob-shadow-sm: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
@@ -1135,6 +1136,57 @@ body {
 .ob-plan-desk.is-shape.is-current {
   outline-width: calc(2px / var(--ob-plan-scale, 1));
   outline-offset: calc(2px / var(--ob-plan-scale, 1));
+}
+
+/* Highlighted desk – "Find colleague" link (T17o): a ring in its own colour that pulses a few times */
+.ob-desk.is-highlighted,
+.ob-plan-desk.is-highlighted {
+  outline: 3px solid var(--ob-highlight);
+  outline-offset: 3px;
+  animation: ob-highlight-pulse 1.4s ease-out 4;
+}
+
+.ob-plan-desk.is-highlighted {
+  z-index: 3;
+}
+
+.ob-highlight-info {
+  scroll-margin-top: calc(var(--ob-header-height) + 1rem);
+}
+
+.ob-plan-desk.is-shape.is-highlighted {
+  outline-width: calc(3px / var(--ob-plan-scale, 1));
+  outline-offset: calc(3px / var(--ob-plan-scale, 1));
+}
+
+@keyframes ob-highlight-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ob-highlight) 55%, transparent); }
+  100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--ob-highlight) 0%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-desk.is-highlighted,
+  .ob-plan-desk.is-highlighted {
+    animation: none;
+  }
+}
+
+/* Find colleague (T17o): bookings per person, same date block as My bookings */
+.ob-colleague-booking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+}
+
+@media (max-width: 575.98px) {
+  .ob-colleague-booking .ob-booking-actions {
+    width: 100%;
+  }
+
+  .ob-colleague-booking .ob-booking-actions .btn {
+    flex: 1 1 0;
+  }
 }
 
 /* Floor plan editor (T17b) */
