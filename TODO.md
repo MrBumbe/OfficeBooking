@@ -409,6 +409,39 @@
     `Web/SiteAccessPageTests`). Rollout: existing sites are closed until grants are added (lab: add the demo users
     to the owner's test site right after deploying).
 
+- [ ] **T17m – Book on behalf of others and for external guests** *(deps: T17k, T16; ADR-048)*
+  - Owner 2026-12-01: Site Managers ("power users"), Site Admins and Global Admins must be able to book in someone
+    else's name and, when needed, several desks on the same day at the same time – e.g. an external visitor who needs
+    a desk but is not in the domain. `BookingService` already accepts `ForUserId` for managers (ADR-033) – there is no UI
+    and no way to book for a person without an account.
+  - **Decided by the product owner 2026-12-01 (ADR-048):**
+    1. **Guest = free text + host:** a guest booking stores the guest's name (+ optional company/note) and an internal
+       **host** who is responsible (default: the person booking). No guest register.
+    2. **Several desks only through guests:** an internal person still has at most one desk at a time; a manager can
+       book any number of guest desks on the same day with themselves (or another user) as host.
+    3. **Policy yes, quota no:** slots, days ahead, weekends etc. apply as usual; guest bookings do not count towards the
+       host's `MaxActiveBookingsPerUser`. Booking for an internal colleague counts towards the colleague's quota (as today).
+    4. **Display "Guest: name"** following the site's "show who booked" setting (ADR-036); admins/managers of the site
+       always see the guest name and the host.
+  - Scope:
+    - Domain/DB: `bookings.guest_name` (+ `guest_company`/note, nullable, length-limited); `user_id` = host. Change the
+      `user_id` overlap exclusion constraint to apply only when `guest_name IS NULL` (desk constraint unchanged).
+      Migration + DATABASE.md.
+    - `BookingService`: `CreateBookingInput` gets an optional guest part; only `CanManageSite` may create guest
+      bookings or book for others (forbidden tests); host must be an active user; guest bookings skip the user overlap
+      pre-check and the quota; reschedule keeps the guest. Outbox payload: add `isGuest` (no guest name).
+    - UI: for managers of the site the booking dialog gets "Book for: Me / Colleague (user search like T13) / Guest
+      (name, company, host)". Booking for a colleague shows the colleague's own overlap/quota errors.
+    - Display: grid, floor plan, desk dialog and occupancy show "Guest: name"; My bookings of the host lists guest
+      bookings marked as guest (host may cancel/reschedule as owner, cutoff applies).
+    - Logging/audit: never log the guest name in message templates (booking id only); audit stores the change as usual.
+  - Open (decide when implementing, ask the owner if unclear): retention of guest names (anonymise after N days? → T20),
+    whether managers need a list of all bookings on their site to cancel bookings they made for colleagues (else new task).
+  - **Done when:** allowed + forbidden tests (user books for other/guest → Forbidden; Site Manager/Site Admin/Global Admin
+    of the site allowed; other site's manager forbidden; several guest desks same slot OK; same internal user twice →
+    conflict both at pre-check and DB constraint; guest not counted in quota; policy still applies); UI driven desktop +
+    mobile; ADR-048, DATABASE.md, ARCHITECTURE as needed.
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –
@@ -508,7 +541,7 @@
 - Meeting room booking (ResourceType = MeetingRoom, capacity).
 - `reporting` schema views + read-only role for Power BI.
 - Localization (UI language per user).
-- Favourite desks / recurring bookings / book for a colleague.
+- Favourite desks / recurring bookings (booking for a colleague/guest: T17m).
 - SQL Server Standard provider (ADR-019): `Persistence/SqlServer/` mapping (PascalCase or snake_case – decide),
   `rowversion`, `OfficeBooking.Migrations.SqlServer`, overlap guard via `sp_getapplock` + re-check, log writer,
   Testcontainers lane (SQL Server Developer), lab/test-env verification incl. integrated security. Est. 2–4 days.

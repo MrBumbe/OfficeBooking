@@ -915,6 +915,26 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** Client-side only (`floor-plan-editor.js`), no server, schema or API change – positions are saved
   with "Save layout" as before. Existing layouts are not moved onto the grid until a desk is dragged.
 
+## ADR-048 – Booking on behalf of others and for external guests (T17m)
+- **Date:** 2026-12-01 · **Status:** Accepted (decisions by the product owner; implementation in T17m)
+- **Context:** Site Managers, Site Admins and Global Admins must be able to book for someone else and, when needed,
+  several desks at the same time – e.g. for external visitors who have no domain account. One internal user may not
+  hold overlapping bookings (answered 2026-11-24, enforced by the `user_id` exclusion constraint).
+- **Decision:**
+  - Only those who manage the desk's site (`CanManageSite`) may book for another user or for a guest.
+  - **Guest booking** = free-text guest name (+ optional company/note) on the booking and an internal **host**
+    (`user_id`, default the person booking) who is responsible. No guest register (keeps personal data minimal).
+  - **Several desks at once only through guests:** the per-user overlap rule stays for internal people; guest bookings
+    are exempt from it (the DB constraint applies only to bookings without a guest name), so a host can have many
+    guest desks in the same slot. The desk overlap rule is unchanged.
+  - **Policy applies, quota does not:** the site's booking policy applies to all bookings; guest bookings do not count
+    towards `MaxActiveBookingsPerUser`. Bookings for an internal colleague count towards the colleague's quota.
+  - **Display:** "Guest: name" wherever a booker's name is shown, following the site's "show who booked" setting
+    (ADR-036); managers of the site always see guest name and host. The host sees guest bookings in My bookings.
+  - Guest names are personal data: not written to logs or the outbox payload.
+- **Consequences:** schema change on `bookings` + changed exclusion constraint (a SQL Server provider must filter the
+  user overlap check the same way). Retention/anonymisation of guest names to be settled in T20.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
@@ -940,6 +960,7 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - Should users have a "home site" defaulted from AD office attribute?
 - ~~Should a user be allowed to hold two overlapping bookings (different desks)?~~ → answered 2026-11-24: **no**.
   The `user_id` exclusion constraint on active bookings is always on (no policy flag) – implemented in T04.
+  Exception 2026-12-01: guest bookings (ADR-048) – a host may hold several guest desks at the same time.
 - ~~"Power users" per site~~ → answered 2026-11-26: a narrower **Site Manager** role (locations + bookings, not policies
   or admins) – ADR-032.
 - If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?
