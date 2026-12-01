@@ -22,10 +22,12 @@ public class DashboardPageTests(PostgresWebApplicationFactory factory)
 
     private static readonly DateOnly Day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Stockholm).DateTime).AddDays(2);
 
-    [Fact]
-    public async Task Dashboard_IsOpenToManagersAdminsAndGlobalAdmins_ForbiddenForOthers()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Dashboard_IsOpenToManagersAdminsAndGlobalAdmins_ForbiddenForOthers(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         var path = $"/Admin/Dashboard?site={world.Site.Id}";
 
         using var manager = new PageClient(factory, world.Manager.DomainUsername);
@@ -93,7 +95,7 @@ public class DashboardPageTests(PostgresWebApplicationFactory factory)
 
     private sealed record World(Site Site, List<Desk> Desks, User Alice, User Bob, User Manager, User Admin, User OtherManager);
 
-    private async Task<World> ArrangeAsync()
+    private async Task<World> ArrangeAsync(AppRole managerRole = AppRole.SiteManager)
     {
         await using var arrange = Arrange(out var db);
         var (site, _, desks) = TestData.AddSiteWithDesks(db, 3);
@@ -102,9 +104,9 @@ public class DashboardPageTests(PostgresWebApplicationFactory factory)
         var admin = TestData.AddUser(db);
         var otherManager = TestData.AddUser(db);
         db.UserRoleAssignments.AddRange(
-            UserRoleAssignment.GrantSiteManager(manager.Id, site.Id),
+            UserRoleAssignment.GrantSiteRole(manager.Id, managerRole, site.Id),
             UserRoleAssignment.GrantSiteAdmin(admin.Id, site.Id),
-            UserRoleAssignment.GrantSiteManager(otherManager.Id, otherSite.Id));
+            UserRoleAssignment.GrantSiteRole(otherManager.Id, managerRole, otherSite.Id));
         var world = new World(site, desks, TestData.AddUser(db), TestData.AddUser(db), manager, admin, otherManager);
         await db.SaveChangesAsync();
         return world;

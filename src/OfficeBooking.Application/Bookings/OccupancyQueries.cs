@@ -118,7 +118,7 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
         var day = Resolve(date, Today(zone));
         var (startUtc, endUtc) = Occupancy.DayUtc(day, zone);
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
-        var showHosts = scope.CanManageSite(floor.SiteId);
+        var showHosts = scope.CanManageBookings(floor.SiteId);
         var userId = actor.UserId;
 
         var desks = await CountedDesks()

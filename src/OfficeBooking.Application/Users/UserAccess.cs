@@ -33,6 +33,12 @@ public enum GlobalAdminGrant
 /// <param name="ManagedSiteIds">Sites where the user is Site Manager only (never one of <paramref name="AdminSiteIds"/>).</param>
 public sealed record UserAccess(GlobalAdminGrant GlobalAdmin, IReadOnlyList<Guid> AdminSiteIds, IReadOnlyList<Guid> ManagedSiteIds)
 {
+    /// <summary>
+    /// Sites where the user is Power User only (ADR-053) – never one of <see cref="AdminSiteIds"/> or
+    /// <see cref="ManagedSiteIds"/> (the highest site role wins).
+    /// </summary>
+    public IReadOnlyList<Guid> PowerUserSiteIds { get; init; } = [];
+
     /// <summary>Regular user (no admin role).</summary>
     public static readonly UserAccess None = new(GlobalAdminGrant.None, [], []);
 
@@ -42,10 +48,12 @@ public sealed record UserAccess(GlobalAdminGrant GlobalAdmin, IReadOnlyList<Guid
 
     public bool IsSiteManager => ManagedSiteIds.Count > 0;
 
+    public bool IsPowerUser => PowerUserSiteIds.Count > 0;
+
     /// <summary>
     /// Sites the user may see and book through access grants (T17k, ADR-046) with the last day (site-local, inclusive)
-    /// the access lasts; <c>null</c> = until further notice. Sites the user administers or manages are not listed – they
-    /// are always reachable.
+    /// the access lasts; <c>null</c> = until further notice. Sites where the user holds a site role are always reachable,
+    /// whether listed here or not.
     /// </summary>
     public IReadOnlyDictionary<Guid, DateOnly?> BookingSites { get; init; } = new Dictionary<Guid, DateOnly?>();
 
@@ -153,6 +161,7 @@ public sealed class UserAccessResolver(
 
         var siteIds = SitesWith(roles, AppRole.SiteAdmin);
         var managedSiteIds = SitesWith(roles, AppRole.SiteManager).Except(siteIds).ToList();
+        var powerUserSiteIds = SitesWith(roles, AppRole.PowerUser).Except(siteIds).Except(managedSiteIds).ToList();
 
         if (grant == GlobalAdminGrant.None && IsListed(user.DomainUsername, settings.BootstrapGlobalAdmins))
         {
@@ -174,7 +183,11 @@ public sealed class UserAccessResolver(
             }
         }
 
-        return new UserAccess(grant, siteIds, managedSiteIds) { BookingSites = UserAccess.MergeGrants(bookingGrants) };
+        return new UserAccess(grant, siteIds, managedSiteIds)
+        {
+            PowerUserSiteIds = powerUserSiteIds,
+            BookingSites = UserAccess.MergeGrants(bookingGrants),
+        };
     }
 
     private static List<Guid> SitesWith(IEnumerable<RoleGrant> roles, AppRole role) =>

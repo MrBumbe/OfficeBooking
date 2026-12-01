@@ -20,7 +20,9 @@ public sealed class UserRoleAssignment : AuditableEntity, IAudited
 
     public static UserRoleAssignment GrantSiteManager(Guid userId, Guid siteId) => GrantSiteRole(userId, AppRole.SiteManager, siteId);
 
-    /// <summary>Grants <paramref name="role"/> (Site Admin or Site Manager) on <paramref name="siteId"/>.</summary>
+    public static UserRoleAssignment GrantPowerUser(Guid userId, Guid siteId) => GrantSiteRole(userId, AppRole.PowerUser, siteId);
+
+    /// <summary>Grants <paramref name="role"/> (Site Admin, Site Manager or Power User) on <paramref name="siteId"/>.</summary>
     public static UserRoleAssignment GrantSiteRole(Guid userId, AppRole role, Guid siteId)
     {
         if (!role.IsSiteRole())

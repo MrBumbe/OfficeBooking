@@ -16,10 +16,16 @@ public interface IAccessScope
     IReadOnlySet<Guid> AdministeredSiteIds { get; }
 
     /// <summary>
-    /// Sites where the user is Site Manager only (ADR-032): locations (and later bookings) but not the site's settings,
-    /// policy or administrators. Never contains a site of <see cref="AdministeredSiteIds"/>.
+    /// Sites where the user is Site Manager only (ADR-032, ADR-053): the site's bookings, lists and dashboard – no
+    /// locations, settings, policy or roles. Never contains a site of <see cref="AdministeredSiteIds"/>.
     /// </summary>
     IReadOnlySet<Guid> ManagedSiteIds { get; }
+
+    /// <summary>
+    /// Sites where the user is Power User only (ADR-053): the site's bookings, lists and dashboard. Never contains a
+    /// site of <see cref="AdministeredSiteIds"/> or <see cref="ManagedSiteIds"/>.
+    /// </summary>
+    IReadOnlySet<Guid> PowerUserSiteIds => NoSites.Instance;
 
     /// <summary>
     /// Sites the user may see and book through access grants (T17k, ADR-046), with the last site-local day of the access
@@ -27,6 +33,12 @@ public interface IAccessScope
     /// (<see cref="AccessScopeExtensions.CanBookOnSite"/>).
     /// </summary>
     IReadOnlyDictionary<Guid, DateOnly?> BookingSites => NoBookingSites.Instance;
+}
+
+/// <summary>Shared empty site set.</summary>
+internal static class NoSites
+{
+    public static readonly IReadOnlySet<Guid> Instance = new HashSet<Guid>();
 }
 
 /// <summary>Shared empty grant list.</summary>
@@ -38,11 +50,12 @@ internal static class NoBookingSites
 /// <summary>Checks and query filters based on an <see cref="IAccessScope"/>.</summary>
 public static class AccessScopeExtensions
 {
-    /// <summary>Global Admin, or Site Admin / Site Manager of at least one site (may open the admin area).</summary>
+    /// <summary>Global Admin, or Site Admin / Site Manager / Power User of at least one site (may open the admin area).</summary>
     public static bool IsAnyAdmin(this IAccessScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Count > 0 || scope.ManagedSiteIds.Count > 0;
+        return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Count > 0 || scope.ManagedSiteIds.Count > 0
+               || scope.PowerUserSiteIds.Count > 0;
     }
 
     /// <summary>Global Admin or Site Admin of at least one site (may manage users and roles, booking policies).</summary>
@@ -52,29 +65,39 @@ public static class AccessScopeExtensions
         return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Count > 0;
     }
 
-    /// <summary>Full site administration: settings, booking policy, administrators and managers of the site.</summary>
+    /// <summary>Full site administration: settings, booking policy, booking access, administrators and managers of the site.</summary>
     public static bool CanAdministerSite(this IAccessScope scope, Guid siteId)
     {
         ArgumentNullException.ThrowIfNull(scope);
         return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Contains(siteId);
     }
 
-    /// <summary>Location management (buildings, floors, areas, desks): Site Admins and Site Managers of the site.</summary>
-    public static bool CanManageSite(this IAccessScope scope, Guid siteId)
+    /// <summary>
+    /// Location administration – buildings, floors, areas, desks, floor plans, equipment tags (ADR-053): Site Admins of
+    /// the site and Global Admins only.
+    /// </summary>
+    public static bool CanAdministerLocations(this IAccessScope scope, Guid siteId) => scope.CanAdministerSite(siteId);
+
+    /// <summary>
+    /// Booking management (ADR-053): book for anyone and for guests, always see who booked, cancel/move others'
+    /// bookings, site bookings/people lists and the dashboard – Power Users, Site Managers and Site Admins of the site and
+    /// Global Admins.
+    /// </summary>
+    public static bool CanManageBookings(this IAccessScope scope, Guid siteId)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.CanAdministerSite(siteId) || scope.ManagedSiteIds.Contains(siteId);
+        return scope.CanAdministerSite(siteId) || scope.ManagedSiteIds.Contains(siteId) || scope.PowerUserSiteIds.Contains(siteId);
     }
 
     /// <summary>
     /// Whether the user may see the site and book on the site-local day <paramref name="day"/> (T17k, ADR-046): its
-    /// administrators/managers and Global Admins always; others through a grant that covers the day. For "may the user
-    /// see the site now" pass the site's today.
+    /// administrators, managers and Power Users and Global Admins always; others through a grant that covers the day.
+    /// For "may the user see the site now" pass the site's today.
     /// </summary>
     public static bool CanBookOnSite(this IAccessScope scope, Guid siteId, DateOnly day)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.CanManageSite(siteId)
+        return scope.CanManageBookings(siteId)
                || (scope.BookingSites.TryGetValue(siteId, out var lastDay) && (lastDay is null || day <= lastDay.Value));
     }
 
@@ -89,13 +112,20 @@ public static class AccessScopeExtensions
     }
 
     /// <summary>
-    /// Like <see cref="WhereAdministrable{T}"/>, but also includes the sites the user manages as Site Manager
-    /// (location management, ADR-032).
+    /// Like <see cref="WhereAdministrable{T}"/>, but for booking management (<see cref="CanManageBookings"/>): also the
+    /// sites where the user is Site Manager or Power User (ADR-053).
     /// </summary>
-    public static IQueryable<T> WhereManageable<T>(this IQueryable<T> query, IAccessScope scope, Expression<Func<T, Guid>> siteId)
+    public static IQueryable<T> WhereBookingsManageable<T>(this IQueryable<T> query, IAccessScope scope, Expression<Func<T, Guid>> siteId)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return WhereSiteIn(query, scope.IsGlobalAdmin, scope.AdministeredSiteIds.Union(scope.ManagedSiteIds).ToHashSet(), siteId);
+        return WhereSiteIn(query, scope.IsGlobalAdmin, scope.BookingManagedSiteIds(), siteId);
+    }
+
+    /// <summary>Sites (besides "all" for Global Admins) where <see cref="CanManageBookings"/> holds.</summary>
+    public static IReadOnlySet<Guid> BookingManagedSiteIds(this IAccessScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.AdministeredSiteIds.Union(scope.ManagedSiteIds).Union(scope.PowerUserSiteIds).ToHashSet();
     }
 
     private static IQueryable<T> WhereSiteIn<T>(IQueryable<T> query, bool all, IReadOnlySet<Guid> siteIds, Expression<Func<T, Guid>> siteId)

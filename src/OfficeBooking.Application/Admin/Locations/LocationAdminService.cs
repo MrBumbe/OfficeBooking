@@ -12,8 +12,8 @@ namespace OfficeBooking.Application.Admin.Locations;
 /// Administration of the location hierarchy: sites and buildings (T10), floors, areas and desks (T11, partial file
 /// <c>LocationAdminService.Hierarchy.cs</c>). Every operation is checked against <see cref="IAccessScope"/> with the
 /// site id read from the database: Global Admins manage every site and alone may create sites; Site Admins manage
-/// their own sites and everything on them; Site Managers (ADR-032) see their sites and manage everything below the site
-/// (buildings, floors, areas, desks) but not the site's own settings or active state. Sites are only deactivated; buildings, floors, areas and desks may be
+/// their own sites and everything on them. Site Managers and Power Users have no location administration (ADR-053).
+/// Sites are only deactivated; buildings, floors, areas and desks may be
 /// deleted while nothing references them (no children, desks never booked), otherwise deactivated (ADR-011, ADR-030).
 /// </summary>
 public partial interface ILocationAdminService
@@ -56,7 +56,7 @@ public sealed partial class LocationAdminService(
 
     public async Task<IReadOnlyList<SiteListItem>> ListSitesAsync(bool includeInactive, CancellationToken cancellationToken = default)
     {
-        var sites = db.Sites.AsNoTracking().WhereManageable(scope, s => s.Id);
+        var sites = db.Sites.AsNoTracking().WhereAdministrable(scope, s => s.Id);
         if (!includeInactive)
         {
             sites = sites.Where(s => s.IsActive);
@@ -385,8 +385,8 @@ public sealed partial class LocationAdminService(
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Scope check for a site: <paramref name="requireAdmin"/> for the site's own settings (Site Admin), otherwise
-    /// location management (Site Admin or Site Manager).
+    /// Scope check for a site: <paramref name="requireAdmin"/> for the site's own settings, otherwise location
+    /// administration (both Site Admin or Global Admin since ADR-053; kept apart so the rules can diverge again).
     /// </summary>
     private AdminResult CheckSite(Site? site, string? action = null, bool requireAdmin = false)
     {
@@ -395,7 +395,7 @@ public sealed partial class LocationAdminService(
             return AdminResult.NotFound();
         }
 
-        if (requireAdmin ? !scope.CanAdministerSite(site.Id) : !scope.CanManageSite(site.Id))
+        if (requireAdmin ? !scope.CanAdministerSite(site.Id) : !scope.CanAdministerLocations(site.Id))
         {
             LogForbidden(action ?? "ViewSite", site.Id);
             return AdminResult.Forbidden();
@@ -411,7 +411,7 @@ public sealed partial class LocationAdminService(
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanManageSite(building.SiteId))
+        if (!scope.CanAdministerLocations(building.SiteId))
         {
             LogForbidden(action ?? "ViewBuilding", building.SiteId);
             return AdminResult.Forbidden();
@@ -517,7 +517,7 @@ public sealed partial class LocationAdminService(
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanManageSite(siteId.Value))
+        if (!scope.CanAdministerLocations(siteId.Value))
         {
             LogForbidden(action, siteId);
             return AdminResult.Forbidden();

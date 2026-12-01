@@ -94,7 +94,7 @@ public sealed class FloorPlanQueries(IAppDbContext db, IAccessScope scope, ICloc
 
     /// <summary>Managers of the site always (editor); others when the plan is active and they reach the site (T17k).</summary>
     private bool IsVisible(PlanRow plan) =>
-        scope.CanManageSite(plan.SiteId) || (plan.Active && SiteReach.CanReach(scope, plan.SiteId, plan.TimeZoneId, clock.UtcNow));
+        scope.CanManageBookings(plan.SiteId) || (plan.Active && SiteReach.CanReach(scope, plan.SiteId, plan.TimeZoneId, clock.UtcNow));
 
     /// <summary>Filter <paramref name="plans"/> before this projection (a constructor projection cannot be filtered in SQL).</summary>
     private IQueryable<PlanRow> PlansWithFloor(IQueryable<Domain.Locations.FloorPlan> plans) =>

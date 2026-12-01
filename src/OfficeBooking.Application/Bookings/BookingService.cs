@@ -80,7 +80,7 @@ public sealed partial class BookingService(
         var forSelf = userId == actorId && guest is null;
 
         // Guest bookings (ADR-048) and bookings for other users: only managers of the desk's site.
-        if (!forSelf && !scope.CanManageSite(desk.SiteId))
+        if (!forSelf && !scope.CanManageBookings(desk.SiteId))
         {
             LogDenied(action, desk.SiteId);
             return BookingResult.Forbidden(guest is null
@@ -264,7 +264,7 @@ public sealed partial class BookingService(
         using var __ = logger.BeginOperation(Module, action, desk.SiteId);
 
         // A manager moving someone else's booking must also manage the target site; the owner may move it anywhere.
-        if (!forSelf && !scope.CanManageSite(desk.SiteId))
+        if (!forSelf && !scope.CanManageBookings(desk.SiteId))
         {
             LogDenied(action, desk.SiteId);
             return BookingResult.Forbidden("You can only move this booking to desks on sites you manage.");

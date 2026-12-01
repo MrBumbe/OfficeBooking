@@ -580,7 +580,7 @@
 
 ## Phase 4b – Role model v2: Power User, Site Manager, Group Manager (ADR-053)
 
-- [ ] **T26 – Power User role + Site Manager without location admin** *(deps: T13, T17n, T21; ADR-053)*
+- [x] **T26 – Power User role + Site Manager without location admin** *(deps: T13, T17n, T21; ADR-053)*
   - New per-site role `PowerUser` (users + AD groups, like Site Manager): book for anyone/guests on the site, always see
     names, cancel/move, Site bookings + People lists, dashboard (overview).
   - Site Manager loses location administration (buildings, floors, areas, desks, floor plan editor, tags) → Site Admin
@@ -590,6 +590,12 @@
   - Update ARCHITECTURE/SECURITY role sections (SECURITY.md §roles), REQUIREMENTS already updated.
   - **Done when:** allowed + forbidden tests per role for locations, bookings for others/guests, lists, dashboard;
     existing Site Manager tests adjusted (location pages now 403); GUI desktop + mobile per role.
+  - Done 2026-12-01 (ADR-053 implementation note): `AppRole.PowerUser`, migration `PowerUserRole`, claim
+    `ob:power_user_site`, `CanManageBookings` / `CanAdministerLocations` (`CanManageSite` removed), whole `/Admin/Sites`
+    folder Site Admin+, admin menu group "Bookings". Highest site role wins when AD groups give several.
+    Tests: 166 domain, 181 application, 594 integration (booking-role tests run for Site Manager AND Power User).
+  - Follow-up for T27: `/Admin/Sites` is now Site Admin only – the team pages for Site Managers need their own folder
+    (e.g. `/Admin/Teams`) or a page-level exception.
 
 - [ ] **T27 – Teams and the Group Manager** *(deps: T26; ADR-053)*
   - Domain/DB: team (site, Group Manager user, name optional) + members (user or AD group by SID), audited; migration +

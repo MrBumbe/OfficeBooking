@@ -114,8 +114,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
 | `desks` | Bookable resource; `note` = optional plain-text note for the booking dialog (T17f, max 500) | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
 | `users` | AD users, provisioned on first request | `ix_users_object_sid` unique, `ix_users_normalized_domain_username` (not unique – usernames can be renamed/reused) |
-| `user_role_assignments` | SiteAdmin / SiteManager per site, GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
-| `role_group_mappings` | AD group → GlobalAdmin, or SiteAdmin / SiteManager of a site (T13) | `ix_role_group_mappings_normalized_group_name_role_site_id` unique **NULLS NOT DISTINCT**, `ix_role_group_mappings_site_id` |
+| `user_role_assignments` | SiteAdmin / SiteManager / PowerUser per site, GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
+| `role_group_mappings` | AD group → GlobalAdmin, or SiteAdmin / SiteManager / PowerUser of a site (T13, T26) | `ix_role_group_mappings_normalized_group_name_role_site_id` unique **NULLS NOT DISTINCT**, `ix_role_group_mappings_site_id` |
 | `site_access_grants` | Who can see and book a site (T17k, ADR-046): an AD group (`group_name`/`normalized_group_name`) **or** a user (`user_id`); `last_day` (site-local date, inclusive) or NULL = until further notice. Sites without rows are closed except to their admins/managers. Audited, hard-deleted on removal | `ix_site_access_grants_site_id_user_id` unique, `ix_site_access_grants_site_id_normalized_group_name` unique (NULLs distinct – the other kind's column is NULL), `ix_site_access_grants_user_id`, `ix_site_access_grants_normalized_group_name` |
 | `bookings` | Half-open interval `[start_utc, end_utc)`; `guest_name` (+ optional `guest_company`, max 100 each) set = booking for an external guest, `user_id` = the internal host (T17m, ADR-048); after the guest data retention period `guest_name` = `(anonymised)` and `guest_company` NULL (T20, ADR-051) | `ix_bookings_desk_id_start_utc`, `ix_bookings_user_id_start_utc`, exclusion constraints below |
 | `booking_policies` | Global default (`site_id NULL`) + per-site overrides | `ix_booking_policies_site_id` unique **NULLS NOT DISTINCT** → exactly one global default |
@@ -137,7 +137,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `ex_bookings_desk_overlap` | bookings | `EXCLUDE USING gist (desk_id WITH =, tstzrange(start_utc, end_utc, '[)') WITH &&) WHERE (status = 'Active')` | `23P01` → `BookingConflictException(Desk)` |
 | `ex_bookings_user_overlap` | bookings | same on `user_id` – **always on** (product owner 2026-11-24), `WHERE (status = 'Active' AND guest_name IS NULL)`: guest bookings are exempt, a host may hold several guest desks at once (T17m, ADR-048) | `23P01` → `BookingConflictException(User)` |
 | `ck_bookings_interval` | bookings | `start_utc < end_utc` | – |
-| `ck_user_role_assignments_scope` | user_role_assignments | GlobalAdmin ⇔ `site_id IS NULL`, SiteAdmin/SiteManager ⇔ `site_id IS NOT NULL` (T13) | – |
+| `ck_user_role_assignments_scope` | user_role_assignments | GlobalAdmin ⇔ `site_id IS NULL`, SiteAdmin/SiteManager/PowerUser ⇔ `site_id IS NOT NULL` (T13, T26; same check `ck_role_group_mappings_scope`) | – |
 | `ck_role_group_mappings_scope` | role_group_mappings | same rule as above | – |
 | `ck_desks_capacity` | desks | `capacity >= 1` | – |
 | any unique index | – | – | `23505` → `UniqueConstraintViolationException(ConstraintName)` |
@@ -178,5 +178,6 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   `sites.plan_desk_fill varchar(32) not null`, existing rows default `Translucent`), `SiteAccessGrants` (T17k: table
   `site_access_grants`; **no rows are created – existing sites are closed after the migration until grants are added**,
   see ADR-046 rollout), `GuestBookings` (T17m: `bookings.guest_name`/`guest_company`, user overlap constraint
-  re-created with `guest_name IS NULL`; Down fails while a host has overlapping active guest bookings).
+  re-created with `guest_name IS NULL`; Down fails while a host has overlapping active guest bookings), `PowerUserRole`
+  (T26: role scope checks accept `PowerUser`; Down fails while PowerUser rows exist).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

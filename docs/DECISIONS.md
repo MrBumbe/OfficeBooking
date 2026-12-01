@@ -1134,6 +1134,14 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** new tables for teams/team members (audited), new role values in `user_role_assignments`, new claims
   and `IAccessScope` members (team member ids per site), `BookedByVisibility` and the booking service gain a team check.
   ARCHITECTURE/SECURITY role sections and REQUIREMENTS are updated in T26.
+- **Implementation (T26, 2026-12-01):** `AppRole.PowerUser = 4` (migration `PowerUserRole` widens the role scope checks),
+  claim `ob:power_user_site`, `IAccessScope.PowerUserSiteIds`. `CanManageSite`/`WhereManageable` were removed and every
+  caller moved to `CanManageBookings`/`WhereBookingsManageable` (bookings, lists, dashboard, booking user lookup, names,
+  site reach) or `CanAdministerLocations`/`WhereAdministrable` (location, floor plan and equipment services). The whole
+  `/Admin/Sites` folder now requires `RequireSiteOrGlobalAdmin`. Several site roles on one site (through AD groups) →
+  the highest wins (Site Admin > Site Manager > Power User). Admin start page/menu: new group "Bookings" (Site bookings,
+  Dashboard – Power User and up); "Locations" is Site Admin and up. Until T27/T28 Site Manager and Power User have the
+  same rights.
 
 ## Open questions (to clarify with product owner)
 

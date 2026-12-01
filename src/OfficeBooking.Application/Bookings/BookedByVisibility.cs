@@ -12,7 +12,7 @@ public static class BookedByVisibility
     public static bool CanSeeNames(IAccessScope scope, Guid siteId, bool siteShowsBookedBy)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return siteShowsBookedBy || scope.CanManageSite(siteId);
+        return siteShowsBookedBy || scope.CanManageBookings(siteId);
     }
 
     /// <summary>

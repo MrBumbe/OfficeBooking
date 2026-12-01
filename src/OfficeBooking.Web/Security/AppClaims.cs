@@ -23,6 +23,9 @@ public static class AppClaimTypes
     /// <summary>Id of a site the user manages as Site Manager only (one claim per site, ADR-032).</summary>
     public const string ManagedSite = "ob:managed_site";
 
+    /// <summary>Id of a site where the user is Power User only (one claim per site, ADR-053).</summary>
+    public const string PowerUserSite = "ob:power_user_site";
+
     /// <summary>
     /// Site the user may book through an access grant (T17k): <c>siteId</c> or <c>siteId|yyyy-MM-dd</c> with the last day.
     /// </summary>
@@ -40,15 +43,18 @@ public static class AppRoles
     public const string SiteAdmin = "SiteAdmin";
 
     public const string SiteManager = "SiteManager";
+
+    public const string PowerUser = "PowerUser";
 }
 
 /// <summary>Highest administrative role of a user – decides which admin sections are shown.</summary>
 public enum AdminLevel
 {
     None = 0,
-    SiteManager = 1,
-    SiteAdmin = 2,
-    GlobalAdmin = 3,
+    PowerUser = 1,
+    SiteManager = 2,
+    SiteAdmin = 3,
+    GlobalAdmin = 4,
 }
 
 /// <summary>Convenience accessors for the signed-in user.</summary>
@@ -74,7 +80,7 @@ public static class ClaimsPrincipalExtensions
         return principal.HasClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin);
     }
 
-    /// <summary>Global Admin, or Site Admin / Site Manager of at least one site (may open the admin area).</summary>
+    /// <summary>Global Admin, or Site Admin / Site Manager / Power User of at least one site (may open the admin area).</summary>
     public static bool IsAnyAdmin(this ClaimsPrincipal principal) => principal.GetAdminLevel() != AdminLevel.None;
 
     /// <summary>Highest administrative role carried in the claims of a provisioned user.</summary>
@@ -89,6 +95,7 @@ public static class ClaimsPrincipalExtensions
         return principal.IsGlobalAdmin() ? AdminLevel.GlobalAdmin
             : principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteAdmin) ? AdminLevel.SiteAdmin
             : principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteManager) ? AdminLevel.SiteManager
+            : principal.HasClaim(AppClaimTypes.Role, AppRoles.PowerUser) ? AdminLevel.PowerUser
             : AdminLevel.None;
     }
 
@@ -97,6 +104,9 @@ public static class ClaimsPrincipalExtensions
 
     /// <summary>Sites where the user is Site Manager only.</summary>
     public static IReadOnlySet<Guid> GetManagedSiteIds(this ClaimsPrincipal principal) => SiteIds(principal, AppClaimTypes.ManagedSite);
+
+    /// <summary>Sites where the user is Power User only.</summary>
+    public static IReadOnlySet<Guid> GetPowerUserSiteIds(this ClaimsPrincipal principal) => SiteIds(principal, AppClaimTypes.PowerUserSite);
 
     private static HashSet<Guid> SiteIds(ClaimsPrincipal principal, string claimType)
     {

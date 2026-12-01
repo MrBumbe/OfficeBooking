@@ -59,15 +59,17 @@ public class OccupancyPageTests(PostgresWebApplicationFactory factory)
         Assert.Contains(">You</span>", html, StringComparison.Ordinal); // own booking is still shown
     }
 
-    [Fact]
-    public async Task Page_ShowsNamesToTheSitesManager_WhenTheSiteHidesThem()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Page_ShowsNamesToTheSitesManager_WhenTheSiteHidesThem(AppRole managerRole)
     {
         var world = await ArrangeAsync(showBookedBy: false);
         string manager;
         await using (var _ = Arrange(out var db))
         {
             var user = TestData.AddUser(db);
-            db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteManager(user.Id, world.Site.Id));
+            db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteRole(user.Id, managerRole, world.Site.Id));
             await db.SaveChangesAsync();
             manager = user.DomainUsername;
         }

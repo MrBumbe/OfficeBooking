@@ -7,7 +7,7 @@ namespace OfficeBooking.Application.Bookings;
 
 /// <summary>
 /// Finds the person a manager books for (T17m, ADR-048): a colleague, or the host of a guest. Only managers of the site
-/// (Site Managers, Site Admins, Global Admins – <c>CanManageSite</c>) get results; only active users
+/// (Power Users, Site Managers, Site Admins, Global Admins – <c>CanManageBookings</c>) get results; only active users
 /// who signed in at least once exist. Results carry the display name and sign-in name only (no e-mail).
 /// </summary>
 public interface IBookingUserLookup
@@ -40,7 +40,7 @@ public sealed class BookingUserLookup(IAppDbContext db, IAccessScope scope) : IB
     public async Task<IReadOnlyList<BookingUserOption>> SearchAsync(Guid siteId, string? term, CancellationToken cancellationToken = default)
     {
         var trimmed = term?.Trim();
-        if (!scope.CanManageSite(siteId) || trimmed is null || trimmed.Length < MinTermLength)
+        if (!scope.CanManageBookings(siteId) || trimmed is null || trimmed.Length < MinTermLength)
         {
             return [];
         }
@@ -69,7 +69,7 @@ public sealed class BookingUserLookup(IAppDbContext db, IAccessScope scope) : IB
             .Select(d => (Guid?)d.SiteId)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (siteId is not { } site || !scope.CanManageSite(site))
+        if (siteId is not { } site || !scope.CanManageBookings(site))
         {
             return null;
         }

@@ -28,8 +28,8 @@ public sealed record EquipmentTagDetails(Guid Id, Guid SiteId, string SiteName, 
 public sealed record EquipmentOption(Guid Id, string Name, bool IsActive);
 
 /// <summary>
-/// Per-site equipment tags (T17f, ADR-041). Same access as the location hierarchy (ADR-032): Global Admins, Site Admins
-/// and Site Managers of the site (<c>CanManageSite</c>), with the site read from the database.
+/// Per-site equipment tags (T17f, ADR-041). Same access as the location hierarchy (ADR-053): Global Admins and Site Admins
+/// of the site (<c>CanAdministerLocations</c>), with the site read from the database.
 /// Tags are deleted while no desk uses them, otherwise deactivated. Desks are tagged through
 /// <see cref="ILocationAdminService.CreateDeskAsync"/>/<see cref="ILocationAdminService.UpdateDeskAsync"/>.
 /// </summary>
@@ -278,7 +278,7 @@ public sealed partial class EquipmentAdminService(
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanManageSite(siteId.Value))
+        if (!scope.CanAdministerLocations(siteId.Value))
         {
             using var _ = logger.BeginOperation(Module, action, siteId);
             LogForbidden(action, siteId);

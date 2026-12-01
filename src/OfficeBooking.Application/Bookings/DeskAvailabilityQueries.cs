@@ -136,7 +136,7 @@ public sealed class DeskAvailabilityQueries(
                     where b.Id == ignoredId
                     select new { b.Id, b.UserId, IsGuest = b.GuestName != null, d.SiteId })
                 .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false) is { } found && (found.UserId == actorId || scope.CanManageSite(found.SiteId))
+                .ConfigureAwait(false) is { } found && (found.UserId == actorId || scope.CanManageBookings(found.SiteId))
                 ? found
                 : null
             : null;
@@ -172,7 +172,7 @@ public sealed class DeskAvailabilityQueries(
         }
 
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
-        var showHosts = scope.CanManageSite(floor.SiteId);
+        var showHosts = scope.CanManageBookings(floor.SiteId);
         var rows = await (
                 from b in db.Bookings.AsNoTracking()
                 join d in db.Desks on b.DeskId equals d.Id
@@ -319,7 +319,7 @@ public sealed class DeskAvailabilityQueries(
 
     /// <summary>A grant with a last day (T17k) shortens the bookable window for this user – managers are not limited.</summary>
     private BookingOptions LimitToAccess(BookingOptions options, Guid siteId) =>
-        !scope.CanManageSite(siteId)
+        !scope.CanManageBookings(siteId)
         && scope.BookingSites.TryGetValue(siteId, out var lastDay) && lastDay is { } accessEnds
         && accessEnds < options.LastDate
             ? options with { LastDate = accessEnds < options.Today ? options.Today : accessEnds }

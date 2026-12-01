@@ -11,11 +11,15 @@ public static class AppPolicies
     public const string RequireGlobalAdmin = "RequireGlobalAdmin";
 
     /// <summary>
-    /// Provisioned user who is Global Admin, or Site Admin / Site Manager of at least one site. Protects <c>/Admin</c>.
+    /// Provisioned user who is Global Admin, or Site Admin / Site Manager / Power User of at least one site. Protects
+    /// <c>/Admin</c>.
     /// </summary>
     public const string RequireAnyAdmin = "RequireAnyAdmin";
 
-    /// <summary>Global Admin or Site Admin of at least one site (not Site Manager): users &amp; roles, booking policies.</summary>
+    /// <summary>
+    /// Global Admin or Site Admin of at least one site (not Site Manager / Power User): users &amp; roles, booking
+    /// policies, locations (ADR-053).
+    /// </summary>
     public const string RequireSiteOrGlobalAdmin = "RequireSiteOrGlobalAdmin";
 }
 
@@ -65,6 +69,7 @@ public sealed class ClaimsAccessScope : IAccessScope
         {
             AdministeredSiteIds = new HashSet<Guid>();
             ManagedSiteIds = new HashSet<Guid>();
+            PowerUserSiteIds = new HashSet<Guid>();
             BookingSites = new Dictionary<Guid, DateOnly?>();
             return;
         }
@@ -72,6 +77,7 @@ public sealed class ClaimsAccessScope : IAccessScope
         IsGlobalAdmin = principal.IsGlobalAdmin();
         AdministeredSiteIds = principal.GetAdminSiteIds();
         ManagedSiteIds = principal.GetManagedSiteIds().Except(AdministeredSiteIds).ToHashSet();
+        PowerUserSiteIds = principal.GetPowerUserSiteIds().Except(AdministeredSiteIds).Except(ManagedSiteIds).ToHashSet();
         BookingSites = principal.GetBookingSites();
     }
 
@@ -83,6 +89,8 @@ public sealed class ClaimsAccessScope : IAccessScope
     public IReadOnlySet<Guid> AdministeredSiteIds { get; }
 
     public IReadOnlySet<Guid> ManagedSiteIds { get; }
+
+    public IReadOnlySet<Guid> PowerUserSiteIds { get; }
 }
 
 /// <summary>Registration of roles, policies and <see cref="IAccessScope"/>.</summary>
@@ -104,7 +112,7 @@ public static class AuthorizationSetup
             .AddPolicy(AppPolicies.RequireAnyAdmin, p => p
                 .RequireAuthenticatedUser()
                 .RequireClaim(AppClaimTypes.UserId)
-                .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin, AppRoles.SiteAdmin, AppRoles.SiteManager))
+                .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin, AppRoles.SiteAdmin, AppRoles.SiteManager, AppRoles.PowerUser))
             .AddPolicy(AppPolicies.RequireSiteOrGlobalAdmin, p => p
                 .RequireAuthenticatedUser()
                 .RequireClaim(AppClaimTypes.UserId)

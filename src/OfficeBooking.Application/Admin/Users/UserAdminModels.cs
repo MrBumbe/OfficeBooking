@@ -16,7 +16,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSi
 
 /// <summary>A row of the user list.</summary>
 /// <remarks>
-/// <para><c>SiteRoleCount</c>: Site Admin / Site Manager assignments on sites in the viewer's scope.</para>
+/// <para><c>SiteRoleCount</c>: Site role assignments (Site Admin / Site Manager / Power User) on sites in the viewer's scope.</para>
 /// </remarks>
 public sealed record UserListItem(
     Guid Id,

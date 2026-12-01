@@ -62,27 +62,48 @@ public class AccessRulesTests
     }
 
     [Fact]
-    public void SiteManager_ManagesLocationsOfAssignedSites_ButDoesNotAdministerThem()
+    public void SiteManager_ManagesBookingsOfAssignedSites_ButNotLocationsOrAdministration()
     {
         var scope = new Scope(false, [], [Beta]);
 
         Assert.True(scope.IsAnyAdmin());
         Assert.False(scope.IsSiteOrGlobalAdmin());
-        Assert.True(scope.CanManageSite(Beta));
-        Assert.False(scope.CanManageSite(Alpha));
+        Assert.True(scope.CanManageBookings(Beta));
+        Assert.False(scope.CanManageBookings(Alpha));
+        Assert.False(scope.CanAdministerLocations(Beta));
         Assert.False(scope.CanAdministerSite(Beta));
+        Assert.True(scope.CanBookOnSite(Beta, new DateOnly(2030, 1, 1)));
         Assert.Empty(Sites().WhereAdministrable(scope, s => s.SiteId));
-        Assert.All(Sites().WhereManageable(scope, s => s.SiteId), s => Assert.Equal(Beta, s.SiteId));
+        Assert.All(Sites().WhereBookingsManageable(scope, s => s.SiteId), s => Assert.Equal(Beta, s.SiteId));
     }
 
     [Fact]
-    public void SiteAdmin_ManagesOwnSites_AndManagedSitesAreAdded()
+    public void PowerUser_ManagesBookingsOfAssignedSites_ButNotLocationsOrAdministration()
+    {
+        var scope = new Scope(false, [], [], [Alpha]);
+
+        Assert.True(scope.IsAnyAdmin());
+        Assert.False(scope.IsSiteOrGlobalAdmin());
+        Assert.True(scope.CanManageBookings(Alpha));
+        Assert.False(scope.CanManageBookings(Beta));
+        Assert.False(scope.CanAdministerLocations(Alpha));
+        Assert.False(scope.CanAdministerSite(Alpha));
+        Assert.True(scope.CanBookOnSite(Alpha, new DateOnly(2030, 1, 1)));
+        Assert.False(scope.CanBookOnSite(Beta, new DateOnly(2030, 1, 1)));
+        Assert.Empty(Sites().WhereAdministrable(scope, s => s.SiteId));
+        Assert.Equal(2, Sites().WhereBookingsManageable(scope, s => s.SiteId).Count());
+    }
+
+    [Fact]
+    public void SiteAdmin_AdministersLocationsOfOwnSites_AndBookingSitesAreAdded()
     {
         var scope = new Scope(false, [Alpha], [Beta]);
 
         Assert.True(scope.IsSiteOrGlobalAdmin());
-        Assert.True(scope.CanManageSite(Alpha));
-        Assert.Equal(3, Sites().WhereManageable(scope, s => s.SiteId).Count());
+        Assert.True(scope.CanManageBookings(Alpha));
+        Assert.True(scope.CanAdministerLocations(Alpha));
+        Assert.False(scope.CanAdministerLocations(Beta));
+        Assert.Equal(3, Sites().WhereBookingsManageable(scope, s => s.SiteId).Count());
         Assert.Equal(2, Sites().WhereAdministrable(scope, s => s.SiteId).Count());
     }
 
@@ -91,8 +112,9 @@ public class AccessRulesTests
     {
         var scope = new Scope(true);
 
-        Assert.True(scope.CanManageSite(Beta));
-        Assert.Equal(3, Sites().WhereManageable(scope, s => s.SiteId).Count());
+        Assert.True(scope.CanManageBookings(Beta));
+        Assert.True(scope.CanAdministerLocations(Beta));
+        Assert.Equal(3, Sites().WhereBookingsManageable(scope, s => s.SiteId).Count());
     }
 
     [Theory]
@@ -105,12 +127,14 @@ public class AccessRulesTests
     private static IQueryable<(Guid SiteId, string Name)> Sites() =>
         new[] { (Alpha, "a1"), (Alpha, "a2"), (Beta, "b1") }.AsQueryable();
 
-    private sealed class Scope(bool isGlobalAdmin, Guid[] siteIds, Guid[] managedSiteIds) : IAccessScope
+    private sealed class Scope(bool isGlobalAdmin, Guid[] siteIds, Guid[] managedSiteIds, Guid[]? powerUserSiteIds = null) : IAccessScope
     {
         public Scope(bool isGlobalAdmin, params Guid[] siteIds)
             : this(isGlobalAdmin, siteIds, [])
         {
         }
+
+        public IReadOnlySet<Guid> PowerUserSiteIds { get; } = (powerUserSiteIds ?? []).ToHashSet();
 
         public bool IsGlobalAdmin { get; } = isGlobalAdmin;
 

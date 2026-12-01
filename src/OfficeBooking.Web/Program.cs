@@ -17,13 +17,13 @@ builder.AddAppLogging();
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AuthorizeFolder("/Admin", AppPolicies.RequireAnyAdmin);
-    // Not for Site Managers (ADR-032); the services check the site scope as well.
+    // Not for Site Managers / Power Users (ADR-032; ADR-053: locations are Site Admin only); the services check the
+    // site scope as well.
     o.Conventions.AuthorizeFolder("/Admin/Users", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Policies", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Logs", AppPolicies.RequireSiteOrGlobalAdmin);
     o.Conventions.AuthorizeFolder("/Admin/Audit", AppPolicies.RequireSiteOrGlobalAdmin);
-    o.Conventions.AuthorizePage("/Admin/Sites/Access", AppPolicies.RequireSiteOrGlobalAdmin);
-    o.Conventions.AuthorizePage("/Admin/Sites/BookingAccess", AppPolicies.RequireSiteOrGlobalAdmin);
+    o.Conventions.AuthorizeFolder("/Admin/Sites", AppPolicies.RequireSiteOrGlobalAdmin);
 });
 builder.Services.AddHealthChecks();
 // Before AddInfrastructure: registers the signed-in ICurrentActor (Infrastructure only TryAdds the system actor).

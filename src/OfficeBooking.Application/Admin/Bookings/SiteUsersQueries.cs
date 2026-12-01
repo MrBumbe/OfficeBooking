@@ -13,8 +13,8 @@ namespace OfficeBooking.Application.Admin.Bookings;
 
 /// <summary>
 /// Users who can book on a site (T17n, ADR-049) and how they reach it: an AD group with a booking access grant, an own
-/// grant, or a role (Site Admin / Site Manager of the site, Global Admin – assigned or through a group). Read only, for the
-/// site's Site Managers, Site Admins and Global Admins.
+/// grant, or a role (Site Admin / Site Manager / Power User of the site, Global Admin – assigned or through a group). Read
+/// only, for the site's Power Users, Site Managers, Site Admins and Global Admins.
 /// </summary>
 /// <remarks>
 /// Only users who signed in once exist in the app, so group members are the directory's members matched against the
@@ -53,7 +53,7 @@ public sealed partial class SiteUsersQueries(
             return AdminResult<SiteUsersList>.From(AdminResult.NotFound());
         }
 
-        if (!scope.CanManageSite(site.Id))
+        if (!scope.CanManageBookings(site.Id))
         {
             LogForbidden("ViewSiteUsers", site.Id);
             return AdminResult<SiteUsersList>.From(AdminResult.Forbidden());
@@ -209,6 +209,7 @@ public sealed partial class SiteUsersQueries(
         AppRole.GlobalAdmin => "Global Admin",
         AppRole.SiteAdmin => "Site Admin",
         AppRole.SiteManager => "Site Manager",
+        AppRole.PowerUser => "Power User",
         _ => role.ToString(),
     };
 

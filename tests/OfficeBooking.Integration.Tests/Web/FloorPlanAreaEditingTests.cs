@@ -208,20 +208,28 @@ public partial class FloorPlanTests
         Assert.False(await QueryAsync(db => db.Areas.AnyAsync(a => a.Name == "Forbidden zone" || a.Name == "Renamed by outsider")));
     }
 
-    [Fact]
-    public async Task SaveLayout_SiteManagerOfTheSite_MayCreateAndRenameAreas()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task SaveLayout_BookingRolesOfTheSite_AreForbidden(AppRole role)
     {
+        // Floor plans are location administration – Site Admin only since ADR-053.
         var site = await NewSiteAsync(deskCount: 0);
-        var manager = await AddUserWithRoleAsync(u => UserRoleAssignment.GrantSiteManager(u, site.SiteId));
+        var manager = await AddUserWithRoleAsync(u => UserRoleAssignment.GrantSiteRole(u, role, site.SiteId));
         using var admin = new PageClient(factory, site.Admin);
         await UploadAsync(admin, site, TestImages.Png(400, 300));
+        var rowVersion = RowVersionOf(await admin.GetPageAsync(PlanPath(site)));
         using var client = new PageClient(factory, manager);
+        var token = await client.GetPageAsync("/");
 
-        var page = await SaveLayoutAsync(client, site, AreaLayout(newAreas: [(Guid.NewGuid(), "Managers corner")], renames: [(site.AreaId, "Entrance")]));
+        var page = await client.GetAsync(PlanPath(site));
+        var post = await client.PostAsync($"{PlanPath(site)}?handler=SaveLayout", token,
+            ("layout", AreaLayout(newAreas: [(Guid.NewGuid(), "Managers corner")], renames: [(site.AreaId, "Entrance")])), ("rowVersion", rowVersion));
 
-        Assert.Contains("1 area created, 1 area renamed.", page, StringComparison.Ordinal);
-        Assert.True(await QueryAsync(db => db.Areas.AnyAsync(a => a.FloorId == site.FloorId && a.Name == "Managers corner")));
-        Assert.True(await QueryAsync(db => db.Areas.AnyAsync(a => a.Id == site.AreaId && a.Name == "Entrance")));
+        Assert.Equal(HttpStatusCode.Forbidden, page.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, post.Status);
+        Assert.False(await QueryAsync(db => db.Areas.AnyAsync(a => a.FloorId == site.FloorId && a.Name == "Managers corner")));
+        Assert.False(await QueryAsync(db => db.Areas.AnyAsync(a => a.Id == site.AreaId && a.Name == "Entrance")));
     }
 
     [Fact]

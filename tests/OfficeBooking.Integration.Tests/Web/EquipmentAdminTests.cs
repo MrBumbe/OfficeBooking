@@ -23,7 +23,7 @@ public class EquipmentAdminTests(PostgresWebApplicationFactory factory)
     // ---- tag list ------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task EquipmentPage_AllowedForSiteAdminAndManager_ForbiddenForForeignAdminAndUsers()
+    public async Task EquipmentPage_AllowedForSiteAdmin_ForbiddenForManagerForeignAdminAndUsers()
     {
         var site = await NewSiteAsync();
         var other = await NewSiteAsync();
@@ -36,24 +36,29 @@ public class EquipmentAdminTests(PostgresWebApplicationFactory factory)
 
         var page = await admin.GetPageAsync($"/Admin/Sites/{site.SiteId}/Equipment");
         Assert.Contains("data-tag-name=\"Dual monitors\"", page, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync($"/Admin/Sites/{site.SiteId}/Equipment")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync($"/Admin/Sites/{site.SiteId}/Equipment")).Status); // ADR-053
         Assert.Equal(HttpStatusCode.Forbidden, (await foreign.GetAsync($"/Admin/Sites/{site.SiteId}/Equipment")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync($"/Admin/Sites/{site.SiteId}/Equipment")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/Admin/Sites/{Guid.CreateVersion7()}/Equipment")).Status);
 
-        // Site details links to the list – also for Site Managers, who have no other site actions.
-        Assert.Contains("data-testid=\"site-equipment\"", await manager.GetPageAsync($"/Admin/Sites/Details/{site.SiteId}"), StringComparison.Ordinal);
+        // Site details links to the list.
+        Assert.Contains("data-testid=\"site-equipment\"", await admin.GetPageAsync($"/Admin/Sites/Details/{site.SiteId}"), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task CreateTag_SiteManager_CreatesAuditedTag_AndRejectsCaseInsensitiveDuplicate()
+    public async Task CreateTag_SiteAdmin_CreatesAuditedTag_AndRejectsCaseInsensitiveDuplicate_SiteManagerIsForbidden()
     {
         var site = await NewSiteAsync();
-        using var client = new PageClient(factory, site.Manager);
+        using var client = new PageClient(factory, site.Admin);
+        using var manager = new PageClient(factory, site.Manager);
         var page = await client.GetPageAsync($"/Admin/Sites/{site.SiteId}/Equipment");
 
+        var byManager = await manager.PostAsync($"/Admin/Sites/{site.SiteId}/Equipment", await manager.GetPageAsync("/"),
+            ("Input.Name", "Manager tag"), ("Input.SortOrder", "0"));
         var post = await client.PostAsync($"/Admin/Sites/{site.SiteId}/Equipment", page, ("Input.Name", " Docking station "), ("Input.SortOrder", "5"));
         var duplicate = await client.PostAsync($"/Admin/Sites/{site.SiteId}/Equipment", page, ("Input.Name", "DOCKING STATION"), ("Input.SortOrder", "0"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, byManager.Status);
 
         Assert.Equal(HttpStatusCode.Redirect, post.Status);
         var tag = await QueryAsync(db => db.EquipmentTags.SingleAsync(t => t.SiteId == site.SiteId));
@@ -65,7 +70,7 @@ public class EquipmentAdminTests(PostgresWebApplicationFactory factory)
         var audit = Assert.Single(await AuditAsync(tag.Id));
         Assert.Equal(AuditActions.Created, audit.Action);
         Assert.Equal(site.SiteId, audit.SiteId);
-        Assert.Equal(site.Manager, audit.Username);
+        Assert.Equal(site.Admin, audit.Username);
     }
 
     [Fact]
@@ -167,7 +172,9 @@ public class EquipmentAdminTests(PostgresWebApplicationFactory factory)
         var monitors = await AddTagAsync(site.SiteId, "Dual monitors");
         var dock = await AddTagAsync(site.SiteId, "Docking station");
         var deskId = site.DeskIds[0];
-        using var client = new PageClient(factory, site.Manager);
+        using var client = new PageClient(factory, site.Admin);
+        using var manager = new PageClient(factory, site.Manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync($"/Admin/Sites/Desks/Edit/{deskId}")).Status); // ADR-053
 
         var form = await client.GetPageAsync($"/Admin/Sites/Desks/Edit/{deskId}");
         Assert.Contains($"value=\"{monitors}\"", form, StringComparison.Ordinal);

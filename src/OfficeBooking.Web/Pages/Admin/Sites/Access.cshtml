@@ -23,12 +23,12 @@
 </div>
 
 <div class="row g-3 mb-4 small" data-testid="role-help">
-    <div class="col-md-6">
-        <div class="d-flex gap-2"><span class="badge ob-role-badge align-self-start">Site admin</span><span class="text-body-secondary">@RoleDisplay.Description(AppRole.SiteAdmin)</span></div>
-    </div>
-    <div class="col-md-6">
-        <div class="d-flex gap-2"><span class="badge ob-role-badge-muted align-self-start">Site manager</span><span class="text-body-secondary">@RoleDisplay.Description(AppRole.SiteManager)</span></div>
-    </div>
+    @foreach (var role in RoleDisplay.SiteRoles.Reverse())
+    {
+        <div class="col-md-4">
+            <div class="d-flex gap-2"><span class="badge @(role == AppRole.SiteAdmin ? "ob-role-badge" : "ob-role-badge-muted") align-self-start text-nowrap">@RoleDisplay.Label(role)</span><span class="text-body-secondary">@RoleDisplay.Description(role)</span></div>
+        </div>
+    }
 </div>
 
 <div class="row g-4">

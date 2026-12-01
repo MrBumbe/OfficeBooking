@@ -12,8 +12,8 @@ namespace OfficeBooking.Application.Admin.Users;
 /// <summary>
 /// Users and roles administration (T13, ADR-025 / ADR-032). Rules:
 /// <list type="bullet">
-/// <item>Global Admins and Site Admins open it; Site Managers do not.</item>
-/// <item>Site roles (Site Admin, Site Manager) of a site – for users and AD groups – are granted/revoked by Global Admins
+/// <item>Global Admins and Site Admins open it; Site Managers and Power Users do not.</item>
+/// <item>Site roles (Site Admin, Site Manager, Power User) of a site – for users and AD groups – are granted/revoked by Global Admins
 /// and that site's Site Admins (site id read from the database). A user or group has at most one role per site:
 /// granting the other role replaces it.</item>
 /// <item>Global Admin (users and GUI groups), deactivating/reactivating users: Global Admins only. Removing the last
@@ -37,7 +37,7 @@ public interface IUserAdminService
     /// <summary>Global Admin only: grants or revokes the user's Global Admin assignment. Idempotent.</summary>
     Task<AdminResult> SetGlobalAdminAsync(Guid userId, bool grant, CancellationToken cancellationToken = default);
 
-    /// <summary>Grants Site Admin or Site Manager on <paramref name="siteId"/> (replacing the user's other role there).</summary>
+    /// <summary>Grants Site Admin, Site Manager or Power User on <paramref name="siteId"/> (replacing the user's other role there).</summary>
     Task<AdminResult> GrantSiteRoleAsync(Guid userId, Guid siteId, AppRole role, CancellationToken cancellationToken = default);
 
     /// <summary>Like <see cref="GrantSiteRoleAsync"/> for a user found by <c>DOMAIN\name</c> (must have signed in once).</summary>
@@ -504,7 +504,7 @@ public sealed partial class UserAdminService(
             return AdminResult<GroupMappingAdded>.From(AdminResult.Invalid("GroupName", "No security group with this name was found in Active Directory."));
         }
 
-        // One role per group and site: Site Admin replaces Site Manager and vice versa.
+        // One role per group and site: a new site role replaces the previous one.
         db.RoleGroupMappings.RemoveRange(existing);
         db.RoleGroupMappings.Add(mapping);
         var saved = await SaveAsync(cancellationToken).ConfigureAwait(false);
@@ -561,7 +561,7 @@ public sealed partial class UserAdminService(
     {
         if (!role.IsSiteRole())
         {
-            return AdminResult.Invalid("Role", "Choose Site admin or Site manager.");
+            return AdminResult.Invalid("Role", "Choose Site admin, Site manager or Power user.");
         }
 
         var access = await CheckSiteAsync(siteId, "GrantSiteRole", cancellationToken).ConfigureAwait(false);
@@ -584,7 +584,7 @@ public sealed partial class UserAdminService(
             return Rejected("GrantSiteRole", "The user already has this role on this site.");
         }
 
-        // One role per user and site: Site Admin replaces Site Manager and vice versa.
+        // One role per user and site: a new site role replaces the previous one.
         db.UserRoleAssignments.RemoveRange(existing);
         db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteRole(user.Id, role, siteId));
         var saved = await SaveAsync(cancellationToken).ConfigureAwait(false);

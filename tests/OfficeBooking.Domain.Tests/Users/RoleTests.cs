@@ -11,6 +11,7 @@ public class RoleTests
     [Theory]
     [InlineData(AppRole.SiteAdmin)]
     [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
     public void SiteRole_IsScopedToTheSite(AppRole role)
     {
         var assignment = UserRoleAssignment.GrantSiteRole(UserId, role, SiteId);
@@ -18,7 +19,12 @@ public class RoleTests
         Assert.Equal(role, assignment.Role);
         Assert.Equal(SiteId, assignment.SiteId);
         Assert.True(role.IsSiteRole());
+        Assert.Equal(role, RoleGroupMapping.ForSite("OB-Group", role, SiteId).Role);
     }
+
+    [Fact]
+    public void GrantPowerUser_IsASiteRole() =>
+        Assert.Equal(AppRole.PowerUser, UserRoleAssignment.GrantPowerUser(UserId, SiteId).Role);
 
     [Fact]
     public void GlobalAdmin_IsNotASiteRole()

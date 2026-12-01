@@ -12,7 +12,7 @@ public enum BookingActorRole
     Owner,
 
     /// <summary>
-    /// Site Manager / Site Admin of the booking's site or Global Admin (ADR-032/033). Booking policy still applies to the
+    /// Power User / Site Manager / Site Admin of the booking's site or Global Admin (ADR-033/053). Booking policy still applies to the
     /// new slot, but the cancellation cutoff does not.
     /// </summary>
     Manager,
@@ -29,7 +29,7 @@ public static class BookingAccess
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        if (scope.CanManageSite(siteId))
+        if (scope.CanManageBookings(siteId))
         {
             return BookingActorRole.Manager;
         }

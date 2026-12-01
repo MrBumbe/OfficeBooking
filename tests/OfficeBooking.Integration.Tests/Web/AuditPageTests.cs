@@ -145,7 +145,7 @@ public class AuditPageTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task HistoryLinks_ShowForSiteAdmins_NotForSiteManagers()
+    public async Task HistoryLinks_ShowForSiteAdmins_SiteManagersCannotOpenLocationPages()
     {
         var admin = await NewSiteWithAsync(AppRole.SiteAdmin);
         var manager = await NewSiteWithAsync(AppRole.SiteManager);
@@ -155,14 +155,14 @@ public class AuditPageTests(PostgresWebApplicationFactory factory)
         var deskAsAdmin = await adminClient.GetPageAsync($"/Admin/Sites/Desks/Edit/{admin.DeskId}");
         var floorAsAdmin = await adminClient.GetPageAsync($"/Admin/Sites/Floors/Details/{admin.FloorId}");
         var siteAsAdmin = await adminClient.GetPageAsync($"/Admin/Sites/Details/{admin.SiteId}");
-        var deskAsManager = await managerClient.GetPageAsync($"/Admin/Sites/Desks/Edit/{manager.DeskId}");
-        var floorAsManager = await managerClient.GetPageAsync($"/Admin/Sites/Floors/Details/{manager.FloorId}");
+        var deskAsManager = await managerClient.GetAsync($"/Admin/Sites/Desks/Edit/{manager.DeskId}");
+        var floorAsManager = await managerClient.GetAsync($"/Admin/Sites/Floors/Details/{manager.FloorId}");
 
         Assert.Contains($"href=\"/Admin/Audit?type=Desk&amp;id={admin.DeskId}\"", deskAsAdmin, StringComparison.Ordinal);
         Assert.Contains($"href=\"/Admin/Audit?type=Floor&amp;id={admin.FloorId}\"", floorAsAdmin, StringComparison.Ordinal);
         Assert.Contains($"href=\"/Admin/Audit?type=Site&amp;id={admin.SiteId}\"", siteAsAdmin, StringComparison.Ordinal);
-        Assert.DoesNotContain("data-testid=\"history-link\"", deskAsManager, StringComparison.Ordinal);
-        Assert.DoesNotContain("data-testid=\"history-link\"", floorAsManager, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, deskAsManager.Status); // locations are Site Admin only (ADR-053)
+        Assert.Equal(HttpStatusCode.Forbidden, floorAsManager.Status);
     }
 
     [Fact]

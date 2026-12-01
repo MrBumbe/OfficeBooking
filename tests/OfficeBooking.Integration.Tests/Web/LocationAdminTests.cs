@@ -253,12 +253,12 @@ public class LocationAdminTests(PostgresWebApplicationFactory factory)
         var site = await FindSiteAsync(s => s.Id == siteId);
         Assert.Equal(PlanDeskFill.Translucent, site!.PlanDeskFill); // default for new sites (T17g)
 
-        // Forbidden: the site's manager may neither open the site form nor post it (ADR-032).
+        // Forbidden: the site's manager may neither open the site form nor post it (ADR-032, ADR-053).
         using (var managerClient = new PageClient(factory, manager))
         {
             var (getStatus, _) = await managerClient.GetAsync($"/Admin/Sites/Edit/{siteId}");
             Assert.Equal(HttpStatusCode.Forbidden, getStatus);
-            var tokenPage = await managerClient.GetPageAsync($"/Admin/Sites/{siteId}/Equipment");
+            var tokenPage = await managerClient.GetPageAsync("/");
             var forbidden = await managerClient.PostAsync($"/Admin/Sites/Edit/{siteId}", tokenPage,
                 ("Input.Name", site.Name), ("Input.Code", site.Code), ("Input.TimeZoneId", site.TimeZoneId),
                 ("Input.ShowBookedBy", "true"), ("Input.PlanDeskFill", "Solid"), ("RowVersion", "1"));

@@ -13,8 +13,8 @@ namespace OfficeBooking.Application.Admin.Bookings;
 
 /// <summary>
 /// Read side of the site bookings list (T17n, ADR-049): every booking of a site – also those made for colleagues and
-/// guests – for its Site Managers, Site Admins and Global Admins. The site comes from the database and is checked with
-/// <see cref="AccessScopeExtensions.CanManageSite"/>; changes go through <see cref="IBookingService"/>.
+/// guests – for its Power Users, Site Managers, Site Admins and Global Admins. The site comes from the database and is checked with
+/// <see cref="AccessScopeExtensions.CanManageBookings"/>; changes go through <see cref="IBookingService"/>.
 /// </summary>
 public interface ISiteBookingsQueries
 {
@@ -57,7 +57,7 @@ public sealed partial class SiteBookingsQueries(
             return AdminResult<SiteBookingsList>.From(AdminResult.NotFound());
         }
 
-        if (!scope.CanManageSite(site.Id))
+        if (!scope.CanManageBookings(site.Id))
         {
             using var _ = logger.BeginOperation("Admin", "ViewSiteBookings", site.Id);
             LogForbidden("ViewSiteBookings", site.Id);
@@ -200,7 +200,7 @@ public sealed partial class SiteBookingsQueries(
                 })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (row is null || !scope.CanManageSite(row.SiteId))
+        if (row is null || !scope.CanManageBookings(row.SiteId))
         {
             return null;
         }

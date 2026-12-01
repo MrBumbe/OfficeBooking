@@ -84,6 +84,10 @@
                     {
                         <span class="badge ob-role-badge">Site manager</span>
                     }
+                    @if (User.GetPowerUserSiteIds().Count > 0)
+                    {
+                        <span class="badge ob-role-badge">Power user</span>
+                    }
                 </dd>
 
                 <dt>Office (directory)</dt>

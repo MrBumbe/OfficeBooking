@@ -670,7 +670,7 @@ public sealed partial class FloorPlanAdminService(
             return AdminResult.NotFound();
         }
 
-        if (!scope.CanManageSite(floor.Path.SiteId))
+        if (!scope.CanAdministerLocations(floor.Path.SiteId))
         {
             LogForbidden(action, floor.Path.SiteId);
             return AdminResult.Forbidden();

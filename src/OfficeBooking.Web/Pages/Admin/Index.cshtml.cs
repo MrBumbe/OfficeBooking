@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
+using OfficeBooking.Domain.Users;
 using OfficeBooking.Web.Security;
 
 namespace OfficeBooking.Web.Pages.Admin;
@@ -22,11 +23,11 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
-        new("Insights", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.SiteManager, Page: "/Admin/Dashboard/Index"),
-        new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", AdminLevel.SiteManager, Page: "/Admin/Sites/Index"),
-        new("Locations", "bi-calendar-week", "Site bookings", "All bookings of your sites, and who can book there.", AdminLevel.SiteManager, Page: "/Admin/Bookings/Index"),
+        new("Bookings", "bi-calendar-week", "Site bookings", "All bookings of your sites, and who can book there.", AdminLevel.PowerUser, Page: "/Admin/Bookings/Index"),
+        new("Bookings", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.PowerUser, Page: "/Admin/Dashboard/Index"),
+        new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas, desks and floor plans.", AdminLevel.SiteAdmin, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
-        new("People & operations", "bi-people", "Users & roles", "Find users, assign site admins and managers, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),
+        new("People & operations", "bi-people", "Users & roles", "Find users, assign site roles, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),
         new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", AdminLevel.SiteAdmin, Page: "/Admin/Logs/Index"),
         new("People & operations", "bi-clock-history", "Audit log", "Who changed what, and when.", AdminLevel.SiteAdmin, Page: "/Admin/Audit/Index"),
         new("People & operations", "bi-gear-wide-connected", "System settings", "Retention and application-wide settings.", AdminLevel.GlobalAdmin, Page: "/Admin/Settings/Index"),
@@ -42,12 +43,21 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     public static IReadOnlyList<AdminSection> VisibleSections(AdminLevel level) =>
         level == AdminLevel.None ? [] : [.. AllSections.Where(s => level >= s.MinimumLevel)];
 
+    /// <summary>A site's role badge is shown when the role on that site is lower than the user's highest role.</summary>
+    public static bool ShowsRoleBadge(AppRole roleOnSite, AdminLevel level) => roleOnSite switch
+    {
+        AppRole.SiteManager => level > AdminLevel.SiteManager,
+        AppRole.PowerUser => level > AdminLevel.PowerUser,
+        _ => false,
+    };
+
     /// <summary>Badge text for an admin level.</summary>
     public static string RoleLabel(AdminLevel level) => level switch
     {
         AdminLevel.GlobalAdmin => "Global admin",
         AdminLevel.SiteAdmin => "Site admin",
         AdminLevel.SiteManager => "Site manager",
+        AdminLevel.PowerUser => "Power user",
         _ => "User",
     };
 

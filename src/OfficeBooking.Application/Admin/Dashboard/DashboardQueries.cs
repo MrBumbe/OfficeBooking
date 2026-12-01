@@ -13,8 +13,8 @@ namespace OfficeBooking.Application.Admin.Dashboard;
 
 /// <summary>
 /// Admin dashboard (T21, ADR-052): bookings, occupancy, most used desks, most active users and utilization per site or
-/// floor for a period. Open to Site Managers, Site Admins and Global Admins for the sites they manage
-/// (<see cref="AccessScopeExtensions.CanManageSite"/>); the site comes from the database, not the form.
+/// floor for a period. Open to Power Users, Site Managers, Site Admins and Global Admins for the sites they manage
+/// (<see cref="AccessScopeExtensions.CanManageBookings"/>); the site comes from the database, not the form.
 /// </summary>
 public interface IDashboardQueries
 {
@@ -59,7 +59,7 @@ public sealed partial class DashboardQueries(
                 return AdminResult<DashboardReport>.From(AdminResult.NotFound());
             }
 
-            if (!scope.CanManageSite(site.Id))
+            if (!scope.CanManageBookings(site.Id))
             {
                 using var _ = logger.BeginOperation("Admin", "ViewDashboard", site.Id);
                 LogForbidden("ViewDashboard", site.Id);
@@ -71,7 +71,7 @@ public sealed partial class DashboardQueries(
         else
         {
             sites = await db.Sites.AsNoTracking()
-                .WhereManageable(scope, s => s.Id)
+                .WhereBookingsManageable(scope, s => s.Id)
                 .Where(s => s.IsActive)
                 .OrderBy(s => s.Name)
                 .Select(s => new SiteRow(s.Id, s.Name, s.TimeZoneId, s.IsActive))

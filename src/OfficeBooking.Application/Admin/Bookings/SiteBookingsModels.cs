@@ -102,7 +102,7 @@ public enum SiteReachKind
     /// <summary>Own booking access grant.</summary>
     UserGrant,
 
-    /// <summary>Site Admin / Site Manager of the site, or Global Admin (directly or through a group).</summary>
+    /// <summary>Site Admin / Site Manager / Power User of the site, or Global Admin (directly or through a group).</summary>
     Role,
 
     /// <summary>

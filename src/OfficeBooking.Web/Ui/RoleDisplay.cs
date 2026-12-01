@@ -9,21 +9,23 @@ namespace OfficeBooking.Web.Ui;
 public static class RoleDisplay
 {
     /// <summary>The site roles in the order forms offer them.</summary>
-    public static readonly IReadOnlyList<AppRole> SiteRoles = [AppRole.SiteManager, AppRole.SiteAdmin];
+    public static readonly IReadOnlyList<AppRole> SiteRoles = [AppRole.PowerUser, AppRole.SiteManager, AppRole.SiteAdmin];
 
     public static string Label(AppRole role) => role switch
     {
         AppRole.GlobalAdmin => "Global admin",
         AppRole.SiteAdmin => "Site admin",
         AppRole.SiteManager => "Site manager",
+        AppRole.PowerUser => "Power user",
         _ => role.ToString(),
     };
 
     public static string Description(AppRole role) => role switch
     {
         AppRole.GlobalAdmin => "Everything, on every site.",
-        AppRole.SiteAdmin => "The site's settings, booking policy, locations and who administers or manages it.",
-        AppRole.SiteManager => "The site's buildings, floors, areas and desks (and later bookings) – not its settings, policy or admins.",
+        AppRole.SiteAdmin => "Everything on the site: settings, booking policy, locations and floor plans, who can book, and roles.",
+        AppRole.SiteManager => "Books for anyone and for guests, always sees who booked, cancels and moves bookings, site lists and dashboard (later also teams and attendance). No locations, policy or roles.",
+        AppRole.PowerUser => "Books for anyone and for guests, always sees who booked, cancels and moves bookings, site lists and dashboard. No locations, policy or roles.",
         _ => string.Empty,
     };
 

@@ -33,7 +33,7 @@ public sealed class RoleGroupMapping : AuditableEntity, IAudited
 
     public static RoleGroupMapping ForGlobalAdmin(string groupName) => Create(groupName, AppRole.GlobalAdmin, null);
 
-    /// <summary>Maps a group to Site Admin or Site Manager of <paramref name="siteId"/>.</summary>
+    /// <summary>Maps a group to Site Admin, Site Manager or Power User of <paramref name="siteId"/>.</summary>
     public static RoleGroupMapping ForSite(string groupName, AppRole role, Guid siteId)
     {
         if (!role.IsSiteRole())

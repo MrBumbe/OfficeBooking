@@ -40,8 +40,10 @@
 
 ## 3. Authorization
 
-- Roles: `User`, `SiteManager` (locations of its sites only), `SiteAdmin` (scoped to site ids), `GlobalAdmin` (ADR-032).
-  Site Admins grant Site Admin/Site Manager on their own sites only; Global Admin, GUI Global Admin groups and user
+- Roles: `User`, `PowerUser` and `SiteManager` (booking management of their sites only – no locations, policy, booking
+  access or roles), `SiteAdmin` (scoped to site ids, incl. locations), `GlobalAdmin` (ADR-032, ADR-053). One role per
+  user and site; when AD groups give several, the highest wins (Site Admin > Site Manager > Power User).
+  Site Admins grant site roles on their own sites only; Global Admin, GUI Global Admin groups and user
   deactivation are Global Admin only; the last way to become Global Admin cannot be removed; nobody deactivates themselves.
 - Check on the server for every handler (page model / API) – never rely on hidden UI elements.
 - Site-scoped admin operations: resolve the entity's `SiteId` from the database (not from the form)

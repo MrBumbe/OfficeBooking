@@ -139,21 +139,27 @@ public partial class FloorPlanTests
         Assert.True(await QueryAsync(db => db.Desks.AnyAsync(d => d.Id == site.DeskIds[0])));
     }
 
-    [Fact]
-    public async Task SaveLayout_SiteManagerOfTheSite_MayCreateAndDeleteDesks()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task SaveLayout_BookingRolesOfTheSite_MayNotCreateOrDeleteDesks(AppRole role)
     {
+        // Floor plans are location administration – Site Admin only since ADR-053.
         var site = await NewSiteAsync(deskCount: 1);
-        var manager = await AddUserWithRoleAsync(u => UserRoleAssignment.GrantSiteManager(u, site.SiteId));
+        var manager = await AddUserWithRoleAsync(u => UserRoleAssignment.GrantSiteRole(u, role, site.SiteId));
         using var admin = new PageClient(factory, site.Admin);
         await UploadAsync(admin, site, TestImages.Png(400, 300));
+        var rowVersion = RowVersionOf(await admin.GetPageAsync(PlanPath(site)));
         using var client = new PageClient(factory, manager);
+        var token = await client.GetPageAsync("/");
 
-        var page = await SaveLayoutAsync(client, site, EditorLayout(
-            newDesks: [(site.AreaId, "M01", 0.3, 0.4, null, null, null)], deleteDesks: [site.DeskIds[0]]));
+        var post = await client.PostAsync($"{PlanPath(site)}?handler=SaveLayout", token,
+            ("layout", EditorLayout(newDesks: [(site.AreaId, "M01", 0.3, 0.4, null, null, null)], deleteDesks: [site.DeskIds[0]])),
+            ("rowVersion", rowVersion));
 
-        Assert.Contains("1 desk created, 1 desk deleted.", page, StringComparison.Ordinal);
-        Assert.True(await QueryAsync(db => db.Desks.AnyAsync(d => d.SiteId == site.SiteId && d.Code == "M01")));
-        Assert.False(await QueryAsync(db => db.Desks.AnyAsync(d => d.Id == site.DeskIds[0])));
+        Assert.Equal(HttpStatusCode.Forbidden, post.Status);
+        Assert.False(await QueryAsync(db => db.Desks.AnyAsync(d => d.SiteId == site.SiteId && d.Code == "M01")));
+        Assert.True(await QueryAsync(db => db.Desks.AnyAsync(d => d.Id == site.DeskIds[0])));
     }
 
     [Fact]

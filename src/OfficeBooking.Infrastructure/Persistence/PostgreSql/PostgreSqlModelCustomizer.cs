@@ -20,9 +20,9 @@ namespace OfficeBooking.Infrastructure.Persistence.PostgreSql;
 internal sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies dependencies) : RelationalModelCustomizer(dependencies)
 #pragma warning restore EF1001
 {
-    /// <summary>Global Admin has no site; the site roles (Site Admin, Site Manager) need one.</summary>
+    /// <summary>Global Admin has no site; the site roles (Site Admin, Site Manager, Power User) need one.</summary>
     private const string RoleScopeCheck =
-        "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager') AND site_id IS NOT NULL)";
+        "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager', 'PowerUser') AND site_id IS NOT NULL)";
 
     public override void Customize(ModelBuilder modelBuilder, DbContext context)
     {

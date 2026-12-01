@@ -29,10 +29,12 @@ public class SiteBookingsPageTests(PostgresWebApplicationFactory factory)
 
     private static readonly DateOnly Day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Stockholm).DateTime).AddDays(2);
 
-    [Fact]
-    public async Task Pages_AreOpenToManagersAdminsOfTheSite_AndGlobalAdmins_ForbiddenForOthers()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Pages_AreOpenToManagersAdminsOfTheSite_AndGlobalAdmins_ForbiddenForOthers(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         await BookAsync(world.Desks[0].Id, world.Alice.Id, guest: null);
         var bookings = $"/Admin/Bookings?site={world.Site.Id}";
         var people = $"/Admin/Bookings/People?site={world.Site.Id}";
@@ -61,10 +63,12 @@ public class SiteBookingsPageTests(PostgresWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync($"/Admin/Bookings?site={Guid.CreateVersion7()}")).Status);
     }
 
-    [Fact]
-    public async Task People_ShowsHowUsersReachTheSite_AndLinksToTheirBookings()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task People_ShowsHowUsersReachTheSite_AndLinksToTheirBookings(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         await using (var arrange = Arrange(out var db))
         {
             db.SiteAccessGrants.Add(SiteAccessGrant.ForUser(world.Site.Id, world.Alice.Id));
@@ -88,10 +92,12 @@ public class SiteBookingsPageTests(PostgresWebApplicationFactory factory)
         Assert.DoesNotContain(world.Bob.DisplayName, filtered, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Cancel_AsManagerOfTheSite_CancelsAGuestBooking_ManagerOfAnotherSiteIsRefused()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Cancel_AsManagerOfTheSite_CancelsAGuestBooking_ManagerOfAnotherSiteIsRefused(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         var bookingId = await BookAsync(world.Desks[0].Id, world.Bob.Id, guest: "Jane Doe");
         var path = $"/Admin/Bookings?site={world.Site.Id}";
 
@@ -116,10 +122,12 @@ public class SiteBookingsPageTests(PostgresWebApplicationFactory factory)
         Assert.Equal(BookingStatus.Cancelled, await StatusAsync(bookingId));
     }
 
-    [Fact]
-    public async Task Move_FromTheList_AsManager_MovesSomeoneElsesBooking_AndReturnsToTheList()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Move_FromTheList_AsManager_MovesSomeoneElsesBooking_AndReturnsToTheList(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         var bookingId = await BookAsync(world.Desks[0].Id, world.Alice.Id, guest: null);
         var returnUrl = $"/Admin/Bookings?site={world.Site.Id}&status=All";
         var path = $"/MyBookings/Reschedule/{bookingId}?returnUrl={Uri.EscapeDataString(returnUrl)}";
@@ -156,7 +164,8 @@ public class SiteBookingsPageTests(PostgresWebApplicationFactory factory)
 
     private sealed record World(Site Site, Guid FloorId, List<Desk> Desks, User Alice, User Bob, User Manager, User Admin, User OtherManager, Guid OtherSiteId, Guid OtherDeskId);
 
-    private async Task<World> ArrangeAsync()
+    /// <summary>Site with 3 desks; <c>Manager</c> holds <paramref name="managerRole"/> (Site Manager or Power User, ADR-053).</summary>
+    private async Task<World> ArrangeAsync(AppRole managerRole = AppRole.SiteManager)
     {
         await using var arrange = Arrange(out var db);
         var (site, area, desks) = TestData.AddSiteWithDesks(db, 3);
@@ -166,9 +175,9 @@ public class SiteBookingsPageTests(PostgresWebApplicationFactory factory)
         var admin = TestData.AddUser(db);
         var otherManager = TestData.AddUser(db);
         db.UserRoleAssignments.AddRange(
-            UserRoleAssignment.GrantSiteManager(manager.Id, site.Id),
+            UserRoleAssignment.GrantSiteRole(manager.Id, managerRole, site.Id),
             UserRoleAssignment.GrantSiteAdmin(admin.Id, site.Id),
-            UserRoleAssignment.GrantSiteManager(otherManager.Id, otherSite.Id));
+            UserRoleAssignment.GrantSiteRole(otherManager.Id, managerRole, otherSite.Id));
         var world = new World(site, area.FloorId, desks, TestData.AddUser(db), TestData.AddUser(db), manager, admin, otherManager, otherSite.Id, otherDesks[0].Id);
         await db.SaveChangesAsync();
         return world;

@@ -101,7 +101,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   allowed slot of the next bookable date (admin preview). `Admin/Policies/PolicyAdminService` edits the global default
   (Global Admin) and site overrides (scoped), removing an override deletes the row.
 - Users & roles (T13, ADR-032): `Admin/Users/UserAdminService` (`IUserAdminService`) – user list (search, paging), user
-  detail, site roles (Site Admin / Site Manager) for users and AD groups, Global Admin assignments and GUI groups,
+  detail, site roles (Site Admin / Site Manager / Power User) for users and AD groups, Global Admin assignments and GUI groups,
   deactivate/reactivate, refresh from AD; refuses removing the last way to become Global Admin. After a change it calls
   `IUserAccessCache` (`InvalidateUser(sid)` / `InvalidateAll()` for group mappings) so roles apply on the next request.
 - Bookings (T14, ADR-033): `Bookings/BookingService` (`IBookingService`) – create (for oneself, or for another user by a
@@ -120,7 +120,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `GetManagedBookingAsync` for the move page; `Admin/Bookings/SiteUsersQueries` (`ISiteUsersQueries`) – who can book on
   a site and how (group grant, own grant, role; group members via `IDirectoryService.GetGroupMemberSidsAsync` matched to
   signed-in users by SID; unresolved groups reported, booked users then listed as "unverified"). Both check
-  `CanManageSite` on the site read from the DB (Site Managers included). Pages `/Admin/Bookings` (cancel via
+  `CanManageBookings` on the site read from the DB (Power Users and Site Managers included). Pages `/Admin/Bookings` (cancel via
   `IBookingService`) and `/Admin/Bookings/People`; moving reuses `/MyBookings/Reschedule/{id}?returnUrl=` (local URLs
   only). `DeskAvailabilityQueries` treats `IgnoreBookingId` of a managed booking as "moving for its owner" (owner's
   quota and overlaps).
@@ -143,8 +143,10 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   user's own overlapping booking. Who booked (`DeskAvailability.BookedBy`) only when `BookedByVisibility` allows it
   (T17). `Normalize` fills a partial `BookingSelection` with
   policy defaults (first allowed slot, first bookable day, workday for custom times).
-- Authorization checks expressed via `IAccessScope`: `CanAdministerSite` (Site Admin/Global Admin: settings, policy,
-  admins) vs. `CanManageSite` (adds Site Managers: locations); query filters `WhereAdministrable` / `WhereManageable`.
+- Authorization checks expressed via `IAccessScope` (ADR-053): `CanAdministerSite` (Site Admin/Global Admin: settings,
+  policy, booking access, roles), `CanAdministerLocations` (same people: buildings … desks, floor plans, equipment tags)
+  and `CanManageBookings` (adds Site Managers and Power Users: book for others/guests, names, cancel/move, site lists,
+  dashboard, site always reachable); query filters `WhereAdministrable` / `WhereBookingsManageable`.
 - Read side uses projection queries (`AsNoTracking`, `Select` to DTO) – no generic repository
   over EF; `IAppDbContext` interface exposes `DbSet`s to the application layer.
 
@@ -218,10 +220,12 @@ deployed and can be loaded by name (`MigrationsAssembly`).
 - Roles (T07, ADR-024, `Web/Security/AppAuthorization.cs`): the claims transformation also resolves roles
   (`IUserAccessResolver`: DB assignments, AD groups from `Authorization:GlobalAdminGroups` via `IDirectoryService`,
   bootstrap list; T13: GUI group mappings `role_group_mappings`) and caches them with the user (`UserAccessCache` adds a
-  generation number for "invalidate all"); claims `ob:role` (`GlobalAdmin`/`SiteAdmin`/`SiteManager`) + one
-  `ob:admin_site` per administered site and one `ob:managed_site` per site managed only. Policies `RequireGlobalAdmin`,
+  generation number for "invalidate all"); claims `ob:role` (`GlobalAdmin`/`SiteAdmin`/`SiteManager`/`PowerUser`) + one
+  `ob:admin_site` per administered site, one `ob:managed_site` per site managed only and one `ob:power_user_site` per
+  site with Power User only (the highest role per site wins: Site Admin > Site Manager > Power User). Policies `RequireGlobalAdmin`,
   `RequireAnyAdmin` (folder convention on `/Admin`; a test asserts every `/Admin` endpoint carries it),
-  `RequireSiteOrGlobalAdmin` (`/Admin/Users`, `/Admin/Policies`, `/Admin/Sites/Access` – not Site Managers); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
+  `RequireSiteOrGlobalAdmin` (`/Admin/Users`, `/Admin/Policies`, `/Admin/Logs`, `/Admin/Audit`, the whole `/Admin/Sites`
+  folder – not Site Managers / Power Users); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
   (`ClaimsAccessScope`) + `WhereAdministrable(scope, x => x.SiteId)` for admin queries. Admin sections are listed once in
   `Pages/Admin/Index.cshtml.cs` (`AdminSection` with a minimum `AdminLevel`) and drive both the start page and the
   role-gated Admin menu.
@@ -261,7 +265,7 @@ Key entities:
 | `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, Note (T17f); plan position (and optional size/rotation, T17g – ADR-042) in `FloorPlanDesk` (T17b); equipment tags via `DeskEquipment` (T17f); created/copied/deleted on the area pages or in the floor plan editor, where the changes are saved with the layout in one transaction (T17h – ADR-043) |
 | `EquipmentTag` | Per-site equipment list (Name unique per site, SortOrder, IsActive) – ADR-041 |
 | `User` | **ObjectSid** (stable AD key), DomainUsername (`DOMAIN\name`), DisplayName, Email, AdOffice, HomeSiteId, LastSeenAt, IsActive |
-| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site |
+| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`PowerUser`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site |
 | `RoleGroupMapping` | GroupName, NormalizedGroupName, Role, SiteId (nullable) – AD group managed in the GUI (T13) |
 | `Booking` | DeskId, UserId, **StartUtc, EndUtc**, Status (Active/Cancelled/Completed/NoShow), CheckedInAt, CancelledAt/By, ExternalCalendarEventId, row version |
 | `BookingPolicy` | SiteId (null = global), AllowedModes (FullDay/HalfDay/Custom flags), workday start/end, MaxDaysAhead, MaxDuration, MaxActiveBookingsPerUser, AllowWeekends, CancellationCutoff, CheckInRequired (future), AutoReleaseMinutes (future) |
@@ -293,10 +297,12 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   the sign-in name is used as display name. `/Profile` shows it (read-only).
 - Roles:
   - **User** – every authenticated domain user.
-  - **SiteManager** (T13, ADR-032) – per site (user assignment or AD group): buildings, floors, areas, desks (bookings
-    from T14/T16); not the site's settings, booking policy or admins.
+  - **PowerUser** (T26, ADR-053) – per site (user assignment or AD group): books for anyone and for guests on the site,
+    always sees who booked, cancels/moves others' bookings, Site bookings + People lists, dashboard.
+  - **SiteManager** (T13, ADR-032; redefined in T26, ADR-053) – per site: like Power User; from T27/T28 also teams and
+    attendance per person. No location administration since T26.
   - **SiteAdmin** – per site (user assignment or AD group in `role_group_mappings`): everything on the site, incl.
-    granting Site Admin/Site Manager there.
+    locations/floor plans and granting site roles there.
   - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups` **or** added in the GUI, **or** DB
     assignment, **or** bootstrap list `Authorization:BootstrapGlobalAdmins` (only while no active user has a DB
     GlobalAdmin assignment – ADR-024).

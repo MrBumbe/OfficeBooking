@@ -97,7 +97,7 @@ public sealed class BookingResult
 /// <param name="DeskId">Desk to book.</param>
 /// <param name="Request">Slot in the site's local time.</param>
 /// <param name="ForUserId">
-/// Book for another user (Site Managers / Site Admins of the desk's site, Global Admins). <c>null</c> = the signed-in user.
+/// Book for another user (Power Users / Site Managers / Site Admins of the desk's site, Global Admins). <c>null</c> = the signed-in user.
 /// With <paramref name="Guest"/> this is the guest's host.
 /// </param>
 /// <param name="Guest">

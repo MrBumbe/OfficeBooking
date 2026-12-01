@@ -76,8 +76,10 @@ public class UserAdminTests(PostgresWebApplicationFactory factory)
 
     // ---- site roles for users ----------------------------------------------------------------------------------------
 
-    [Fact]
-    public async Task SiteAdmin_GrantsSiteManagerOnOwnSite_AuditedAndEffectiveImmediately()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task SiteAdmin_GrantsBookingRoleOnOwnSite_AuditedAndEffectiveImmediately(AppRole role)
     {
         var (siteId, admin) = await NewSiteWithAsync(AppRole.SiteAdmin);
         var target = await NewUserAsync();
@@ -87,22 +89,21 @@ public class UserAdminTests(PostgresWebApplicationFactory factory)
 
         var form = await adminClient.GetPageAsync($"/Admin/Users/Details/{target.Id}");
         var post = await adminClient.PostAsync($"/Admin/Users/Details/{target.Id}?handler=Grant", form,
-            ("Grant.SiteId", siteId.ToString()), ("Grant.Role", nameof(AppRole.SiteManager)));
+            ("Grant.SiteId", siteId.ToString()), ("Grant.Role", role.ToString()));
 
         Assert.Equal(HttpStatusCode.Redirect, post.Status);
         var assignment = await SingleAssignmentAsync(target.Id, siteId);
-        Assert.Equal(AppRole.SiteManager, assignment.Role);
+        Assert.Equal(role, assignment.Role);
 
         var audit = await AuditAsync(nameof(UserRoleAssignment), assignment.Id);
         Assert.Equal(AuditActions.Created, audit.Single().Action);
         Assert.Equal(siteId, audit.Single().SiteId);
         Assert.Equal(admin, audit.Single().Username);
 
-        // No wait for the cache: the new Site Manager can manage the site's locations, but not the site itself.
+        // No wait for the cache: the new role manages the site's bookings at once, but not its locations (ADR-053).
         Assert.Equal(HttpStatusCode.OK, (await targetClient.GetAsync("/Admin")).Status);
-        var details = await targetClient.GetPageAsync($"/Admin/Sites/Details/{siteId}");
-        Assert.DoesNotContain("data-testid=\"site-actions\"", details, StringComparison.Ordinal);
-        Assert.Contains("data-testid=\"building-create\"", details, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await targetClient.GetAsync($"/Admin/Bookings?site={siteId}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await targetClient.GetAsync($"/Admin/Sites/Details/{siteId}")).Status);
     }
 
     [Fact]
@@ -202,28 +203,56 @@ public class UserAdminTests(PostgresWebApplicationFactory factory)
 
     // ---- Site Manager scope ------------------------------------------------------------------------------------------
 
-    [Fact]
-    public async Task SiteManager_ManagesLocations_ButNotSiteSettingsPoliciesOrAccess()
+    [Theory]
+    [InlineData(AppRole.SiteManager, "Site manager")]
+    [InlineData(AppRole.PowerUser, "Power user")]
+    public async Task BookingRoles_ManageBookings_ButNotLocationsSettingsPoliciesOrAccess(AppRole role, string label)
     {
-        var (siteId, manager) = await NewSiteWithAsync(AppRole.SiteManager);
+        var (siteId, manager) = await NewSiteWithAsync(role);
         using var client = new PageClient(factory, manager);
 
         var admin = await client.GetPageAsync("/Admin");
-        var form = await client.GetPageAsync($"/Admin/Sites/{siteId}/Buildings/Create");
-        var created = await client.PostAsync($"/Admin/Sites/{siteId}/Buildings/Create", form, ("Input.Name", "Manager House"), ("Input.SortOrder", "0"));
 
-        Assert.Contains("Site manager", admin, StringComparison.Ordinal);
+        Assert.Contains($"data-testid=\"admin-role\">{label}<", admin, StringComparison.Ordinal);
+        Assert.Contains("Site bookings", admin, StringComparison.Ordinal);
+        Assert.Contains("Dashboard", admin, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=\"/Admin/Sites\"", admin, StringComparison.Ordinal);
         Assert.DoesNotContain("Booking policies", admin, StringComparison.Ordinal);
         Assert.DoesNotContain("Users &amp; roles", admin, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Redirect, created.Status);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/Admin/Bookings?site={siteId}")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/Admin/Bookings/People?site={siteId}")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/Admin/Dashboard?site={siteId}")).Status);
+
+        // Locations are Site Admin only since ADR-053.
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/Admin/Sites")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Sites/Details/{siteId}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Sites/{siteId}/Buildings/Create")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Sites/{siteId}/Equipment")).Status);
+        var token = await client.GetPageAsync("/");
+        var created = await client.PostAsync($"/Admin/Sites/{siteId}/Buildings/Create", token, ("Input.Name", "Manager House"), ("Input.SortOrder", "0"));
+        Assert.Equal(HttpStatusCode.Forbidden, created.Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Sites/Edit/{siteId}")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Policies/Site/{siteId}")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/Admin/Policies")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Sites/{siteId}/Access")).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/Admin/Sites/Details/{await SiteIdAsync("ALPHA")}")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/Admin/Users")).Status);
 
-        var deactivate = await client.PostAsync($"/Admin/Sites/Details/{siteId}?handler=Deactivate", form);
+        var deactivate = await client.PostAsync($"/Admin/Sites/Details/{siteId}?handler=Deactivate", token);
         Assert.Equal(HttpStatusCode.Forbidden, deactivate.Status);
+    }
+
+    [Fact]
+    public async Task SeveralSiteRolesOnOneSite_TheHighestWins()
+    {
+        // The service keeps one role per user and site, but AD groups can add a second one – simulated with two rows.
+        var (siteId, username) = await NewSiteWithAsync(AppRole.PowerUser);
+        await GrantAsync(await UserIdAsync(username), AppRole.SiteManager, siteId);
+        using var client = new PageClient(factory, username);
+
+        var admin = await client.GetPageAsync("/Admin");
+
+        Assert.Contains("data-testid=\"admin-role\">Site manager<", admin, StringComparison.Ordinal);
+        Assert.DoesNotContain("Power user", admin, StringComparison.Ordinal);
     }
 
     // ---- Global Admin --------------------------------------------------------------------------------------------------
@@ -329,7 +358,7 @@ public class UserAdminTests(PostgresWebApplicationFactory factory)
         try
         {
             var added = await admin.PostAsync($"/Admin/Sites/{alpha}/Access?handler=AddGroup", page,
-                ("AddGroup.GroupName", "domain\\ob-alpha-facilities"), ("AddGroup.Role", nameof(AppRole.SiteManager)));
+                ("AddGroup.GroupName", "domain\\ob-alpha-facilities"), ("AddGroup.Role", nameof(AppRole.PowerUser)));
 
             Assert.Equal(HttpStatusCode.Redirect, added.Status);
             mappingId = (await MappingsAsync("OB-ALPHA-FACILITIES")).Single().Id;
@@ -337,9 +366,10 @@ public class UserAdminTests(PostgresWebApplicationFactory factory)
             Assert.Equal(AuditActions.Created, audit.Action);
             Assert.Equal(alpha, audit.SiteId);
 
+            Assert.Equal(AppRole.PowerUser, (await MappingsAsync("OB-ALPHA-FACILITIES")).Single().Role);
             Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/Admin")).Status);
-            Assert.Equal(HttpStatusCode.OK, (await member.GetAsync($"/Admin/Sites/Details/{alpha}")).Status);
-            Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync($"/Admin/Sites/Edit/{alpha}")).Status);
+            Assert.Equal(HttpStatusCode.OK, (await member.GetAsync($"/Admin/Bookings?site={alpha}")).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync($"/Admin/Sites/Details/{alpha}")).Status);
 
             var removed = await admin.PostAsync($"/Admin/Sites/{alpha}/Access?handler=RemoveGroup&mappingId={mappingId}", page);
             Assert.Equal(HttpStatusCode.Redirect, removed.Status);

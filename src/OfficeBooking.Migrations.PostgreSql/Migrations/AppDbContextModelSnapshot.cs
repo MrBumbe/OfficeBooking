@@ -1223,7 +1223,7 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
 
                     b.ToTable("role_group_mappings", null, t =>
                         {
-                            t.HasCheckConstraint("ck_role_group_mappings_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager') AND site_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_role_group_mappings_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager', 'PowerUser') AND site_id IS NOT NULL)");
                         });
                 });
 
@@ -1462,7 +1462,7 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
 
                     b.ToTable("user_role_assignments", null, t =>
                         {
-                            t.HasCheckConstraint("ck_user_role_assignments_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager') AND site_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_user_role_assignments_scope", "(role = 'GlobalAdmin' AND site_id IS NULL) OR (role IN ('SiteAdmin', 'SiteManager', 'PowerUser') AND site_id IS NOT NULL)");
                         });
                 });
 

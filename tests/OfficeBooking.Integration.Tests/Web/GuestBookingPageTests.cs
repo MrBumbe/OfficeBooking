@@ -28,10 +28,12 @@ public class GuestBookingPageTests(PostgresWebApplicationFactory factory)
 
     private static string DayText => Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    [Fact]
-    public async Task Grid_ShowsBookFor_OnlyToManagersOfTheSite()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Grid_ShowsBookFor_OnlyToManagersOfTheSite(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         using var manager = new PageClient(factory, world.Manager.DomainUsername);
         using var alice = new PageClient(factory, world.Alice.DomainUsername);
 
@@ -43,10 +45,12 @@ public class GuestBookingPageTests(PostgresWebApplicationFactory factory)
         Assert.DoesNotContain("data-testid=\"book-for\"", aliceHtml, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Book_Guest_AsManager_CreatesGuestBooking_ShownAsGuestToOthers()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Book_Guest_AsManager_CreatesGuestBooking_ShownAsGuestToOthers(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         using var manager = new PageClient(factory, world.Manager.DomainUsername);
         var page = await manager.GetPageAsync(GridUrl(world));
 
@@ -71,10 +75,12 @@ public class GuestBookingPageTests(PostgresWebApplicationFactory factory)
         Assert.DoesNotContain(world.Manager.DisplayName, aliceHtml, StringComparison.Ordinal); // the host is for managers only
     }
 
-    [Fact]
-    public async Task Book_Colleague_AsManager_BooksForThePickedUser()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task Book_Colleague_AsManager_BooksForThePickedUser(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         using var manager = new PageClient(factory, world.Manager.DomainUsername);
         var page = await manager.GetPageAsync(GridUrl(world));
 
@@ -116,10 +122,12 @@ public class GuestBookingPageTests(PostgresWebApplicationFactory factory)
         Assert.Equal(0, await CountActiveBookingsAsync(world.Desks[1].Id));
     }
 
-    [Fact]
-    public async Task UsersHandler_ReturnsMatches_OnlyToManagersOfTheSite()
+    [Theory]
+    [InlineData(AppRole.SiteManager)]
+    [InlineData(AppRole.PowerUser)]
+    public async Task UsersHandler_ReturnsMatches_OnlyToManagersOfTheSite(AppRole managerRole)
     {
-        var world = await ArrangeAsync();
+        var world = await ArrangeAsync(managerRole);
         using var manager = new PageClient(factory, world.Manager.DomainUsername);
         using var alice = new PageClient(factory, world.Alice.DomainUsername);
         var term = Uri.EscapeDataString(world.Bob.DomainUsername);
@@ -152,13 +160,13 @@ public class GuestBookingPageTests(PostgresWebApplicationFactory factory)
 
     private sealed record World(Site Site, Guid FloorId, List<Desk> Desks, User Alice, User Bob, User Manager);
 
-    private async Task<World> ArrangeAsync()
+    private async Task<World> ArrangeAsync(AppRole managerRole = AppRole.SiteManager)
     {
         await using var arrange = Arrange(out var db);
         var (site, area, desks) = TestData.AddSiteWithDesks(db, 3);
         db.BookingPolicies.Add(BookingPolicy.CreateForSite(site.Id, Open));
         var manager = TestData.AddUser(db);
-        db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteManager(manager.Id, site.Id));
+        db.UserRoleAssignments.Add(UserRoleAssignment.GrantSiteRole(manager.Id, managerRole, site.Id));
         var world = new World(site, area.FloorId, desks, TestData.AddUser(db), TestData.AddUser(db), manager);
         await db.SaveChangesAsync();
         return world;
