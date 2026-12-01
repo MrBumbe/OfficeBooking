@@ -4,7 +4,7 @@
 |-------|---------|---------|------|
 | Unit | `OfficeBooking.Domain.Tests`, `OfficeBooking.Application.Tests` | xUnit, FluentAssertions-style asserts (or Shouldly), fakes | Invariants, policy evaluation, services with in-memory fakes |
 | Integration | `OfficeBooking.Integration.Tests` | `WebApplicationFactory`, Testcontainers PostgreSQL | Migrations, constraints (23P01), authZ per role, audit, logging sink, page handlers |
-| E2E / GUI | `OfficeBooking.E2E.Tests` (T23) | Playwright for .NET | Real browser flows against the app in `Testing` env |
+| E2E / GUI | `OfficeBooking.E2E.Tests` | Playwright for .NET, Kestrel, Testcontainers | Main user journeys in a real (headless) browser against the app in `Testing` env (ADR-058) |
 | Manual GUI check | `scripts/screenshot.ps1` | Playwright (`playwright-core` + installed Edge) | Screenshots desktop (1440×900) + mobile (390×844) for visual review each UI task; fails on console errors |
 
 ## Rules
@@ -43,6 +43,33 @@
   keys with `ConfigureAppConfiguration(AddInMemoryCollection(...))`, **not** `UseSetting` – `UseSetting` gives parent keys
   such as `Serilog:WriteTo:File` an empty value, which Serilog reads as a blank sink name.
 
+## E2E tests (Playwright for .NET)
+
+- `E2EAppFactory` (collection `E2E`) runs the real app on Kestrel – HTTPS on a random loopback port with a per-run
+  self-signed certificate – in `Testing` with its own PostgreSQL container (migrated + seeded, like the integration
+  fixture), and launches one browser for the run.
+- `await using var session = await app.NewSessionAsync(Users.GlobalAdmin, E2ESettings.Mobile);` → a fresh browser context
+  signed in through the DevImpersonation header (viewport desktop 1440×900 by default). Use seeded accounts (`Users.*`)
+  or create your own data with `TestData` (`app.CreateDbScope(out var db)`), like the integration tests.
+- End every test with `session.AssertNoConsoleErrors()` – it fails on console errors, uncaught script errors and failed
+  sub-resources; pass the page's own intended status (`AssertNoConsoleErrors(403)`). Confirm dialogs (`data-confirm`)
+  are accepted automatically and recorded in `session.Dialogs`.
+- Use `data-testid` / form-id selectors and Playwright's auto-waiting `Expect(...)` assertions; no fixed sleeps (the
+  system log test polls because the database sink writes in batches).
+- Covered: book + cancel (desktop and mobile), a desk booked by someone else, regular user denied admin pages, site
+  admin scope, global admin site create/edit/building/deactivate, logs portal (error reference → log entry → exception).
+  Rules and edge cases belong in integration tests.
+
+Browser: on Windows the installed **Edge** is used (`msedge` channel, nothing to download). Environment variables:
+
+```powershell
+$env:E2E_HEADED = '1'; $env:E2E_SLOWMO = '300'          # watch the tests run
+$env:E2E_BROWSER_CHANNEL = 'chrome'                     # installed Chrome instead of Edge
+$env:E2E_BROWSER_CHANNEL = 'chromium'                   # Playwright's Chromium (default on Linux/macOS) – install once:
+pwsh tests/OfficeBooking.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install chromium
+dotnet test tests/OfficeBooking.E2E.Tests               # E2E only (~20 s incl. container start)
+```
+
 ## Screenshots (visual review)
 
 ```powershell
@@ -58,8 +85,9 @@ page logs a console error or a sub-resource (CSS/JS/font) fails; a page's own in
 ## Running
 
 ```powershell
-dotnet test                                   # all unit + integration tests (Docker must run)
-dotnet test --filter "Category!=Integration"  # fast unit tests only
+dotnet test                                   # all unit + integration + E2E tests (Docker must run)
+dotnet test --filter "Category!=Integration&Category!=E2E"  # fast unit tests only
+dotnet test --filter "Category!=E2E"          # everything except the browser tests
 ```
 
 Authentication in tests: integration and E2E tests run in the `Testing` environment with `DevImpersonation` enabled

@@ -42,7 +42,8 @@ The dev database listens on `127.0.0.1:5442` (port configurable in `.local/dev.e
 
 ```powershell
 dotnet build                                   # zero warnings required (warnings are errors)
-dotnet test                                    # unit + integration tests (Docker must run – Testcontainers)
+dotnet test                                    # unit + integration + E2E tests (Docker must run – Testcontainers;
+                                               # E2E uses the installed Edge – see docs/TESTING.md)
 dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 (https profile: https://localhost:7296)
 ```
 

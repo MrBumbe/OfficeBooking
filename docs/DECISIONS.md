@@ -1309,6 +1309,30 @@ cookie had no `Secure` flag (found in T17c).
 `data-ob-style` or CSSOM in a script file. `dotnet watch` hot reload (websocket) is blocked by `connect-src 'self'` –
 use `dotnet run`. Verify the IIS headers on the lab at the next deployment (T24).
 
+## ADR-058 – E2E test suite: Playwright for .NET against Kestrel in the test process (T23)
+
+**Context.** T23 adds real browser tests for the main flows. Integration tests use `TestServer`, which a browser cannot
+reach; the app needs HTTPS outside Development (Secure antiforgery cookie, ADR-057).
+
+**Decision.**
+- New project `tests/OfficeBooking.E2E.Tests` (xUnit, `Microsoft.Playwright` 1.65.1, Apache-2.0). Fixture
+  `E2EAppFactory` = `WebApplicationFactory<Program>` with .NET 10's `UseKestrel` + `StartServer`: the real app on a random
+  loopback port with a **self-signed certificate created per run** (no dependency on the dev certificate; the browser
+  ignores certificate errors), `Testing` environment, own Testcontainers PostgreSQL, migrate + seed like the integration
+  fixture. `UseStaticWebAssets()` is required – outside Development `MapStaticAssets` only knows published files, so
+  CSS/JS would be 404 in the build output.
+- Users per browser context through the DevImpersonation **header** (`ExtraHTTPHeaders`), seeded `DOMAIN	est.*`
+  accounts or `TestData.AddUser` (file linked from the integration tests – one source of fictional data).
+- Browser: the **installed Edge** (`msedge` channel) on Windows by default – no browser download; elsewhere Playwright's
+  Chromium. Override with `E2E_BROWSER_CHANNEL`, `E2E_HEADED=1`, `E2E_SLOWMO`.
+- Every test fails on browser console errors, uncaught script errors and failed sub-resources (CSS/JS/fetch ≥ 400);
+  an intended error status of the page itself is passed explicitly (`AssertNoConsoleErrors(403)`).
+- Selectors: `data-testid` and form ids, not CSS layout classes (toasts by their `ob-toast-*` class).
+- Part of plain `dotnet test` (`Category=E2E`, ~20 s); filter `Category!=E2E` to skip.
+
+**Consequences.** UI changes that break a covered flow fail `dotnet test`. Keep `data-testid` attributes stable. The
+E2E suite covers the main journeys only; rules and edge cases stay in integration tests.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

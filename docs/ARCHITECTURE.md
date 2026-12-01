@@ -44,7 +44,7 @@ tests/
   OfficeBooking.Domain.Tests/        # xUnit, pure unit tests
   OfficeBooking.Application.Tests/   # xUnit, services with fakes
   OfficeBooking.Integration.Tests/   # WebApplicationFactory + Testcontainers PostgreSQL
-  OfficeBooking.E2E.Tests/           # Playwright for .NET, GUI flows (planned)
+  OfficeBooking.E2E.Tests/           # Playwright for .NET, browser flows against Kestrel (ADR-058)
 deploy/
   docker-compose.dev.yml       # local PostgreSQL for development
   New-OfficeBookingPackage.ps1 # build: publish + migration bundle -> artifacts/package.zip (ADR-028)

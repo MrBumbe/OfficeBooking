@@ -671,9 +671,13 @@
     (headers, HSTS, cookie, view scan); integration tests now run over `https://localhost`.
   - Follow-ups: verify the IIS headers on the lab at the next deployment (T24); .NET 11 package majors available (not taken).
 
-- [ ] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*
+- [x] **T23 – E2E test suite (Playwright .NET)** *(deps: T16, T18)*
   - Tests for: book/cancel as user, forbidden admin as user, site admin scope, global admin CRUD, logs portal.
   - Runs against Testing environment with impersonation + Testcontainers DB.
+  - Done: `tests/OfficeBooking.E2E.Tests` (10 tests, ~20 s, part of `dotnet test`), Kestrel + per-run certificate,
+    installed Edge by default (ADR-058).
+  - Follow-up (optional): run the E2E suite in CI on Linux (Playwright Chromium install step) once a pipeline exists;
+    extend with more journeys (reschedule, team booking, floor plan editor) when those flows change.
 
 - [ ] **T24 – IIS deployment package & guide** *(deps: T22, T08b – reuse its scripts)*
   - Publish profile, `web.config` (Windows Auth on, anonymous off, hosting model), migration bundle script,
