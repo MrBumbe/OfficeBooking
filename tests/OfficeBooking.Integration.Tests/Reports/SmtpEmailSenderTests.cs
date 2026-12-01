@@ -43,6 +43,27 @@ public class SmtpEmailSenderTests
     }
 
     [Fact]
+    public async Task Status_HidesThePassword_AndSendRefusesAnIncompleteConfiguration()
+    {
+        var configured = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions
+        {
+            Host = "smtp.company.example", Port = 587, Security = SmtpSecurity.StartTls,
+            Username = "svc-booking", Password = "secret-value", FromAddress = "no-reply@company.example",
+        }));
+        var status = configured.GetStatus();
+        Assert.True(status.IsConfigured);
+        Assert.Equal("smtp.company.example:587 (StartTls, sign-in)", status.Server);
+        Assert.DoesNotContain("secret-value", status.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("svc-booking", status.ToString(), StringComparison.Ordinal);
+
+        var empty = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions()));
+        Assert.False(empty.GetStatus().IsConfigured);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            empty.SendAsync(new EmailMessage("a@company.example", "A", "S", "T", "H")));
+        Assert.Contains("Smtp:Host", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Options_ListEveryProblem()
     {
         Assert.Empty(new SmtpOptions { Host = "smtp.company.example", FromAddress = "no-reply@company.example" }.Validate());

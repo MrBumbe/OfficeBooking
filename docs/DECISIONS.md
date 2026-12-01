@@ -1268,6 +1268,10 @@ ame`); (4) **Power Users see no names in
     `appsettings.Server.json` (loaded by `ServerSettings` after it; the installer rewrites the server file and never
     touches this one); `deploy/appsettings.Email.example.json` (placeholders) ships in the package. Secrets may also be
     app pool environment variables (`Smtp__Password`).
+  - **Test e-mail (owner, 2026-12-01, T30b):** Global Admins see the SMTP status (server, sender, report e-mail on/off,
+    configuration problems – never the user name or password) on **System settings** and can **send a test e-mail** to
+    their own directory address (`IEmailTestService`; `IEmailSender.GetStatus()`). The message holds no data; the SMTP
+    error is shown to the admin and logged as a Warning. It works while `ReportMail:Enabled` is off.
 - **Consequences:** migration `ReportMail` (two tables). Subscriptions of users who lost their rights stay but send
   nothing. `report_mail_deliveries` grows by one row per subscriber, site and month (small; no retention yet).
 

@@ -371,7 +371,8 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   (`IUserAccessResolver` → `UserAccessScope`, the same site list as the report pages via
   `MonthlyReportService.ListSitesAsync(db, scope, userId)`). `report_mail_deliveries` makes it idempotent and drives
   retries. Sending goes through `IEmailSender` (Application) → `SmtpEmailSender` (MailKit, section `Smtp`). Module
-  `Reports`, action `SendReportMail`; logs name user ids, never addresses.
+  `Reports`, action `SendReportMail`; logs name user ids, never addresses. Global Admins check the SMTP status and send a
+  test e-mail to themselves on System settings (`IEmailTestService`, action `SendTestEmail`).
 - Admin "System Logs" page (T18, ADR-037): `/Admin/Logs` filters by user, UTC date range, minimum level, site, module,
   free text and correlation id (GET query, 50 per page); `/Admin/Logs/Details/{id}` shows exception, stack trace,
   properties and the other entries of the same request. Global Admins see everything, Site Admins only their sites.

@@ -106,6 +106,59 @@
     </div>
 </div>
 
+@{
+    var mail = Model.EmailStatus;
+}
+<div class="card ob-form-card mt-4" data-testid="email-card">
+    <div class="card-body">
+        <h2 class="h5 mb-1">E-mail (SMTP)</h2>
+        <p class="mb-3">
+            Used for the monthly report e-mail. The server settings live in the server configuration (sections
+            <code>Smtp</code> and <code>ReportMail</code>) – see <code>docs/DEPLOYMENT.md</code>; they cannot be changed here.
+        </p>
+
+        <dl class="row small mb-3" data-testid="email-status">
+            <dt class="col-sm-4 col-lg-3">SMTP server</dt>
+            <dd class="col-sm-8 col-lg-9 text-break" data-testid="email-server">@(mail.Sender.Server ?? "Not set")</dd>
+            <dt class="col-sm-4 col-lg-3">Sender</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">@(mail.Sender.FromAddress ?? "Not set")</dd>
+            <dt class="col-sm-4 col-lg-3">Monthly report e-mail</dt>
+            <dd class="col-sm-8 col-lg-9" data-testid="email-report-enabled">
+                @if (mail.ReportMailEnabled)
+                {
+                    <span class="badge text-bg-success">On</span>
+                }
+                else
+                {
+                    <span class="badge text-bg-secondary">Off</span>
+                }
+            </dd>
+            <dt class="col-sm-4 col-lg-3">Test e-mail goes to</dt>
+            <dd class="col-sm-8 col-lg-9 text-break">@(mail.RecipientAddress ?? "Your account has no e-mail address in the directory")</dd>
+        </dl>
+
+        @if (!mail.Sender.IsConfigured)
+        {
+            <div class="alert alert-warning small" role="note" data-testid="email-problems">
+                <strong>SMTP is not configured:</strong>
+                <ul class="mb-0">
+                    @foreach (var problem in mail.Sender.Problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <form method="post" asp-page-handler="TestEmail">
+            <button type="submit" class="btn btn-outline-primary" data-testid="send-test-email" disabled="@(!mail.CanSendTest)">
+                <i class="bi bi-envelope-check" aria-hidden="true"></i> Send test e-mail
+            </button>
+            <div class="form-text">Sends a short message without any data to your own address through the SMTP server above.</div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }

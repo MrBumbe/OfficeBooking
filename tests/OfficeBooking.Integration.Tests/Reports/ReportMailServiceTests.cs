@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Reports;
-using OfficeBooking.Application.Common.Email;
 using OfficeBooking.Domain.Auditing;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Policies;
@@ -286,32 +285,4 @@ public class ReportMailServiceTests(PostgresWebApplicationFactory factory)
     }
 
     private BookingActor Act(User user, params System.Security.Claims.Claim[] roles) => BookingActor.Act(factory, user, _clock, roles);
-
-    /// <summary>Records sent messages; fails a number of times per address on request.</summary>
-    private sealed class RecordingEmailSender : IEmailSender
-    {
-        private readonly Dictionary<string, int> _failures = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, int> _failed = new(StringComparer.OrdinalIgnoreCase);
-
-        public List<EmailMessage> Messages { get; } = [];
-
-        public void FailFor(string address, int times) => _failures[address] = times;
-
-        public int FailedAttempts(string address) => _failed.GetValueOrDefault(address);
-
-        public IEnumerable<EmailMessage> To(User user) => Messages.Where(m => string.Equals(m.ToAddress, user.Email, StringComparison.OrdinalIgnoreCase));
-
-        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
-        {
-            if (_failures.TryGetValue(message.ToAddress, out var left) && left > 0)
-            {
-                _failures[message.ToAddress] = left - 1;
-                _failed[message.ToAddress] = _failed.GetValueOrDefault(message.ToAddress) + 1;
-                throw new InvalidOperationException("SMTP down");
-            }
-
-            Messages.Add(message);
-            return Task.CompletedTask;
-        }
-    }
 }

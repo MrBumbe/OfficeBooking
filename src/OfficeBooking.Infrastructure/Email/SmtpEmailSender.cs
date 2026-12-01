@@ -96,8 +96,14 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
     {
         ArgumentNullException.ThrowIfNull(message);
         var settings = options.Value;
-        var host = settings.Host ?? throw new InvalidOperationException($"'{SmtpOptions.SectionName}:{nameof(SmtpOptions.Host)}' is not configured.");
-        var from = settings.FromAddress ?? throw new InvalidOperationException($"'{SmtpOptions.SectionName}:{nameof(SmtpOptions.FromAddress)}' is not configured.");
+        var problems = settings.Validate();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("SMTP is not configured: " + string.Join(" ", problems));
+        }
+
+        var host = settings.Host!;
+        var from = settings.FromAddress!;
 
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(settings.FromName, from));
@@ -114,6 +120,15 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
 
         await client.SendAsync(mime, cancellationToken).ConfigureAwait(false);
         await client.DisconnectAsync(quit: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    public EmailSenderStatus GetStatus()
+    {
+        var settings = options.Value;
+        var server = string.IsNullOrWhiteSpace(settings.Host)
+            ? null
+            : $"{settings.Host}:{settings.Port} ({settings.Security}{(string.IsNullOrEmpty(settings.Username) ? string.Empty : ", sign-in")})";
+        return new EmailSenderStatus(server, string.IsNullOrWhiteSpace(settings.FromAddress) ? null : settings.FromAddress, settings.Validate());
     }
 
     private static SecureSocketOptions SocketOptions(SmtpOptions settings) => settings.Security switch

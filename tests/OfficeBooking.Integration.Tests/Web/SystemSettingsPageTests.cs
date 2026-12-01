@@ -169,6 +169,37 @@ public partial class SystemSettingsPageTests(PostgresWebApplicationFactory facto
         return value;
     }
 
+    [Fact]
+    public async Task EmailCard_ShowsTheMissingSmtpSettings_AndTheTestReportsThem()
+    {
+        using var client = new PageClient(factory, GlobalAdmin);
+
+        var html = await client.GetPageAsync(Page);
+        var sent = await client.PostAsync(Page + "?handler=TestEmail", html);
+        var after = await client.GetPageAsync(Page);
+
+        // The Testing environment has no SMTP server: the card says so and the button is disabled.
+        Assert.Contains("data-testid=\"email-card\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"email-problems\"", html, StringComparison.Ordinal);
+        Assert.Contains("Smtp:Host", html, StringComparison.Ordinal);
+        Assert.Matches("data-testid=\"send-test-email\" disabled", html);
+        Assert.Equal(HttpStatusCode.Redirect, sent.Status);
+        Assert.Contains("SMTP is not configured", after, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(User)]
+    [InlineData(SiteAdminAlpha)]
+    public async Task TestEmail_IsForbiddenForNonGlobalAdmins(string username)
+    {
+        using var client = new PageClient(factory, username);
+        var tokenSource = await client.GetPageAsync("/Profile");
+
+        var result = await client.PostAsync(Page + "?handler=TestEmail", tokenSource);
+
+        Assert.Equal(HttpStatusCode.Forbidden, result.Status);
+    }
+
     /// <summary>Stored rows of the editable settings (key → value).</summary>
     private async Task<Dictionary<string, string>> StoredAsync()
     {

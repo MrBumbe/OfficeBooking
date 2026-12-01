@@ -655,8 +655,8 @@
     `deploy/appsettings.Email.example.json`, full SMTP guide in `docs/DEPLOYMENT.md` (owner: no real SMTP details – the
     repository may become public).
   - Follow-ups: retention of old `report_mail_deliveries` rows (e.g. > 13 months) in the T20 cleanup; T24 merges
-    `docs/DEPLOYMENT.md` into the full guide; optional "Send test e-mail" for Global Admins (today the SMTP connection is
-    first exercised on the 1st open day of a month).
+    `docs/DEPLOYMENT.md` into the full guide; "Send test e-mail" for Global Admins – done
+    (T30b: card "E-mail (SMTP)" on System settings).
 
 ## Phase 5 – Hardening & deployment
 

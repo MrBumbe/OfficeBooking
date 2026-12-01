@@ -102,8 +102,12 @@ switched off by tenant policy – a connector-based relay is usually the better 
 
 ### Check that it works
 
-- Start-up validates the settings but does not connect to the server. The first real send happens on the next first
-  open day of a month (07:00 site time) – opt in yourself beforehand to receive it.
+- **Send a test e-mail:** as a Global Admin open **Administration → System settings**. The card "E-mail (SMTP)" shows
+  the server, the sender, whether the monthly e-mail is on and any configuration problems; **Send test e-mail** sends a
+  short message without data to your own AD address and shows the SMTP server's error if it fails. It works also while
+  `ReportMail:Enabled` is still `false`, so you can test the `Smtp` section first and switch the report e-mail on after.
+- Start-up validates the settings but does not connect to the server. The first real report e-mail goes out on the next
+  first open day of a month (07:00 site time) – opt in yourself beforehand to receive it.
 - Every run that sends something writes Information entries in the system log (Administration → Logs, module
   `Reports`, action `SendReportMail`): `Report e-mail sent to user …` and `Report e-mail run: n sent, n failed, n skipped`.
   Logs name user ids, never e-mail addresses.

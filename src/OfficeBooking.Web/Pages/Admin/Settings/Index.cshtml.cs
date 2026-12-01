@@ -11,12 +11,38 @@ using OfficeBooking.Web.Ui;
 namespace OfficeBooking.Web.Pages.Admin.Settings;
 
 /// <summary>
-/// System settings (T20, ADR-051): retention periods + a manual cleanup run. Global Admins only – policy here, on top of
-/// the /Admin folder policy, plus the role check in the service.
+/// System settings (T20, ADR-051): retention periods + a manual cleanup run, and the e-mail (SMTP) status with a test
+/// e-mail (T30b, ADR-056). Global Admins only – policy here, on top of the /Admin folder policy, plus the role check in
+/// the services.
 /// </summary>
 [Authorize(Policy = AppPolicies.RequireGlobalAdmin)]
-public class IndexModel(ISystemSettingsService service) : PageModel
+public class IndexModel(ISystemSettingsService service, IEmailTestService email) : PageModel
 {
+    /// <summary>SMTP status and the admin's own address for the test e-mail.</summary>
+    public EmailTestStatus EmailStatus { get; private set; } = null!;
+
+    /// <summary>Sends a test e-mail to the signed-in Global Admin and shows the outcome.</summary>
+    public async Task<IActionResult> OnPostTestEmailAsync(CancellationToken cancellationToken)
+    {
+        var result = await email.SendTestAsync(cancellationToken);
+        if (this.ToHttpFailure(result) is { } failure)
+        {
+            return failure;
+        }
+
+        if (result.Succeeded)
+        {
+            TempData.AddStatusMessage(StatusLevel.Success, "Test e-mail sent to your address. Check your inbox (and the spam folder).");
+        }
+        else
+        {
+            var reason = result.Errors.Values.FirstOrDefault() ?? "The test e-mail could not be sent.";
+            TempData.AddStatusMessage(StatusLevel.Danger, reason);
+        }
+
+        return RedirectToPage();
+    }
+
     [BindProperty]
     public SettingsForm Input { get; set; } = new();
 
@@ -107,6 +133,13 @@ public class IndexModel(ISystemSettingsService service) : PageModel
         }
 
         Details = result.Value!;
+        var emailStatus = await email.GetStatusAsync(cancellationToken);
+        if (this.ToHttpFailure(emailStatus) is { } emailFailure)
+        {
+            return emailFailure;
+        }
+
+        EmailStatus = emailStatus.Value!;
         return null;
     }
 
