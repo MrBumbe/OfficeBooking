@@ -334,8 +334,13 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   exception logs it.
 - Startup: config-sourced Global Admin groups (Information) and bootstrap admins (Warning) are logged (module `Security`,
   ADR-025); a startup failure after the host is built is logged at Critical before the process exits.
-- Retention: `RetentionCleanupJob` deletes `system_logs` older than `Logging:RetentionDays`
-  (AppSetting, default 90) and audit older than `Audit:RetentionDays` (default 730).
+- Retention (T20, ADR-051): `RetentionCleanupJob` (hosted service, daily, first run 5 min after start) runs
+  `IRetentionCleanupService`: batched deletes of `system_logs` older than `Logging:RetentionDays` (AppSetting,
+  default 90) and `audit_entries` older than `Audit:RetentionDays` (default 730), rolled log files older than
+  `Logging:FileRetentionDays` (default 31, `ILogFileCleaner`), and anonymisation of guest names on bookings that ended
+  more than `Bookings:GuestDataRetentionDays` ago (default 90; audited as `GuestAnonymized` without old values).
+  Defaults live in code (`SystemSettingKeys`); Global Admins edit them and can run the cleanup on `/Admin/Settings`.
+  Each run logs one Information event (module `Retention`).
 - Admin "System Logs" page (T18, ADR-037): `/Admin/Logs` filters by user, UTC date range, minimum level, site, module,
   free text and correlation id (GET query, 50 per page); `/Admin/Logs/Details/{id}` shows exception, stack trace,
   properties and the other entries of the same request. Global Admins see everything, Site Admins only their sites.

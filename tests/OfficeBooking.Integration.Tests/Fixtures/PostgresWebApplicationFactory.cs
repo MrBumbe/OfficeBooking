@@ -81,6 +81,7 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseSetting("DevImpersonation:Enabled", "true");
         builder.UseSetting("DevImpersonation:DefaultUser", DefaultUser);
         builder.UseSetting("Directory:Provider", "Fake");
+        builder.UseSetting("Retention:Enabled", "false"); // tests run IRetentionCleanupService directly
         builder.UseSetting("Authorization:GlobalAdminGroups:0", GlobalAdminGroup);
         builder.ConfigureServices(s => s.AddSingleton<IStartupFilter, ConnectionItemsStartupFilter>());
 

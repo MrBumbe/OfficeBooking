@@ -59,4 +59,7 @@ public static class AuditActions
 
     /// <summary>A booking moved to another desk and/or interval.</summary>
     public const string BookingRescheduled = "BookingRescheduled";
+
+    /// <summary>A guest booking's name/company were removed by the retention job; the old values are not recorded.</summary>
+    public const string GuestAnonymized = "GuestAnonymized";
 }

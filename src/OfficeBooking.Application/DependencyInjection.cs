@@ -6,10 +6,12 @@ using OfficeBooking.Application.Admin.Bookings;
 using OfficeBooking.Application.Admin.Logs;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Admin.Policies;
+using OfficeBooking.Application.Admin.Settings;
 using OfficeBooking.Application.Admin.Users;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Common.TimeZones;
+using OfficeBooking.Application.Maintenance;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Application.Users;
 
@@ -43,6 +45,8 @@ public static class DependencyInjection
         services.AddScoped<IFloorPlanQueries, FloorPlanQueries>();
         services.AddScoped<ISystemLogQueries, SystemLogQueries>();
         services.AddScoped<IAuditQueries, AuditQueries>();
+        services.AddScoped<ISystemSettingsService, SystemSettingsService>();
+        services.AddScoped<IRetentionCleanupService, RetentionCleanupService>();
         services.AddSingleton<ITimeZoneCatalog, TimeZoneCatalog>();
         services.TryAddSingleton<IUserAccessCache, NoUserAccessCache>(); // the web host registers the real cache first
         return services;

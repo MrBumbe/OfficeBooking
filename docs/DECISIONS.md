@@ -963,7 +963,7 @@ ame`, `system` outside requests), one `IClock` reading per save,
   unique display name (authorized against the desk's site from the database). A manager whose own quota is used up can
   still book for others (`CanBookForOthers`); "Me" is then disabled with the reason. My bookings shows a guest badge.
 - **Consequences:** schema change on `bookings` + changed exclusion constraint (a SQL Server provider must filter the
-  user overlap check the same way). Retention/anonymisation of guest names to be settled in T20. Managers see bookings
+  user overlap check the same way). Guest names are anonymised after a configurable period (T20, ADR-051). Managers see bookings
   they made for colleagues only on the floor (and the colleague in My bookings) – a site-wide booking list for managers
   is a separate task (T17n, ADR-049).
 
@@ -1034,6 +1034,34 @@ ame`, `system` outside requests), one `IClock` reading per save,
   `BookDeskForm.Dates`, `DayRoute`, partial `_DeskDays` (inline confirmation); `MyBookings` handler `CancelSelected`
   (`Selected`, `RowVersions[id]`, `Confirmed`); `BookingDisplay.AddBatchOutcome`. JS in `booking.js` / `my-bookings.js`.
 
+
+## ADR-051 – Retention, system settings and guest name anonymisation (T20)
+- **Date:** 2026-12-01 · **Status:** Accepted (guest anonymisation decided by the product owner)
+- **Context:** `system_logs`, `audit_entries` and the rolling log files grow without limit, and guest bookings keep an
+  external person's name and company forever (ADR-048) – GDPR storage limitation (SECURITY.md).
+- **Decision:**
+  - Settings in `app_settings`, edited by Global Admins on `/Admin/Settings` (whole days):
+    `Logging:RetentionDays` (default 90, 1–3650), `Logging:FileRetentionDays` (31, 1–3650), `Audit:RetentionDays`
+    (730, 30–3650), `Bookings:GuestDataRetentionDays` (90, 1–3650). **Defaults live in code** (`SystemSettingKeys`):
+    a missing or invalid row means the default, so new installations need no seed. Saving stores a row only when the
+    value differs from the stored one (or, without a row, from the default). The form carries a version stamp of all
+    four rows; a change by someone else meanwhile is a conflict.
+  - `RetentionCleanupJob` (hosted service, Infrastructure) runs `IRetentionCleanupService` 5 minutes after start and
+    then daily (`Retention:Enabled/InitialDelay/Interval/BatchSize`; disabled in tests). Global Admins can also run it
+    from the settings page. One run at a time per process; each part runs even if another part fails.
+    - `system_logs` / `audit_entries` (append-only, not `IAudited`): batched `ExecuteDelete` by `timestamp`.
+    - Log files: only files named like the Serilog file sink's rolled files (`{prefix}{digits}[_NNN]{ext}` in its
+      folder) last written before the cutoff; other files are never touched. Serilog's `retainedFileCountLimit` stays as
+      an extra cap.
+    - **Guest bookings** that ended longer ago than the period (any status): name → `(anonymised)`, company cleared,
+      via tracked changes in batches. Booking, host and history stay; it is still a guest booking (exempt from the user
+      overlap constraint). The audit row has action `GuestAnonymized`, actor `system` and **no old values**, so the name
+      is not copied into a fresh audit row. Older audit rows containing the name disappear with audit retention
+      (owner's choice – audit history is not rewritten).
+  - Each run logs one Information event (module `Retention`, action `Cleanup`) with counts and periods; no personal data.
+- **Consequences:** no migration. Deleting audit rows is itself not audited (the run log records the counts). Several
+  app instances could run the cleanup at the same time – harmless (idempotent). The guest query has no dedicated index
+  (daily batch; revisit in T25).
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

@@ -1,7 +1,12 @@
 @page
 @model OfficeBooking.Web.Pages.Admin.Settings.IndexModel
+@using System.Globalization
+@using OfficeBooking.Application.Admin.Settings
 @{
     ViewData["Title"] = "System settings";
+    var info = Model.Details.Settings.ToDictionary(s => SystemSettingsInput.FieldOf(s.Definition));
+
+    string Days(int days) => days == 1 ? "1 day" : string.Create(CultureInfo.InvariantCulture, $"{days:N0} days");
 }
 
 <nav aria-label="breadcrumb">
@@ -18,5 +23,89 @@
     </div>
 </div>
 
-<partial name="_ComingSoon" model="@(new ComingSoon("bi-gear-wide-connected", "Nothing to configure yet",
-    "Log and audit retention and other application-wide settings will be editable here soon."))" />
+<div class="card ob-form-card mb-4">
+    <form method="post" class="card-body" data-testid="settings-form">
+        <h2 class="h5 mb-1">Retention</h2>
+        <p class="form-text mt-0 mb-3">
+            How long data is kept. A cleanup runs every day and removes anything older. Bookings themselves are never deleted.
+        </p>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        @if (Model.IsConflict)
+        {
+            <p class="mb-3"><a asp-page="Index" data-testid="reload">Reload the latest values</a></p>
+        }
+        <input type="hidden" asp-for="VersionStamp" />
+
+        <div class="row g-4">
+            @{
+                var fields = new (string Field, string Help)[]
+                {
+                    (nameof(IndexModel.SettingsForm.LogRetentionDays), "Entries on the System logs page."),
+                    (nameof(IndexModel.SettingsForm.LogFileRetentionDays), "Daily log files in the server's log folder (by last change)."),
+                    (nameof(IndexModel.SettingsForm.AuditRetentionDays), "Change history on the Audit log page. At least 30 days."),
+                    (nameof(IndexModel.SettingsForm.GuestDataRetentionDays), "After a guest booking ends, the guest's name and company are replaced by “(anonymised)”. The booking and its host are kept."),
+                };
+            }
+            @foreach (var (field, help) in fields)
+            {
+                var setting = info[field];
+                var id = "Input_" + field;
+                <div class="col-md-6">
+                    <label for="@id" class="form-label">@Html.DisplayName("Input." + field)</label>
+                    <div class="input-group ob-days-input">
+                        @Html.TextBox("Input." + field, null, new
+                        {
+                            type = "number",
+                            min = setting.Definition.Min,
+                            max = setting.Definition.Max,
+                            step = 1,
+                            @class = "form-control",
+                            aria_describedby = id + "-help",
+                            data_testid = "setting-" + field,
+                        })
+                        <span class="input-group-text">days</span>
+                    </div>
+                    <div id="@(id)-help" class="form-text">
+                        @help
+                        <span class="d-block" data-testid="setting-meta-@field">
+                            Default @Days(setting.Definition.DefaultValue).
+                            @if (setting.IsStored && setting.ModifiedAt is { } at)
+                            {
+                                <text>Changed @at.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC@(string.IsNullOrEmpty(setting.ModifiedBy) ? "" : " by " + setting.ModifiedBy).</text>
+                            }
+                            else
+                            {
+                                <text>Not changed – the default applies.</text>
+                            }
+                        </span>
+                    </div>
+                    @Html.ValidationMessage("Input." + field, null, new { @class = "invalid-feedback d-block" })
+                </div>
+            }
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+        </div>
+    </form>
+</div>
+
+<div class="card ob-form-card">
+    <div class="card-body">
+        <h2 class="h5 mb-1">Cleanup</h2>
+        <p class="mb-3">
+            Runs automatically once a day with the saved values. Each run is written to the
+            <a asp-page="/Admin/Logs/Index" asp-route-module="Retention">System logs</a> (module <code>Retention</code>).
+        </p>
+        <form method="post" asp-page-handler="RunCleanup"
+              data-confirm="Run the cleanup now? Logs older than @Days(Model.Details.Retention.LogRetentionDays), audit entries older than @Days(Model.Details.Retention.AuditRetentionDays) and log files older than @Days(Model.Details.Retention.LogFileRetentionDays) are deleted, and guest names older than @Days(Model.Details.Retention.GuestDataRetentionDays) are anonymised. This cannot be undone.">
+            <button type="submit" class="btn btn-outline-danger" data-testid="run-cleanup">
+                <i class="bi bi-trash3" aria-hidden="true"></i> Run cleanup now
+            </button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

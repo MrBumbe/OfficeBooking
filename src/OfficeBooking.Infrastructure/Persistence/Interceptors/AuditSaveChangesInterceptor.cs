@@ -23,7 +23,8 @@ namespace OfficeBooking.Infrastructure.Persistence.Interceptors;
 /// <item>Not recorded: the key (it is <c>entity_id</c>), shadow properties (row version) and the created/modified stamps
 /// (the entry itself carries timestamp and user). An update that changes nothing else writes no entry.</item>
 /// <item>Domain-specific actions: <see cref="AuditActions.BookingCancelled"/>, <see cref="AuditActions.BookingRescheduled"/>,
-/// <see cref="AuditActions.Deactivated"/>, <see cref="AuditActions.Reactivated"/>.</item>
+/// <see cref="AuditActions.Deactivated"/>, <see cref="AuditActions.Reactivated"/>, <see cref="AuditActions.GuestAnonymized"/>
+/// (the removed guest name/company are <b>not</b> copied into <c>old_values</c> – ADR-051).</item>
 /// <item>The site is resolved through the location hierarchy (tracked entities first, then one query per level).</item>
 /// </list>
 /// </remarks>
@@ -39,6 +40,8 @@ public sealed class AuditSaveChangesInterceptor(IClock clock, ICurrentActor acto
 
     private static readonly HashSet<string> BookingScheduleProperties =
         [nameof(Booking.DeskId), nameof(Booking.StartUtc), nameof(Booking.EndUtc)];
+
+    private static readonly string[] GuestProperties = [nameof(Booking.GuestName), nameof(Booking.GuestCompany)];
 
     private static readonly JsonSerializerOptions JsonOptions = new() { Converters = { new JsonStringEnumConverter() } };
 
@@ -164,7 +167,17 @@ public sealed class AuditSaveChangesInterceptor(IClock clock, ICurrentActor acto
                 continue; // only stamps / unchanged values were marked modified
             }
 
-            changes.Add(new AuditedChange(entry, ActionFor(entry, newValues), oldValues, newValues));
+            var action = ActionFor(entry, newValues);
+            if (action == AuditActions.GuestAnonymized)
+            {
+                // The point of anonymising is to forget the name – a fresh audit row must not keep it for another period.
+                foreach (var name in GuestProperties)
+                {
+                    oldValues.Remove(name);
+                }
+            }
+
+            changes.Add(new AuditedChange(entry, action, oldValues, newValues));
         }
 
         return changes;
@@ -198,6 +211,7 @@ public sealed class AuditSaveChangesInterceptor(IClock clock, ICurrentActor acto
         EntityState.Deleted => AuditActions.Deleted,
         _ => entry.Entity switch
         {
+            Booking { IsGuestAnonymized: true } when changed.Keys.Any(GuestProperties.Contains) => AuditActions.GuestAnonymized,
             Booking { Status: BookingStatus.Cancelled } when changed.ContainsKey(nameof(Booking.Status)) => AuditActions.BookingCancelled,
             Booking when changed.Keys.Any(BookingScheduleProperties.Contains) => AuditActions.BookingRescheduled,
             ISoftDeletable soft when changed.ContainsKey(nameof(ISoftDeletable.IsActive)) =>

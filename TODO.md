@@ -559,11 +559,17 @@
     Site Managers see location/booking history of their sites (owner decision); jsonb reorders keys (diff rows not in
     entity property order) – cosmetic.
 
-- [ ] **T20 – Retention & system settings** *(deps: T08, T09)*
+- [x] **T20 – Retention & system settings** *(deps: T08, T09)*
   - Also decide with the owner: anonymise guest names (`bookings.guest_name/guest_company`, ADR-048) after N days.
   - `app_settings` editor (GlobalAdmin): log retention days, audit retention days, file log retention.
   - `RetentionCleanupJob` hosted service (daily, batched deletes), logs its own run.
   - **Done when:** test proves old rows deleted, recent kept.
+  - Done 2026-12-01 (ADR-051): owner chose anonymising guest name/company N days (default 90) after the booking ends.
+    `/Admin/Settings` (4 retention periods, defaults in code, "Run cleanup now"), `IRetentionCleanupService` +
+    `RetentionCleanupJob`, `LogFileCleaner`, audit action `GuestAnonymized` without old values. No migration.
+    Tests: 164 domain, 174 application, 569 integration (`Maintenance/RetentionCleanupTests`, `Web/SystemSettingsPageTests`).
+  - Follow-ups: T24 needs no default `app_settings` rows (defaults in code); T25 may add a partial index for the guest
+    anonymisation query if slow.
 
 - [ ] **T21 – Admin dashboard** *(deps: T14, T07)*
   - KPIs: bookings (period), most used desks, most active users, occupancy %, site utilization; date-range
@@ -586,7 +592,7 @@
     `docs/DEPLOYMENT.md` (Hosting Bundle, app pool, gMSA, DB roles, AD group config, HTTPS, first-run admin).
   - DEPLOYMENT.md: protect the configuration (NTFS ACLs: admins write, app pool read), log of config-sourced admin
     groups at startup, how to recover admin access via config/bootstrap (ADR-025).
-  - First-run reference data in non-dev environments: global default booking policy + default `app_settings`
+  - First-run reference data in non-dev environments: global default booking policy (default `app_settings` are not needed – defaults in code, ADR-051)
     (idempotent; dev seed currently covers Development/Testing only – found in T04).
 
 - [ ] **T25 – Scale & performance check** *(deps: T17, T21)*

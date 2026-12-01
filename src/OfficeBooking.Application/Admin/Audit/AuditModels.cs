@@ -77,6 +77,7 @@ public static class AuditActionNames
         AuditActions.Reactivated,
         AuditActions.BookingCancelled,
         AuditActions.BookingRescheduled,
+        AuditActions.GuestAnonymized,
     ];
 
     /// <summary>The canonical spelling of <paramref name="action"/>, or <c>null</c> when unknown.</summary>

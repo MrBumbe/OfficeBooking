@@ -79,6 +79,8 @@ HTTP 200 when healthy, 503 when unhealthy. Error details are only written to the
 Logging (T08): Serilog writes to the console, a daily rolling file (`logs/officebooking-YYYYMMDD.log` relative to the
 working directory – `src/OfficeBooking.Web/logs/` with `dotnet run`; path, retention and levels in section `Serilog`)
 and the `system_logs` table (section `SystemLogs`; Information and above, request summaries only from Warning).
+Retention (T20): a daily cleanup (section `Retention`) deletes old `system_logs`/`audit_entries` rows and log files and
+anonymises old guest names; Global Admins edit the periods under Administration → System settings.
 `GET /Dev/Throw` (Development/Testing) throws a test exception; in Development the developer exception page is shown,
 in other environments the friendly `/Error` page with the correlation id that is stored with the log entry:
 

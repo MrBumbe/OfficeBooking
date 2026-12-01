@@ -56,6 +56,32 @@ public class BookingTests
         Assert.Null(booking.GuestCompany);
     }
 
+    [Fact]
+    public void AnonymizeGuest_ReplacesNameAndClearsCompany_KeepsGuestBooking()
+    {
+        var booking = Booking.CreateForGuest(DeskId, UserId, "Jane Doe", "Example Corp", Start, End, Now);
+
+        booking.AnonymizeGuest();
+
+        Assert.Equal(Booking.AnonymizedGuestName, booking.GuestName);
+        Assert.Null(booking.GuestCompany);
+        Assert.True(booking.IsGuest);            // still exempt from the per-user overlap rule
+        Assert.True(booking.IsGuestAnonymized);
+        Assert.Equal(UserId, booking.UserId);     // host kept
+    }
+
+    [Fact]
+    public void AnonymizeGuest_OrdinaryBooking_IsUnchanged()
+    {
+        var booking = Booking.Create(DeskId, UserId, Start, End, Now);
+
+        booking.AnonymizeGuest();
+
+        Assert.False(booking.IsGuest);
+        Assert.False(booking.IsGuestAnonymized);
+        Assert.Null(booking.GuestName);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

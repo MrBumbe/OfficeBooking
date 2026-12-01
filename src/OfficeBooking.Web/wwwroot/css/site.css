@@ -1752,3 +1752,6 @@ button.ob-plan-desk {
     text-align: start !important;
   }
 }
+
+/* System settings (T20): number-of-days inputs */
+.ob-days-input { max-width: 14rem; }

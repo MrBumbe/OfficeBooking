@@ -6,8 +6,10 @@ using Microsoft.Extensions.Hosting;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Maintenance;
 using OfficeBooking.Domain.Common;
 using OfficeBooking.Infrastructure.Logging;
+using OfficeBooking.Infrastructure.Maintenance;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Infrastructure.Persistence.Interceptors;
 using OfficeBooking.Infrastructure.Persistence.PostgreSql;
@@ -44,6 +46,12 @@ public static class DependencyInjection
         services.AddScoped<AuditableEntityStampInterceptor>();
         services.AddScoped<AuditSaveChangesInterceptor>();
         AddDirectory(services, configuration, environment);
+
+        // Retention (T20, ADR-051): daily cleanup job + old rolling log files.
+        services.AddOptions<RetentionCleanupOptions>().Bind(configuration.GetSection(RetentionCleanupOptions.SectionName));
+        services.AddOptions<RetentionJobOptions>().Bind(configuration.GetSection(RetentionJobOptions.SectionName));
+        services.AddSingleton<ILogFileCleaner, LogFileCleaner>();
+        services.AddHostedService<RetentionCleanupJob>();
 
         // Only PostgreSQL is implemented (ADR-019); ValidateDatabaseOptions rejects anything else.
         services.AddPostgreSqlPersistence(connectionString);

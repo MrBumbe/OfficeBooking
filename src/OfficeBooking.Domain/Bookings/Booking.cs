@@ -19,6 +19,9 @@ public sealed class Booking : AuditableEntity, IAudited
 
     public const int GuestCompanyMaxLength = 100;
 
+    /// <summary>Replaces the guest's name once the guest data retention period has passed (T20, ADR-051).</summary>
+    public const string AnonymizedGuestName = "(anonymised)";
+
     private Booking()
     {
     }
@@ -101,6 +104,24 @@ public sealed class Booking : AuditableEntity, IAudited
         EnsureActiveAndNotEnded(now, "rescheduled");
         DeskId = Guard.NotEmpty(deskId, nameof(DeskId));
         SetInterval(startUtc, endUtc, now);
+    }
+
+    /// <summary>True for a guest booking whose name and company have been removed (<see cref="AnonymizeGuest"/>).</summary>
+    public bool IsGuestAnonymized => GuestName == AnonymizedGuestName && GuestCompany is null;
+
+    /// <summary>
+    /// Removes the guest's personal data (name → <see cref="AnonymizedGuestName"/>, company cleared) – retention job,
+    /// ADR-051. The booking stays a guest booking (still exempt from the per-user overlap rule). No-op for ordinary bookings.
+    /// </summary>
+    public void AnonymizeGuest()
+    {
+        if (!IsGuest)
+        {
+            return;
+        }
+
+        GuestName = AnonymizedGuestName;
+        GuestCompany = null;
     }
 
     public void SetExternalCalendarEventId(string? eventId) =>
