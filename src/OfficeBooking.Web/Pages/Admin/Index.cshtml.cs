@@ -22,6 +22,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
+        new("Insights", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.SiteManager, Page: "/Admin/Dashboard/Index"),
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas and desks.", AdminLevel.SiteManager, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-calendar-week", "Site bookings", "All bookings of your sites, and who can book there.", AdminLevel.SiteManager, Page: "/Admin/Bookings/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),

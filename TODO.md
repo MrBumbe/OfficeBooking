@@ -571,10 +571,12 @@
   - Follow-ups: T24 needs no default `app_settings` rows (defaults in code); T25 may add a partial index for the guest
     anonymisation query if slow.
 
-- [ ] **T21 – Admin dashboard** *(deps: T14, T07)*
+- [x] **T21 – Admin dashboard** *(deps: T14, T07)*
   - KPIs: bookings (period), most used desks, most active users, occupancy %, site utilization; date-range
     + site filter (scoped); Chart.js vendored.
   - **Done when:** numbers verified against seeded data by integration test; GUI reviewed.
+  - Done 2026-12-01 (ADR-052): `/Admin/Dashboard` for managers/admins; open days follow the site policy (weekends).
+    Follow-up: measure a 366-day period on a large site in T25 (in-memory aggregation).
 
 ## Phase 5 – Hardening & deployment
 

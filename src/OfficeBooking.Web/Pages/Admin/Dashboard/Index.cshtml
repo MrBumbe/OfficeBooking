@@ -1,0 +1,312 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Dashboard.IndexModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Dashboard";
+    var report = Model.Report;
+    var inv = CultureInfo.InvariantCulture;
+
+    void Meter(int percent, string label, string testId)
+    {
+        <div class="progress ob-meter" role="progressbar" aria-label="@label" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100" data-testid="@testId">
+            <div class="progress-bar" style="width: @percent.ToString(inv)%"></div>
+        </div>
+    }
+
+    string Date(DateOnly d) => d.ToString("d MMM yyyy", inv);
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Dashboard</h1>
+        <p class="ob-lead">
+            Bookings and occupancy on @(report is null ? "your sites" : report.SiteName ?? $"all your sites ({report.SiteCount})").
+            Days are local to each site.
+        </p>
+    </div>
+</div>
+
+@if (report is null)
+{
+    <div class="ob-state" data-testid="dashboard-no-site">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-graph-up"></i></div>
+        <h2 class="h4">No sites yet</h2>
+        <p class="mb-0">The dashboard shows figures per site. Create a site first.</p>
+    </div>
+    return;
+}
+
+<form method="get" class="card card-body mb-3" data-testid="dashboard-filter" id="dashboard-filter">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-5 col-xl-4">
+            <label for="f-site" class="form-label small mb-1">Site</label>
+            <select id="f-site" name="site" class="form-select" data-testid="filter-site">
+                @if (Model.Sites.Count > 1)
+                {
+                    <option value="" selected="@(report.SiteId is null)">All sites</option>
+                }
+                @foreach (var site in Model.Sites)
+                {
+                    <option value="@site.Id" selected="@(site.Id == report.SiteId)">@site.Name@(site.IsActive ? "" : " (inactive)")</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+            <label for="f-from" class="form-label small mb-1">From</label>
+            <input id="f-from" name="from" type="date" class="form-control" value="@report.From.ToString("yyyy-MM-dd", inv)" required data-testid="filter-from" />
+        </div>
+        <div class="col-6 col-md-3 col-xl-2">
+            <label for="f-to" class="form-label small mb-1">To</label>
+            <input id="f-to" name="to" type="date" class="form-control" value="@report.To.ToString("yyyy-MM-dd", inv)" required data-testid="filter-to" />
+        </div>
+        <div class="col-12 col-md-auto">
+            <button type="submit" class="btn btn-primary w-100" data-testid="filter-submit"><i class="bi bi-funnel" aria-hidden="true"></i> Show</button>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2" data-testid="dashboard-presets">
+        @foreach (var preset in Model.Presets)
+        {
+            var active = preset.From == report.From && preset.To == report.To;
+            <a class="btn btn-sm @(active ? "btn-primary" : "btn-outline-secondary")" asp-all-route-data="@Model.RouteFor(preset.From, preset.To)"
+               aria-current="@(active ? "true" : null)" data-testid="@preset.TestId">@preset.Label</a>
+        }
+    </div>
+</form>
+
+<p class="small text-body-secondary" data-testid="dashboard-period">
+    <i class="bi bi-calendar-range" aria-hidden="true"></i>
+    @Date(report.From) – @Date(report.To) (@report.DayCount @(report.DayCount == 1 ? "day" : "days"))
+</p>
+
+<div class="row row-cols-2 row-cols-lg-4 g-3 mb-4" data-testid="dashboard-kpis">
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-calendar-check" aria-hidden="true"></i> Bookings</div>
+                <div class="ob-kpi-value" data-testid="kpi-bookings">@report.Bookings.ToString("N0", inv)</div>
+                <div class="ob-kpi-note">
+                    <span data-testid="kpi-guests">@report.GuestBookings.ToString("N0", inv)</span> for guests ·
+                    <span data-testid="kpi-cancelled">@report.CancelledBookings.ToString("N0", inv)</span> cancelled
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-pie-chart" aria-hidden="true"></i> Average occupancy</div>
+                <div class="ob-kpi-value" data-testid="kpi-average">@report.AveragePercent %</div>
+                <div class="ob-kpi-note">of bookable desks on open days</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i> Busiest day</div>
+                @if (report.Peak is { } peak)
+                {
+                    <div class="ob-kpi-value" data-testid="kpi-peak">@peak.Percent %</div>
+                    <div class="ob-kpi-note" data-testid="kpi-peak-date">@peak.Date.ToString("ddd d MMM", inv) · @peak.Occupied of @peak.Capacity desks</div>
+                }
+                else
+                {
+                    <div class="ob-kpi-value" data-testid="kpi-peak">–</div>
+                    <div class="ob-kpi-note">no bookable desks</div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-people" aria-hidden="true"></i> Active users</div>
+                <div class="ob-kpi-value" data-testid="kpi-users">@report.ActiveUsers.ToString("N0", inv)</div>
+                <div class="ob-kpi-note">with at least one own booking</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4" data-testid="dashboard-chart-card">
+    <div class="card-header fw-semibold"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Bookings and occupancy per day</div>
+    <div class="card-body">
+        <div class="ob-chart" hidden data-testid="dashboard-chart">
+            <canvas id="dashboard-chart" role="img" aria-label="Bookings and occupancy per day; the same figures are in the table below."></canvas>
+        </div>
+        <script type="application/json" id="dashboard-data">@Html.Raw(Model.ChartJson())</script>
+        <details class="mt-2" data-testid="dashboard-days">
+            <summary class="small">Show as table</summary>
+            <div class="table-responsive mt-2 ob-days-table">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Day</th>
+                            <th scope="col" class="text-end">Bookings</th>
+                            <th scope="col" class="text-end">Occupied desks</th>
+                            <th scope="col" class="text-end">Occupancy</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var day in report.Days)
+                        {
+                            <tr class="@(day.IsOpen ? "" : "text-body-secondary")" data-testid="day-row">
+                                <td>@day.Date.ToString("ddd d MMM", inv)@(day.IsOpen ? "" : " (closed)")</td>
+                                <td class="text-end">@day.Bookings</td>
+                                <td class="text-end">@day.Occupied of @day.Capacity</td>
+                                <td class="text-end">@day.Percent %</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card h-100" data-testid="top-desks">
+            <div class="card-header fw-semibold"><i class="bi bi-trophy" aria-hidden="true"></i> Most used desks</div>
+            @if (report.TopDesks.Count == 0)
+            {
+                <div class="card-body small text-body-secondary">No bookings in this period.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Desk</th>
+                                <th scope="col" class="text-end">Days used</th>
+                                <th scope="col" class="text-end">Bookings</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var desk in report.TopDesks)
+                            {
+                                <tr data-testid="top-desk">
+                                    <td class="min-w-0">
+                                        <span class="fw-semibold" data-testid="top-desk-code">@desk.Code</span>
+                                        @if (!string.IsNullOrEmpty(desk.Name))
+                                        {
+                                            <span class="text-body-secondary">· @desk.Name</span>
+                                        }
+                                        <div class="small text-body-secondary">@desk.Location</div>
+                                    </td>
+                                    <td class="text-end" data-testid="top-desk-days">@desk.DaysUsed</td>
+                                    <td class="text-end" data-testid="top-desk-bookings">@desk.Bookings</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100" data-testid="top-users">
+            <div class="card-header fw-semibold"><i class="bi bi-person-check" aria-hidden="true"></i> Most active users</div>
+            @if (report.TopUsers.Count == 0)
+            {
+                <div class="card-body small text-body-secondary">No bookings in this period.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">User</th>
+                                <th scope="col" class="text-end">Bookings</th>
+                                <th scope="col" class="text-end">Days</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var user in report.TopUsers)
+                            {
+                                <tr data-testid="top-user">
+                                    <td data-testid="top-user-name">@user.DisplayName</td>
+                                    <td class="text-end" data-testid="top-user-bookings">@user.Bookings</td>
+                                    <td class="text-end" data-testid="top-user-days">@user.DaysBooked</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <div class="card-footer small text-body-secondary">Guest bookings are not counted for their host.</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4" data-testid="utilization">
+    <div class="card-header fw-semibold">
+        <i class="bi bi-buildings" aria-hidden="true"></i> @(report.UtilizationBySite ? "Site utilization" : "Utilization per floor")
+    </div>
+    @if (report.Utilization.Count == 0)
+    {
+        <div class="card-body small text-body-secondary">No desks yet.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 ob-occupancy-table">
+                <thead>
+                    <tr>
+                        <th scope="col">@(report.UtilizationBySite ? "Site" : "Floor")</th>
+                        <th scope="col" class="text-end">Desks</th>
+                        <th scope="col" class="text-end">Bookings</th>
+                        <th scope="col" class="ob-occupancy-bar-col d-none d-sm-table-cell"><span class="visually-hidden">Average occupancy</span></th>
+                        <th scope="col" class="text-end">Average</th>
+                        <th scope="col" class="text-end">Busiest day</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in report.Utilization)
+                    {
+                        <tr data-testid="utilization-row">
+                            <td>
+                                @if (report.UtilizationBySite)
+                                {
+                                    <a asp-all-route-data="@(new Dictionary<string, string> { ["site"] = row.Id.ToString(), ["from"] = report.From.ToString("yyyy-MM-dd", inv), ["to"] = report.To.ToString("yyyy-MM-dd", inv) })"
+                                       data-testid="utilization-name">@row.Name</a>
+                                }
+                                else
+                                {
+                                    <span data-testid="utilization-name">@row.Name</span>
+                                }
+                                @if (!row.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary">Inactive</span>
+                                }
+                            </td>
+                            <td class="text-end" data-testid="utilization-desks">@row.Desks</td>
+                            <td class="text-end" data-testid="utilization-bookings">@row.Bookings</td>
+                            <td class="ob-occupancy-bar-col d-none d-sm-table-cell">@{ Meter(row.AveragePercent, $"{row.Name} average occupancy", "utilization-meter"); }</td>
+                            <td class="text-end text-nowrap" data-testid="utilization-average">@row.AveragePercent %</td>
+                            <td class="text-end text-nowrap" data-testid="utilization-peak">@row.PeakPercent %</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="card-footer small text-body-secondary">
+        Occupancy: desks with at least one booking that day, of the bookable desks. Averages count only days the
+        site's booking policy is open (weekends only when allowed).
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard.js" asp-append-version="true"></script>
+}

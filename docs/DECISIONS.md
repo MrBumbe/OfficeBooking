@@ -1062,6 +1062,33 @@ ame`, `system` outside requests), one `IClock` reading per save,
 - **Consequences:** no migration. Deleting audit rows is itself not audited (the run log records the counts). Several
   app instances could run the cleanup at the same time – harmless (idempotent). The guest query has no dedicated index
   (daily batch; revisit in T25).
+## ADR-052 – Admin dashboard (T21)
+- **Date:** 2026-12-01 · **Status:** Accepted
+- **Context:** REQUIREMENTS asks for an admin dashboard with number of bookings, most used desks, most active users,
+  occupancy statistics and site utilization. The occupancy counting rules already exist (ADR-036).
+- **Decision:**
+  - **Who:** Site Managers, Site Admins and Global Admins (folder policy `RequireAnyAdmin`), for the sites they manage
+    (`CanManageSite`; site read from the DB – a foreign `site` id → 403, unknown → 404). Managers already see every
+    booking and name of their sites (ADR-049), so the top lists show nothing new to them. Only AD display names.
+  - **Filter:** site (or "All sites" = every *active* site in scope; preselected when the user has a single site) and a
+    site-local date range – default the last 30 days up to today, max 366 days, reversed dates swapped, dates more than
+    5 years away → default. Shortcuts: last 7/30 days, this/last month, next 14 days.
+  - **Counting rules:** a booking belongs to the period when it *starts* on one of its site-local days; cancelled ones
+    are counted separately; guest bookings count as bookings but not for their host in "most active users" (active users
+    = distinct users with an own booking). Occupancy per site-local day as in ADR-036 (current desks – there is no desk
+    history). **Averages only count open days**: days the site's effective booking policy allows (weekends only with
+    `AllowWeekends`); closed days are greyed in the chart/table. Average = occupied desk-days / capacity desk-days.
+    "Most used desks" = most occupied days, then most bookings (top 10, incl. desks deactivated since). Utilization: one
+    row per site (all sites) or per floor (one site) with desks, bookings, average and busiest-day percent.
+  - **Implementation:** `Admin/Dashboard/DashboardQueries` loads the desks and a narrow projection of the period's
+    bookings and aggregates in memory with each site's own DST-correct day boundaries (portable, no provider SQL).
+  - **Chart:** Chart.js 4.6.2 vendored in `wwwroot/lib/chart.js`; `js/dashboard.js` reads a JSON data block
+    (`<script type="application/json">`, no inline script). Without JavaScript the daily table ("Show as table") and all
+    figures remain server-rendered.
+- **Consequences:** no migration. A year on a very large site loads many booking rows (one per booking) – measure in
+  T25 and move the aggregation to SQL/materialized views if needed. Capacity history (desks added/removed during the
+  period) is not modelled.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

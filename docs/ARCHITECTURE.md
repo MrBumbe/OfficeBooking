@@ -113,6 +113,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   Guest bookings (T17m, ADR-048): `GuestInput` on create (managers of the site only), host = `user_id`; they lock only
   the desk and skip the user overlap/quota rules. `Bookings/BookingUserLookup` (`IBookingUserLookup`) finds/resolves the
   colleague or host for the booking page's person picker.
+- Admin dashboard (T21, ADR-052): `Admin/Dashboard/DashboardQueries` (`IDashboardQueries`) – KPIs, daily series, top
+  desks/users and utilization per site or floor for a period; page `/Admin/Dashboard` + `wwwroot/js/dashboard.js` (Chart.js).
 - Site bookings and site people (T17n, ADR-049): `Admin/Bookings/SiteBookingsQueries` (`ISiteBookingsQueries`) – a
   site's bookings with filters (site-local date range, floor, status, person/guest search, user) and paging, plus
   `GetManagedBookingAsync` for the move page; `Admin/Bookings/SiteUsersQueries` (`ISiteUsersQueries`) – who can book on
