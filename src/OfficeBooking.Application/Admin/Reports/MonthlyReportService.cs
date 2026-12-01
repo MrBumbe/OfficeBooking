@@ -15,22 +15,16 @@ using OfficeBooking.Domain.Common;
 
 namespace OfficeBooking.Application.Admin.Reports;
 
-/// <summary>Renders a <see cref="MonthlyReport"/> as PDF (implemented in Infrastructure – PDFsharp/MigraDoc, ADR-055).</summary>
-public interface IMonthlyReportPdfRenderer
-{
-    byte[] Render(MonthlyReport report);
-}
-
 /// <summary>
-/// Monthly report export (T29, ADR-055): one calendar month of one site as PDF or CSV. The report follows the rights of
-/// the pages it summarises – the dashboard part for Power Users and up (<see cref="AccessScopeExtensions.CanManageBookings"/>),
-/// the attendance part for Site Managers, Site Admins and Global Admins (whole site) and Group Managers (own teams). Every
-/// export is written to the audit log.
+/// Monthly report (T29, ADR-055): one calendar month of one site as a printable page (the browser saves it as PDF) or as
+/// CSV. The report follows the rights of the pages it summarises – the dashboard figures for Power Users and up
+/// (<see cref="AccessScopeExtensions.CanManageBookings"/>, names only with attendance rights), the attendance part for
+/// Site Managers, Site Admins and Global Admins (whole site) and Group Managers (own teams). Every view and download is
+/// written to the audit log.
 /// </summary>
 /// <remarks>
-/// Built for a later scheduled e-mail (owner decision): <see cref="BuildAsync"/> and <see cref="ExportAsync"/> need no
-/// HTTP context – only the viewer's <see cref="IAccessScope"/>/<see cref="ICurrentActor"/> – and return a
-/// <see cref="ReportFile"/> that can be attached as well as downloaded.
+/// The scheduled e-mail (T30) sends a <em>link</em> to the report page, never the data: the recipient signs in, the rights
+/// are checked when the link is opened, and opening it is audited as a view.
 /// </remarks>
 public interface IMonthlyReportService
 {
@@ -44,7 +38,13 @@ public interface IMonthlyReportService
     Task<AdminResult<MonthlyReport>> BuildAsync(Guid siteId, int year, int month, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Builds and renders the report in the requested format and writes an audit entry (<see cref="AuditActions.ReportExported"/>).
+    /// <see cref="BuildAsync"/> for the report page, plus an audit entry (<see cref="AuditActions.ReportViewed"/>) – opening
+    /// the page counts as a download.
+    /// </summary>
+    Task<AdminResult<MonthlyReport>> ViewAsync(Guid siteId, int year, int month, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Builds the report as a CSV file and writes an audit entry (<see cref="AuditActions.ReportExported"/>).
     /// Forbidden also when the format needs a part the user may not see (attendance CSV for a Power User, overview CSV
     /// for a Group Manager without a site role).
     /// </summary>
@@ -58,13 +58,10 @@ public sealed partial class MonthlyReportService(
     ICurrentActor actor,
     IDashboardQueries dashboard,
     IAttendanceQueries attendance,
-    IMonthlyReportPdfRenderer pdf,
     ICorrelationContext correlation,
     IClock clock,
     ILogger<MonthlyReportService> logger) : IMonthlyReportService
 {
-    public const string PdfContentType = "application/pdf";
-
     public async Task<IReadOnlyList<ReportSite>> ListSitesAsync(CancellationToken cancellationToken = default)
     {
         List<Guid> teamSites = [.. scope.TeamMemberIds.Keys];
@@ -155,6 +152,21 @@ public sealed partial class MonthlyReportService(
             overview, people, usernames));
     }
 
+    public async Task<AdminResult<MonthlyReport>> ViewAsync(Guid siteId, int year, int month, CancellationToken cancellationToken = default)
+    {
+        var built = await BuildAsync(siteId, year, month, cancellationToken).ConfigureAwait(false);
+        if (!built.Succeeded)
+        {
+            return built;
+        }
+
+        var report = built.Value!;
+        using var _ = logger.BeginOperation("Admin", "ViewReport", report.SiteId);
+        await AuditAsync(report, AuditActions.ReportViewed, format: null, cancellationToken).ConfigureAwait(false);
+        LogViewed(report.SiteId, MonthKey(report.Month), report.Attendance?.People.Count ?? 0);
+        return built;
+    }
+
     public async Task<AdminResult<ReportFile>> ExportAsync(MonthlyReportRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -171,7 +183,7 @@ public sealed partial class MonthlyReportService(
         {
             ReportFormat.AttendanceCsv => report.Attendance is null,
             ReportFormat.OverviewCsv => report.Overview is null,
-            _ => false,
+            _ => true,
         };
         if (missingPart)
         {
@@ -180,12 +192,12 @@ public sealed partial class MonthlyReportService(
         }
 
         var file = Render(report, request.Format);
-        await AuditAsync(report, request.Format, cancellationToken).ConfigureAwait(false);
+        await AuditAsync(report, AuditActions.ReportExported, request.Format, cancellationToken).ConfigureAwait(false);
         LogExported(request.Format, report.SiteId, MonthKey(report.Month), report.Attendance?.People.Count ?? 0);
         return AdminResult<ReportFile>.Ok(file);
     }
 
-    /// <summary>The file of <paramref name="report"/> in <paramref name="format"/> (no checks, no audit).</summary>
+    /// <summary>The CSV file of <paramref name="report"/> in <paramref name="format"/> (no checks, no audit).</summary>
     public ReportFile Render(MonthlyReport report, ReportFormat format)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -194,7 +206,7 @@ public sealed partial class MonthlyReportService(
         {
             ReportFormat.AttendanceCsv => new ReportFile($"attendance-{stem}.csv", MonthlyReportCsv.ContentType, MonthlyReportCsv.Attendance(report)),
             ReportFormat.OverviewCsv => new ReportFile($"overview-{stem}.csv", MonthlyReportCsv.ContentType, MonthlyReportCsv.Overview(report)),
-            _ => new ReportFile($"monthly-report-{stem}.pdf", PdfContentType, pdf.Render(report)),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unknown report format."),
         };
     }
 
@@ -266,12 +278,12 @@ public sealed partial class MonthlyReportService(
         return (scope.CanManageBookings(siteId), teams, siteWide);
     }
 
-    private async Task AuditAsync(MonthlyReport report, ReportFormat format, CancellationToken cancellationToken)
+    private async Task AuditAsync(MonthlyReport report, string action, ReportFormat? format, CancellationToken cancellationToken)
     {
         // Not an entity change, so the audit interceptor does not see it: the entry is written directly (append-only).
         var values = new Dictionary<string, object?>
         {
-            ["Format"] = format.ToString(),
+            ["Format"] = format?.ToString() ?? "Page",
             ["Month"] = MonthKey(report.Month),
             ["Overview"] = report.Overview is not null,
             ["Attendance"] = report.Attendance is null ? null : report.Attendance.SiteWide ? "Site" : "OwnTeams",
@@ -284,7 +296,7 @@ public sealed partial class MonthlyReportService(
             Username = actor.Name,
             EntityType = AuditEntityTypes.Report,
             EntityId = report.SiteId.ToString(),
-            Action = AuditActions.ReportExported,
+            Action = action,
             NewValues = JsonSerializer.Serialize(values),
             SiteId = report.SiteId,
             CorrelationId = correlation.CorrelationId,
@@ -297,6 +309,9 @@ public sealed partial class MonthlyReportService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Admin action ExportReport denied: format {Format} needs a part the user may not see on site {TargetSiteId}")]
     private partial void LogFormatForbidden(ReportFormat format, Guid targetSiteId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Monthly report viewed for site {TargetSiteId}, month {Month}, {PeopleCount} people")]
+    private partial void LogViewed(Guid targetSiteId, string month, int peopleCount);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Monthly report exported as {Format} for site {TargetSiteId}, month {Month}, {PeopleCount} people")]
     private partial void LogExported(ReportFormat format, Guid targetSiteId, string month, int peopleCount);

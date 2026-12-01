@@ -10,9 +10,10 @@ using OfficeBooking.Web.Ui;
 namespace OfficeBooking.Web.Pages.Admin.Reports;
 
 /// <summary>
-/// Monthly report export (T29, ADR-055): pick a site and a month, download the PDF report or a CSV file. What the report
-/// holds follows the dashboard and attendance pages; <see cref="IMonthlyReportService"/> enforces it against the database
-/// and audits every download (the folder policy only lets admins of any kind in).
+/// Monthly report (T29, ADR-055): pick a site and a month, open the printable report (<c>/Admin/Reports/View</c> – the
+/// browser saves it as PDF) or download a CSV file. What the report holds follows the dashboard and attendance pages;
+/// <see cref="IMonthlyReportService"/> enforces it against the database and audits every view and download (the folder
+/// policy only lets admins of any kind in).
 /// </summary>
 public class IndexModel(IMonthlyReportService reports, IProfileService profile, IClock clock) : PageModel
 {
@@ -54,7 +55,7 @@ public class IndexModel(IMonthlyReportService reports, IProfileService profile, 
 
         if (!ModelState.IsValid || !Enum.IsDefined(Format))
         {
-            ModelState.AddModelError(string.Empty, "Choose a file format.");
+            ModelState.AddModelError(string.Empty, "Choose a CSV file.");
             return Page();
         }
 

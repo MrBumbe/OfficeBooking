@@ -11,8 +11,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <!-- Monthly report PDF (T29, ADR-055); MIT up to 6.2.x – see Directory.Packages.props. -->
-    <PackageReference Include="PDFsharp-MigraDoc" />
     <!-- Core library only: batched system_logs sink (ADR-009). Sinks/hosting integration live in Web. -->
     <PackageReference Include="Serilog" />
     <!-- Windows-only at runtime; ActiveDirectoryDirectoryService is guarded with OperatingSystem.IsWindows(). -->

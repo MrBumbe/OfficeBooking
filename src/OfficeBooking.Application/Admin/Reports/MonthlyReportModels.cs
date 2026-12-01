@@ -3,12 +3,12 @@ using OfficeBooking.Application.Admin.Dashboard;
 
 namespace OfficeBooking.Application.Admin.Reports;
 
-/// <summary>File formats of the monthly report (T29, ADR-055).</summary>
+/// <summary>
+/// CSV files of the monthly report (T29, ADR-055). The whole report is a printable page (<c>ViewAsync</c>) – the browser
+/// saves it as PDF; there is no server-side PDF.
+/// </summary>
 public enum ReportFormat
 {
-    /// <summary>The whole report as PDF: the overview and/or the attendance, as the viewer's rights allow.</summary>
-    Pdf = 0,
-
     /// <summary>Attendance per person as CSV (Site Manager, Site Admin, Global Admin; Group Manager for their teams).</summary>
     AttendanceCsv = 1,
 
@@ -21,6 +21,8 @@ public enum ReportFormat
 /// <para><c>Overview</c>: The dashboard figures (Power User and up, like the dashboard page).</para>
 /// <para><c>Attendance</c>: Attendance per person; <c>AttendanceSiteWide</c> = the whole site, otherwise the Group
 /// Manager's own teams.</para>
+/// <para>The report names people only in the attendance part (and the most active users, which need the same rights) –
+/// a site with <c>Attendance</c> <c>false</c> gives figures without names (Power User).</para>
 /// </remarks>
 public sealed record ReportSite(Guid Id, string Name, bool IsActive, bool Overview, bool Attendance, bool AttendanceSiteWide);
 
@@ -62,5 +64,5 @@ public sealed record MonthlyReport(
     public string UsernameOf(Guid userId) => Usernames.TryGetValue(userId, out var name) ? name : string.Empty;
 }
 
-/// <summary>A rendered report file – ready for a download (and later an e-mail attachment).</summary>
+/// <summary>A rendered CSV file, ready for a download.</summary>
 public sealed record ReportFile(string FileName, string ContentType, byte[] Content);

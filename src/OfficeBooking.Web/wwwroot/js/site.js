@@ -17,6 +17,15 @@
         }
     });
 
+    // Print buttons (T29): <button data-ob-print class="d-none"> is shown only with JavaScript and opens the print dialog
+    // (where "Save as PDF" is offered). Without JavaScript the browser's own print command does the same.
+    document.querySelectorAll('[data-ob-print]').forEach(function (button) {
+        button.classList.remove('d-none');
+        button.addEventListener('click', function () {
+            window.print();
+        });
+    });
+
     // Person pickers (T27): <input data-ob-user-picker="?handler=Users…" list="…"> fills its datalist with
     // "Display Name (DOMAIN\name)" suggestions from the page handler. Typing a sign-in name still works without it.
     document.querySelectorAll('input[data-ob-user-picker]').forEach(function (input) {

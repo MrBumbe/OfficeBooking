@@ -16,7 +16,7 @@
 <div class="ob-page-header">
     <div class="min-w-0">
         <h1>Monthly report</h1>
-        <p class="ob-lead">Download a month of one site as PDF or CSV. The report holds what you can see on the dashboard and attendance pages.</p>
+        <p class="ob-lead">A month of one site – open the report to print it or save it as PDF, or download CSV files. The report holds what you can see on the dashboard and attendance pages.</p>
     </div>
 </div>
 
@@ -68,7 +68,7 @@
             {
                 <li data-testid="contents-overview">
                     <i class="bi bi-graph-up text-primary" aria-hidden="true"></i>
-                    <strong>Overview</strong> – bookings, occupancy per day and floor, most used desks and most active users
+                    <strong>Overview</strong> – bookings, occupancy per day and floor, most used desks@(site.AttendanceSiteWide ? " and most active users" : "")
                     (<a asp-page="/Admin/Dashboard/Index" asp-all-route-data="@Model.PeriodRoute">dashboard</a>).
                 </li>
             }
@@ -83,13 +83,13 @@
             }
         </ul>
 
-        @if (site.Attendance || site.Overview)
+        @if (site.Attendance)
         {
             <div class="alert alert-warning small d-flex gap-2" role="note" data-testid="report-personal-data">
                 <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
                 <div>
-                    The files contain personal data (names and usernames). Store and share them only as your organisation's rules allow.
-                    Every download is recorded in the audit log.
+                    The report and the files contain personal data (names and usernames). Store and share them only as your
+                    organisation's rules allow. Opening the report and every download are recorded in the audit log.
                 </div>
             </div>
         }
@@ -97,9 +97,9 @@
         <form method="post" class="d-grid d-sm-flex flex-wrap gap-2" data-testid="report-download">
             <input type="hidden" name="site" value="@site.Id" />
             <input type="hidden" name="month" value="@Model.MonthValue" />
-            <button type="submit" name="format" value="@ReportFormat.Pdf" class="btn btn-primary" data-testid="download-pdf">
-                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Download PDF
-            </button>
+            <a class="btn btn-primary" asp-page="/Admin/Reports/View" asp-route-site="@site.Id" asp-route-month="@Model.MonthValue" data-testid="open-report">
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i> Open report (print / PDF)
+            </a>
             @if (site.Attendance)
             {
                 <button type="submit" name="format" value="@ReportFormat.AttendanceCsv" class="btn btn-outline-secondary" data-testid="download-attendance-csv">

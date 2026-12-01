@@ -119,9 +119,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   and month on one site (whole site for `CanSeeSiteAttendance`, own teams for Group Managers; members via
   `ITeamMembership`); page `/Admin/Attendance` (server-rendered tables, no script), linked from the team page.
 - Monthly report (T29, ADR-055): `Admin/Reports/MonthlyReportService` (`IMonthlyReportService`) – one month of one site
-  built from `IDashboardQueries` + `IAttendanceQueries` (parts per role), rendered as CSV (`MonthlyReportCsv`) or PDF
-  (`IMonthlyReportPdfRenderer`, implemented in Infrastructure), audited (`ReportExported`); page `/Admin/Reports`.
-  HTTP-free so the scheduled e-mail (T30) can reuse it.
+  built from `IDashboardQueries` + `IAttendanceQueries` (parts per role), shown as a printable page (`/Admin/Reports/View`,
+  print stylesheet – the browser saves it as PDF; audited `ReportViewed`) or downloaded as CSV (`MonthlyReportCsv`,
+  audited `ReportExported`); picker `/Admin/Reports`. The scheduled e-mail (T30) will link to the report page.
 - Site bookings and site people (T17n, ADR-049): `Admin/Bookings/SiteBookingsQueries` (`ISiteBookingsQueries`) – a
   site's bookings with filters (site-local date range, floor, status, person/guest search, user) and paging, plus
   `GetManagedBookingAsync` for the move page; `Admin/Bookings/SiteUsersQueries` (`ISiteUsersQueries`) – who can book on
@@ -168,8 +168,6 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `UniqueConstraintViolationException`, `23503` → `ReferenceConstraintViolationException`, `40P01`/`40001` →
   `TransientDatabaseException`), `PostgreSqlConstraintNames`, `PostgreSqlBookingWriteLock` (`pg_advisory_xact_lock`,
   transaction-scoped, keys sorted).
-- `Reports/MigraDocMonthlyReportPdfRenderer` (T29, ADR-055): monthly report PDF with PDFsharp/MigraDoc 6.2.4 (MIT –
-  later versions are AGPL), Windows fonts.
 - `Persistence/DatabaseInitializer` (startup: migrate if `Database:MigrateAtStartup`, seed if `Database:SeedDevData`) and
   `Persistence/Seeding/DevDataSeeder` (fictional data, Development/Testing only – startup guard).
   Schema details: [DATABASE.md](DATABASE.md).

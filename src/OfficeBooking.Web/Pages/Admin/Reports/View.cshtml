@@ -1,0 +1,199 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Reports.ViewModel
+@using System.Globalization
+@using OfficeBooking.Application.Admin.Attendance
+@using OfficeBooking.Application.Admin.Reports
+@using OfficeBooking.Web.Pages.Admin.Reports
+@{
+    var report = Model.Report;
+    var inv = CultureInfo.InvariantCulture;
+    ViewData["Title"] = report is null ? "Monthly report" : $"Monthly report {report.SiteName} {ViewModel.MonthValue(report.Month)}";
+
+    string Date(DateOnly d) => d.ToString("d MMM yyyy", inv);
+    string Pct(int p) => $"{p.ToString(inv)} %";
+}
+
+<nav aria-label="breadcrumb" class="d-print-none">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Reports/Index" asp-route-site="@Model.SiteId" asp-route-month="@Model.Month">Monthly report</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Report</li>
+    </ol>
+</nav>
+
+@if (report is null)
+{
+    <div class="alert alert-danger" role="alert" data-testid="report-error">@Model.Error</div>
+    return;
+}
+
+<article class="ob-report" data-testid="report">
+    <div class="d-flex flex-wrap gap-2 align-items-start justify-content-between mb-2">
+        <div class="min-w-0">
+            <h1 class="mb-1">Monthly report</h1>
+            <p class="fs-5 mb-1" data-testid="report-heading"><strong>@report.SiteName</strong> · @ViewModel.MonthLabel(report.Month)</p>
+        </div>
+        <div class="d-print-none d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary d-none" data-ob-print data-testid="report-print">
+                <i class="bi bi-printer" aria-hidden="true"></i> Print / Save as PDF
+            </button>
+            <a class="btn btn-outline-secondary" asp-page="/Admin/Reports/Index" asp-route-site="@report.SiteId" asp-route-month="@ViewModel.MonthValue(report.Month)">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i> Back
+            </a>
+        </div>
+    </div>
+
+    <p class="small text-body-secondary mb-1">
+        Period @Date(report.From) – @Date(report.To). Generated @report.GeneratedAt.ToString("d MMM yyyy HH:mm", inv) (site time)
+        by @report.GeneratedBy. Days are local to the site.
+    </p>
+    @if (report.IsIncomplete)
+    {
+        <p class="small text-body-secondary mb-1" data-testid="report-incomplete">The month is not over yet: the figures count the bookings made so far.</p>
+    }
+    @if (report.ContainsPersonalData)
+    {
+        <p class="small fw-semibold mb-1" data-testid="report-personal-data">
+            <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+            Contains personal data (names and usernames). Store and share it only as your organisation's rules allow.
+        </p>
+    }
+
+    @if (report.Overview is { } o)
+    {
+        <section data-testid="report-overview">
+            <h2 class="h4 mt-4">Overview</h2>
+            <div class="table-responsive"><table class="table table-sm table-bordered ob-report-kpis" data-testid="overview-kpis">
+                <tbody>
+                    <tr><th scope="row">Bookings</th><td class="text-end" data-testid="overview-bookings">@o.Bookings</td></tr>
+                    <tr><th scope="row">Cancelled bookings</th><td class="text-end">@o.CancelledBookings</td></tr>
+                    <tr><th scope="row">Guest bookings</th><td class="text-end">@o.GuestBookings</td></tr>
+                    <tr><th scope="row">Active users</th><td class="text-end">@o.ActiveUsers</td></tr>
+                    <tr><th scope="row">Open days</th><td class="text-end">@o.Days.Count(d => d.IsOpen)</td></tr>
+                    <tr><th scope="row">Average occupancy (open days)</th><td class="text-end">@Pct(o.AveragePercent)</td></tr>
+                    <tr><th scope="row">Busiest day</th><td class="text-end">@(o.Peak is { } peak ? $"{Date(peak.Date)} · {Pct(peak.Percent)}" : "–")</td></tr>
+                </tbody>
+            </table></div>
+
+            @if (o.Utilization.Count > 0)
+            {
+                <h3 class="h6 mt-3">Utilization per floor</h3>
+                <div class="table-responsive"><table class="table table-sm table-bordered">
+                    <thead><tr><th scope="col">Floor</th><th scope="col" class="text-end">Desks</th><th scope="col" class="text-end">Bookings</th><th scope="col" class="text-end">Average</th><th scope="col" class="text-end">Busiest day</th></tr></thead>
+                    <tbody>
+                        @foreach (var u in o.Utilization)
+                        {
+                            <tr><td>@u.Name@(u.IsActive ? "" : " (inactive)")</td><td class="text-end">@u.Desks</td><td class="text-end">@u.Bookings</td><td class="text-end">@Pct(u.AveragePercent)</td><td class="text-end">@Pct(u.PeakPercent)</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+
+            @if (o.TopDesks.Count > 0)
+            {
+                <h3 class="h6 mt-3">Most used desks</h3>
+                <div class="table-responsive"><table class="table table-sm table-bordered">
+                    <thead><tr><th scope="col">Desk</th><th scope="col">Location</th><th scope="col" class="text-end">Days used</th><th scope="col" class="text-end">Bookings</th></tr></thead>
+                    <tbody>
+                        @foreach (var d in o.TopDesks)
+                        {
+                            <tr><td>@d.Code @d.Name</td><td>@d.Location</td><td class="text-end">@d.DaysUsed</td><td class="text-end">@d.Bookings</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+
+            @if (o.UsersVisible && o.TopUsers.Count > 0)
+            {
+                <h3 class="h6 mt-3">Most active users</h3>
+                <div class="table-responsive"><table class="table table-sm table-bordered" data-testid="overview-top-users">
+                    <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col" class="text-end">Bookings</th><th scope="col" class="text-end">Days booked</th></tr></thead>
+                    <tbody>
+                        @foreach (var u in o.TopUsers)
+                        {
+                            <tr><td>@u.DisplayName</td><td>@report.UsernameOf(u.UserId)</td><td class="text-end">@u.Bookings</td><td class="text-end">@u.DaysBooked</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+
+            <h3 class="h6 mt-3">Occupancy per day</h3>
+            <div class="table-responsive"><table class="table table-sm table-bordered" data-testid="overview-days">
+                <thead><tr><th scope="col">Date</th><th scope="col">Weekday</th><th scope="col" class="text-end">Bookings</th><th scope="col" class="text-end">Occupied / desks</th><th scope="col" class="text-end">Occupancy</th></tr></thead>
+                <tbody>
+                    @foreach (var day in o.Days)
+                    {
+                        <tr class="@(day.IsOpen ? null : "text-body-secondary")">
+                            <td class="text-nowrap">@Date(day.Date)</td><td>@day.Date.DayOfWeek.ToString()[..3]</td><td class="text-end">@day.Bookings</td>
+                            <td class="text-end">@day.Occupied / @day.Capacity</td><td class="text-end">@(day.IsOpen ? Pct(day.Percent) : "closed")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table></div>
+        </section>
+    }
+
+    @if (report.Attendance is { } a)
+    {
+        <section data-testid="report-attendance">
+            <h2 class="h4 mt-4">Attendance</h2>
+            <p class="small text-body-secondary">
+                Booked days on the site's open days: @(a.SiteWide ? "everyone who booked, and every team member." : "the members of your teams.")
+            </p>
+            <div class="table-responsive"><table class="table table-sm table-bordered ob-report-kpis">
+                <tbody>
+                    <tr><th scope="row">People listed</th><td class="text-end" data-testid="attendance-people">@a.Total.People</td></tr>
+                    <tr><th scope="row">Open days</th><td class="text-end">@a.OpenDays</td></tr>
+                    <tr><th scope="row">Booked days per person</th><td class="text-end">@a.Total.AverageDays.ToString("0.0", inv)</td></tr>
+                    <tr><th scope="row">Attendance</th><td class="text-end">@Pct(a.Total.Percent)</td></tr>
+                    <tr><th scope="row">Few booked days (under @AttendanceQueries.FewPercent %)</th><td class="text-end">@a.Total.Few</td></tr>
+                    <tr><th scope="row">No booked day</th><td class="text-end">@a.Total.None</td></tr>
+                </tbody>
+            </table></div>
+
+            @if (a.Teams.Count > 0)
+            {
+                <h3 class="h6 mt-3">Teams</h3>
+                <div class="table-responsive"><table class="table table-sm table-bordered">
+                    <thead><tr><th scope="col">Team</th><th scope="col">Group manager</th><th scope="col" class="text-end">People</th><th scope="col" class="text-end">Days/person</th><th scope="col" class="text-end">Attendance</th><th scope="col" class="text-end">Few</th><th scope="col" class="text-end">None</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in a.Teams)
+                        {
+                            <tr><td>@t.Name</td><td>@t.ManagerName</td><td class="text-end">@t.People</td><td class="text-end">@t.AverageDays.ToString("0.0", inv)</td><td class="text-end">@Pct(t.Percent)</td><td class="text-end">@t.Few</td><td class="text-end">@t.None</td></tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+
+            <h3 class="h6 mt-3">People</h3>
+            @if (a.People.Count == 0)
+            {
+                <p class="small text-body-secondary">Nobody to list for this month.</p>
+            }
+            else
+            {
+                <div class="table-responsive"><table class="table table-sm table-bordered" data-testid="attendance-people-table">
+                    <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Teams</th><th scope="col" class="text-end">Days</th><th scope="col" class="text-end">Share</th><th scope="col">Level</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in a.People)
+                        {
+                            <tr data-testid="attendance-person">
+                                <td>@p.DisplayName@(p.IsActive ? "" : " (inactive)")</td>
+                                <td class="text-break">@report.UsernameOf(p.UserId)</td>
+                                <td>@string.Join(", ", p.Teams)</td>
+                                <td class="text-end">@p.Days</td>
+                                <td class="text-end">@Pct(p.Percent)</td>
+                                <td class="@(p.Level == AttendanceLevel.Normal ? null : "fw-semibold")">@MonthlyReportCsv.LevelName(p.Level)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+
+            @if (a.UnresolvedGroups.Count > 0)
+            {
+                <p class="small text-body-secondary">Members of these AD groups could not be resolved and are missing: @string.Join(", ", a.UnresolvedGroups).</p>
+            }
+        </section>
+    }
+</article>

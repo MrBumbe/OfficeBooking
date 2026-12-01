@@ -633,17 +633,19 @@
 - [x] **T29 – Monthly report export (PDF + CSV)** *(deps: T28; discuss scope with the owner first)*
   - Agree with the owner: contents per role (Power User, Group Manager, Site Manager, Site Admin, Global Admin), PDF
     library (vendored/licence, server-side), scheduled e-mail or download only, personal data in exports (GDPR).
-  - Done 2026-12-01 (ADR-055): owner chose contents = page rights, download only (e-mail later), PDFsharp/MigraDoc,
-    name + username in files. `IMonthlyReportService` + `MonthlyReportCsv` (Application), `MigraDocMonthlyReportPdfRenderer`
-    (Infrastructure, PDFsharp-MigraDoc 6.2.4 – last MIT version; Pkcs pinned to 10.0.15), page `/Admin/Reports`, audit
-    action `ReportExported`. Tests: `MonthlyReportCsvTests`, `Reports/MonthlyReportServiceTests`,
-    `Reports/MonthlyReportPdfTests`, `Web/MonthlyReportPageTests`.
+  - Done 2026-12-01 (ADR-055): owner chose contents = page rights, name + username in files, no data sent
+    automatically. Revised the same day: no PDF library (PDFsharp is AGPL from 6.5) – printable report page
+    `/Admin/Reports/View` (browser print / save as PDF, audited `ReportViewed`) + CSV downloads (`ReportExported`);
+    Power Users see no names in statistics (dashboard "most active users" hidden too). `IMonthlyReportService` +
+    `MonthlyReportCsv`, picker `/Admin/Reports`. Tests: `MonthlyReportCsvTests`, `Reports/MonthlyReportServiceTests`,
+    `Web/MonthlyReportPageTests`.
 
 - [ ] **T30 – Scheduled e-mail of the monthly report** *(deps: T29; ADR-055 "prepared for"; discuss with the owner first)*
-  - Agree: SMTP (server, auth, sender), recipients per role/site (opt-in?), schedule/time zone, attachment vs. link,
-    personal data in e-mail (GDPR).
-  - Job builds the report through `IMonthlyReportService` with the **recipient's** access scope (never more than the
-    recipient sees on the pages); audit + log per send; retries; config section; DEPLOYMENT.md.
+  - Owner decided (ADR-055): the e-mail contains only a **link** to `/Admin/Reports/View?site=&month=` – no data, no
+    attachment; rights are checked and the view audited when the link is opened.
+  - Agree: SMTP (server, auth, sender), recipients per role/site (opt-in?), schedule/time zone.
+  - Job: per recipient and site the sites they may open a report for (`IMonthlyReportService.ListSitesAsync` logic for
+    that user); log per send; retries; config section; DEPLOYMENT.md.
 
 ## Phase 5 – Hardening & deployment
 

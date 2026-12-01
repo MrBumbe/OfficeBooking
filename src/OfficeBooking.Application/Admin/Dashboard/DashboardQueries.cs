@@ -124,7 +124,10 @@ public sealed partial class DashboardQueries(
                 x.Stats.Days.Count, x.Stats.Bookings))
             .ToList();
 
-        var topUserStats = tally.Users
+        // Names only for viewers who may see attendance per person on every covered site (ADR-055: Power Users see
+        // site-wide figures only, no names in statistics).
+        var usersVisible = sites.TrueForAll(s => scope.CanSeeSiteAttendance(s.Id));
+        var topUserStats = (usersVisible ? tally.Users : [])
             .OrderByDescending(kv => kv.Value.Bookings).ThenByDescending(kv => kv.Value.Days.Count)
             .Take(TopCount * 2) // ties are broken by name below
             .ToList();
@@ -144,7 +147,10 @@ public sealed partial class DashboardQueries(
         return AdminResult<DashboardReport>.Ok(new DashboardReport(
             filter.SiteId, filter.SiteId is null ? null : sites[0].Name, sites.Count, from, to, today,
             tally.Bookings, tally.Cancelled, tally.Guests, tally.Users.Count, average, peak,
-            days, topDesks, topUsers, utilization));
+            days, topDesks, topUsers, utilization)
+        {
+            UsersVisible = usersVisible,
+        });
     }
 
     /// <summary>The period: defaults to the last <see cref="DefaultDays"/> days, swapped when reversed, at most <see cref="MaxDays"/> long.</summary>

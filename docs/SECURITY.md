@@ -51,8 +51,10 @@
   **Attendance per person** (T28) is shown only to Site Managers, Site Admins of the site and Global Admins
   (`CanSeeSiteAttendance`) and, for the members of their own teams, to Group Managers; never to Power Users. The team
   filter is checked against the teams the viewer may see (another manager's team → 403).
-  **Monthly report export** (T29, ADR-055) holds only the parts the viewer sees on the pages (overview:
-  `CanManageBookings`; attendance: as above); a CSV format for a missing part → 403; site read from the DB.
+  **Monthly report** (T29, ADR-055) holds only the parts the viewer sees on the pages (overview: `CanManageBookings`;
+  attendance: as above); a CSV for a missing part → 403; site read from the DB. **Power Users see no names in
+  statistics** (no "most active users" on the dashboard or in the report) – names in statistics need
+  `CanSeeSiteAttendance` on every covered site.
   Site Admins grant site roles on their own sites only; Global Admin, GUI Global Admin groups and user
   deactivation are Global Admin only; the last way to become Global Admin cannot be removed; nobody deactivates themselves.
 - Check on the server for every handler (page model / API) – never rely on hidden UI elements.
@@ -121,8 +123,9 @@
   (set by `deploy/Install-OfficeBooking.ps1`, T08b).
 - The database log sink uses `COPY ... FROM STDIN`, which needs only `INSERT` on `system_logs` (no extra privileges).
 - Logs and audit have configurable retention (GDPR: storage limitation).
-- Report exports (ADR-055) contain names and usernames by the owner's decision: marked "Contains personal data", and
-  every export is audited (who, site, month, format, number of people).
+- Monthly reports (ADR-055) contain names and usernames by the owner's decision: marked "Contains personal data", every
+  view of the report page and every CSV download is audited (who, site, month, format, number of people). The report
+  e-mail (T30) carries only a link – no personal data is sent automatically.
 - Log messages use structured templates (`{DeskCode}`) – prevents log injection via concatenation.
 
 ## 8. Database
@@ -137,7 +140,7 @@
 - Central package management; run `dotnet list package --vulnerable --include-transitive` in each
   task that changes packages and before releases.
 - Keep vendored front-end libraries' versions documented in `wwwroot/lib/README.md`.
-- Check the **licence** of new packages and upgrades: `PDFsharp-MigraDoc` must stay at 6.2.x (MIT) – 6.5+ is AGPL (ADR-055).
+- Check the **licence** of new packages and upgrades (e.g. PDFsharp/MigraDoc became AGPL from 6.5 – dropped in ADR-055).
 
 ## 10. Security checklist per task (Definition of Done)
 

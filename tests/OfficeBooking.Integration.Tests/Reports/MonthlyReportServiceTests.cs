@@ -59,6 +59,8 @@ public class MonthlyReportServiceTests(PostgresWebApplicationFactory factory)
         Assert.Equal(23, report.Attendance.OpenDays); // weekdays of March 2027
         Assert.Equal([(world.Alice.Id, 2), (world.Bob.Id, 1)], report.Attendance.People.Select(p => (p.UserId, p.Days)));
         Assert.Equal(world.Alice.DomainUsername, report.UsernameOf(world.Alice.Id));
+        Assert.True(report.Overview.UsersVisible);
+        Assert.Equal([world.Alice.Id, world.Bob.Id], report.Overview.TopUsers.Select(u => u.UserId));
         Assert.True(report.ContainsPersonalData);
         Assert.Equal(viewer.Resolve<Application.Common.Security.ICurrentActor>().Name, report.GeneratedBy);
     }
@@ -92,17 +94,24 @@ public class MonthlyReportServiceTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task Export_Pdf_IsAPdfFile()
+    public async Task View_ReturnsTheReport_AndIsAuditedAsAView()
     {
         var world = await ArrangeAsync();
         await using var viewer = Act(world.Viewer, BookingActor.AdminOf(world.Site.Id));
 
-        var result = await Service(viewer, world).ExportAsync(new MonthlyReportRequest(world.Site.Id, 2027, 3, ReportFormat.Pdf));
+        var result = await Service(viewer, world).ViewAsync(world.Site.Id, 2027, 3);
 
         Assert.True(result.Succeeded);
-        Assert.Equal("application/pdf", result.Value!.ContentType);
-        Assert.Equal("%PDF-", Encoding.ASCII.GetString(result.Value.Content, 0, 5));
-        Assert.EndsWith("-2027-03.pdf", result.Value.FileName, StringComparison.Ordinal);
+        Assert.Equal(2, result.Value!.Attendance!.People.Count);
+
+        var (scope, db) = factory.CreateDbContext();
+        await using var _ = scope;
+        var entry = await db.AuditEntries.AsNoTracking()
+            .SingleAsync(e => e.Action == AuditActions.ReportViewed && e.EntityId == world.Site.Id.ToString());
+        Assert.Equal(("Report", world.Site.Id, world.Viewer.Id), (entry.EntityType, entry.SiteId, entry.UserId));
+        using var values = JsonDocument.Parse(entry.NewValues!);
+        Assert.Equal("Page", values.RootElement.GetProperty("Format").GetString());
+        Assert.Equal(2, values.RootElement.GetProperty("People").GetInt32());
     }
 
     [Fact]
@@ -114,11 +123,15 @@ public class MonthlyReportServiceTests(PostgresWebApplicationFactory factory)
 
         var report = await BuildAsync(power, world);
 
-        Assert.NotNull(report.Overview);
+        Assert.Equal(3, report.Overview!.Bookings);
         Assert.Null(report.Attendance);
+        Assert.False(report.Overview.UsersVisible); // site-wide figures only – no names (ADR-055)
+        Assert.Empty(report.Overview.TopUsers);
+        Assert.Empty(report.Usernames);
+        Assert.False(report.ContainsPersonalData);
         Assert.Equal(AdminOutcome.Forbidden, (await service.ExportAsync(new(world.Site.Id, 2027, 3, ReportFormat.AttendanceCsv))).Outcome);
         Assert.True((await service.ExportAsync(new(world.Site.Id, 2027, 3, ReportFormat.OverviewCsv))).Succeeded);
-        Assert.True((await service.ExportAsync(new(world.Site.Id, 2027, 3, ReportFormat.Pdf))).Succeeded);
+        Assert.True((await service.ViewAsync(world.Site.Id, 2027, 3)).Succeeded);
 
         var site = Assert.Single(await service.ListSitesAsync(), s => s.Id == world.Site.Id);
         Assert.Equal((true, false, false), (site.Overview, site.Attendance, site.AttendanceSiteWide));
@@ -154,16 +167,16 @@ public class MonthlyReportServiceTests(PostgresWebApplicationFactory factory)
         await using var otherManager = Act(world.Viewer, BookingActor.ManagerOf(world.OtherSiteId));
         await using var manager = Act(world.Viewer, BookingActor.ManagerOf(world.Site.Id));
 
-        Assert.Equal(AdminOutcome.Forbidden, (await Service(bob, world).ExportAsync(new(world.Site.Id, 2027, 3, ReportFormat.Pdf))).Outcome);
+        Assert.Equal(AdminOutcome.Forbidden, (await Service(bob, world).ViewAsync(world.Site.Id, 2027, 3)).Outcome);
         Assert.Empty(await Service(bob, world).ListSitesAsync());
-        Assert.Equal(AdminOutcome.Forbidden, (await Service(otherManager, world).ExportAsync(new(world.Site.Id, 2027, 3, ReportFormat.Pdf))).Outcome);
-        Assert.Equal(AdminOutcome.NotFound, (await Service(manager, world).ExportAsync(new(Guid.CreateVersion7(), 2027, 3, ReportFormat.Pdf))).Outcome);
-        Assert.Equal(AdminOutcome.Invalid, (await Service(manager, world).ExportAsync(new(world.Site.Id, 2027, 13, ReportFormat.Pdf))).Outcome);
-        Assert.Equal(AdminOutcome.Invalid, (await Service(manager, world).ExportAsync(new(world.Site.Id, 2033, 3, ReportFormat.Pdf))).Outcome);
+        Assert.Equal(AdminOutcome.Forbidden, (await Service(otherManager, world).ExportAsync(new(world.Site.Id, 2027, 3, ReportFormat.OverviewCsv))).Outcome);
+        Assert.Equal(AdminOutcome.NotFound, (await Service(manager, world).ExportAsync(new(Guid.CreateVersion7(), 2027, 3, ReportFormat.OverviewCsv))).Outcome);
+        Assert.Equal(AdminOutcome.Invalid, (await Service(manager, world).ExportAsync(new(world.Site.Id, 2027, 13, ReportFormat.OverviewCsv))).Outcome);
+        Assert.Equal(AdminOutcome.Invalid, (await Service(manager, world).ExportAsync(new(world.Site.Id, 2033, 3, ReportFormat.OverviewCsv))).Outcome);
 
         var (scope, db) = factory.CreateDbContext();
         await using var _ = scope;
-        Assert.False(await db.AuditEntries.AnyAsync(e => e.Action == AuditActions.ReportExported && e.SiteId == world.Site.Id));
+        Assert.False(await db.AuditEntries.AnyAsync(e => e.EntityType == "Report" && e.SiteId == world.Site.Id));
     }
 
     private sealed record World(Site Site, Guid OtherSiteId, User Alice, User Bob, User Gina, User Viewer)

@@ -179,7 +179,7 @@
 </div>
 
 <div class="row g-4 mb-4">
-    <div class="col-lg-6">
+    <div class="@(report.UsersVisible ? "col-lg-6" : "col-12")">
         <div class="card h-100" data-testid="top-desks">
             <div class="card-header fw-semibold"><i class="bi bi-trophy" aria-hidden="true"></i> Most used desks</div>
             @if (report.TopDesks.Count == 0)
@@ -219,6 +219,8 @@
             }
         </div>
     </div>
+    @if (report.UsersVisible)
+    {
     <div class="col-lg-6">
         <div class="card h-100" data-testid="top-users">
             <div class="card-header fw-semibold"><i class="bi bi-person-check" aria-hidden="true"></i> Most active users</div>
@@ -253,6 +255,7 @@
             <div class="card-footer small text-body-secondary">Guest bookings are not counted for their host.</div>
         </div>
     </div>
+    }
 </div>
 
 <div class="card mb-4" data-testid="utilization">

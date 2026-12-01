@@ -51,6 +51,12 @@ public sealed record DashboardReport(
     /// <summary>Number of days in the period.</summary>
     public int DayCount => To.DayNumber - From.DayNumber + 1;
 
+    /// <summary>
+    /// Whether the viewer may see names in statistics – "most active users" (ADR-055): only with attendance rights
+    /// (<c>CanSeeSiteAttendance</c>) on every covered site; Power Users see site-wide figures only (<c>TopUsers</c> empty).
+    /// </summary>
+    public bool UsersVisible { get; init; } = true;
+
     /// <summary>Whether the utilization rows are sites (all sites) rather than floors (one site).</summary>
     public bool UtilizationBySite => SiteId is null;
 }

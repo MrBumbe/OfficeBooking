@@ -1800,3 +1800,28 @@ button.ob-plan-desk {
 .ob-attendance-person {
     min-width: 12rem;
 }
+
+/* Monthly report (T29, ADR-055): the page is printed / saved as PDF by the browser – no app chrome on paper. */
+@media print {
+    @page { size: A4; margin: 14mm; }
+
+    .ob-impersonation-banner,
+    .ob-header,
+    .ob-footer,
+    .ob-toasts { display: none !important; }
+
+    body { background: #fff !important; }
+    .ob-main { padding: 0 !important; }
+
+    .ob-report { font-size: 9.5pt; }
+    .ob-report h1 { font-size: 18pt; }
+    .ob-report h2 { font-size: 13pt; break-after: avoid; }
+    .ob-report h3 { font-size: 10.5pt; break-after: avoid; }
+    .ob-report .table-responsive { overflow: visible !important; }
+    .ob-report .table { font-size: 8.5pt; margin-bottom: .6rem; }
+    .ob-report .table > :not(caption) > * > * { padding: .12rem .35rem; }
+    .ob-report thead { display: table-header-group; }
+    .ob-report tr { break-inside: avoid; }
+}
+
+.ob-report-kpis { max-width: 32rem; }

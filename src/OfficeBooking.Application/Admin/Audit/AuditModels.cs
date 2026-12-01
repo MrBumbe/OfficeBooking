@@ -32,8 +32,8 @@ public sealed record AuditSearch(
 public static class AuditEntityTypes
 {
     /// <summary>
-    /// Pseudo entity type of report exports (T29, ADR-055): <c>entity_id</c> is the site id, action
-    /// <see cref="AuditActions.ReportExported"/>.
+    /// Pseudo entity type of monthly reports (T29, ADR-055): <c>entity_id</c> is the site id, action
+    /// <see cref="AuditActions.ReportViewed"/> or <see cref="AuditActions.ReportExported"/>.
     /// </summary>
     public const string Report = "Report";
 
@@ -86,6 +86,7 @@ public static class AuditActionNames
         AuditActions.BookingRescheduled,
         AuditActions.GuestAnonymized,
         AuditActions.ReportExported,
+        AuditActions.ReportViewed,
     ];
 
     /// <summary>The canonical spelling of <paramref name="action"/>, or <c>null</c> when unknown.</summary>
