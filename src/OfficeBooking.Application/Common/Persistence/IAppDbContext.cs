@@ -5,6 +5,7 @@ using OfficeBooking.Domain.Integration;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Logging;
 using OfficeBooking.Domain.Policies;
+using OfficeBooking.Domain.Reports;
 using OfficeBooking.Domain.Settings;
 using OfficeBooking.Domain.Users;
 
@@ -68,6 +69,10 @@ public interface IAppDbContext
     DbSet<AppSetting> AppSettings { get; }
 
     DbSet<IntegrationOutboxMessage> OutboxMessages { get; }
+
+    DbSet<ReportSubscription> ReportSubscriptions { get; }
+
+    DbSet<ReportMailDelivery> ReportMailDeliveries { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

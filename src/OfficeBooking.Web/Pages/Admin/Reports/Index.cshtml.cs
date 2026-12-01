@@ -13,9 +13,14 @@ namespace OfficeBooking.Web.Pages.Admin.Reports;
 /// Monthly report (T29, ADR-055): pick a site and a month, open the printable report (<c>/Admin/Reports/View</c> – the
 /// browser saves it as PDF) or download a CSV file. What the report holds follows the dashboard and attendance pages;
 /// <see cref="IMonthlyReportService"/> enforces it against the database and audits every view and download (the folder
-/// policy only lets admins of any kind in).
+/// policy only lets admins of any kind in). The page also holds the opt-in to the monthly e-mail with a link to the report
+/// (T30, ADR-056).
 /// </summary>
-public class IndexModel(IMonthlyReportService reports, IProfileService profile, IClock clock) : PageModel
+public class IndexModel(
+    IMonthlyReportService reports,
+    IReportSubscriptionService subscriptions,
+    IProfileService profile,
+    IClock clock) : PageModel
 {
     public const string MonthFormat = "yyyy-MM";
 
@@ -35,11 +40,35 @@ public class IndexModel(IMonthlyReportService reports, IProfileService profile, 
     /// <summary>The selected site; <c>null</c> when there is none (Global Admin before the first site).</summary>
     public ReportSite? Site { get; private set; }
 
+    /// <summary>Sites ticked in the e-mail form (<see cref="OnPostMailAsync"/>).</summary>
+    [BindProperty(Name = "mailSites")]
+    public List<Guid> MailSites { get; set; } = [];
+
+    /// <summary>The user's report e-mail settings.</summary>
+    public ReportSubscriptions? Mail { get; private set; }
+
     /// <summary>First day of the selected month.</summary>
     public DateOnly SelectedMonth { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken) =>
         await LoadAsync(cancellationToken) ?? Page();
+
+    /// <summary>Saves the e-mail opt-in (the ticked sites) and returns to the page.</summary>
+    public async Task<IActionResult> OnPostMailAsync(CancellationToken cancellationToken)
+    {
+        var result = await subscriptions.SaveAsync(MailSites, cancellationToken);
+        if (this.ToHttpFailure(result) is { } failure)
+        {
+            return failure;
+        }
+
+        TempData.AddStatusMessage(
+            result.Succeeded ? StatusLevel.Success : StatusLevel.Warning,
+            result.Succeeded
+                ? MailSites.Count == 0 ? "You will not get the monthly report by e-mail." : "Your monthly report e-mail is saved."
+                : "The e-mail settings were changed at the same time – check them and save again.");
+        return RedirectToPage(new { site = SiteId, month = Month });
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
@@ -122,6 +151,7 @@ public class IndexModel(IMonthlyReportService reports, IProfileService profile, 
             Site = Sites.FirstOrDefault(s => s.Id == home && s.IsActive) ?? Sites.FirstOrDefault(s => s.IsActive) ?? Sites[0];
         }
 
+        Mail = await subscriptions.GetAsync(cancellationToken);
         return null;
     }
 }

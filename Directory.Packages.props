@@ -20,6 +20,11 @@
     <PackageVersion Include="System.DirectoryServices.AccountManagement" Version="10.0.15" />
   </ItemGroup>
 
+  <ItemGroup Label="E-mail">
+    <!-- MIT. Report e-mail over SMTP (T30, ADR-056). -->
+    <PackageVersion Include="MailKit" Version="4.18.2" />
+  </ItemGroup>
+
   <ItemGroup Label="Logging">
     <PackageVersion Include="Serilog" Version="4.3.1" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OfficeBooking.Domain.Bookings;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Policies;
+using OfficeBooking.Domain.Reports;
 using OfficeBooking.Domain.Users;
 
 namespace OfficeBooking.Infrastructure.Persistence.Interceptors;
@@ -99,6 +100,7 @@ internal sealed class AuditSiteResolver
         FloorPlanArea shape => SiteOfPlan(shape.FloorPlanId),
         EquipmentTag tag => tag.SiteId,
         DeskEquipment equipment => SiteOfDesk(equipment.DeskId),
+        ReportSubscription subscription => subscription.SiteId,
         _ => null,
     };
 

@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IDashboardQueries, DashboardQueries>();
         services.AddScoped<IAttendanceQueries, AttendanceQueries>();
         services.AddScoped<IMonthlyReportService, MonthlyReportService>();
+        services.AddScoped<IReportSubscriptionService, ReportSubscriptionService>();
+        services.AddScoped<IReportMailService, ReportMailService>();
         services.AddScoped<ISiteUsersQueries, SiteUsersQueries>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
         services.AddScoped<IBookingService, BookingService>();

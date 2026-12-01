@@ -640,12 +640,20 @@
     `MonthlyReportCsv`, picker `/Admin/Reports`. Tests: `MonthlyReportCsvTests`, `Reports/MonthlyReportServiceTests`,
     `Web/MonthlyReportPageTests`.
 
-- [ ] **T30 – Scheduled e-mail of the monthly report** *(deps: T29; ADR-055 "prepared for"; discuss with the owner first)*
+- [x] **T30 – Scheduled e-mail of the monthly report** *(deps: T29; ADR-055 "prepared for"; discuss with the owner first)*
   - Owner decided (ADR-055): the e-mail contains only a **link** to `/Admin/Reports/View?site=&month=` – no data, no
     attachment; rights are checked and the view audited when the link is opened.
   - Agree: SMTP (server, auth, sender), recipients per role/site (opt-in?), schedule/time zone.
   - Job: per recipient and site the sites they may open a report for (`IMonthlyReportService.ListSitesAsync` logic for
     that user); log per send; retries; config section; DEPLOYMENT.md.
+  - Done 2026-12-01 (ADR-056): owner chose SMTP in configuration, opt-in per site by the user, first open day 07:00
+    site time, one e-mail per recipient. Opt-in card on `/Admin/Reports`; `IReportSubscriptionService`,
+    `IReportMailService` + `ReportMailJob`, `SmtpEmailSender` (MailKit 4.18.2); migration `ReportMail`
+    (`report_subscriptions`, `report_mail_deliveries`); `docs/DEPLOYMENT.md` started. Tests: `ReportMailScheduleTests`,
+    `Reports/ReportMailServiceTests`, `Reports/SmtpEmailSenderTests`, `Web/MonthlyReportPageTests` (opt-in), start-up check.
+  - Follow-ups: retention of old `report_mail_deliveries` rows (e.g. > 13 months) in the T20 cleanup; T24 merges
+    `docs/DEPLOYMENT.md` into the full guide and lets the installer ask for the `ReportMail`/`Smtp` settings; lab test
+    against the real SMTP relay (needs the owner's server details).
 
 ## Phase 5 – Hardening & deployment
 

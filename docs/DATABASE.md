@@ -114,6 +114,14 @@ erDiagram
         uuid user_id FK
         text group_name
         text normalized_group_name }
+    report_subscriptions { uuid id PK
+        uuid user_id FK
+        uuid site_id FK }
+    report_mail_deliveries { uuid id PK
+        uuid user_id FK
+        uuid site_id FK
+        date month
+        text status }
 ```
 
 Stand-alone tables (no FKs on purpose – history must survive and retention deletes freely):
@@ -144,6 +152,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `floor_plan_areas` | Area rectangle `x`, `y`, `width`, `height` (fractions) | `ix_floor_plan_areas_floor_plan_id_area_id` unique, `ix_floor_plan_areas_area_id` |
 | `equipment_tags` | Per-site equipment list (T17f, ADR-041), `sort_order`, soft delete (deactivated once used) | `ix_equipment_tags_site_id_name` unique (case-insensitive duplicates rejected by the service) |
 | `desk_equipment` | Desk ↔ tag (T17f); hard-deleted (audited) when unticked or the desk is deleted; FKs `RESTRICT` | `ix_desk_equipment_desk_id_equipment_tag_id` unique, `ix_desk_equipment_equipment_tag_id` |
+| `report_subscriptions` | Opt-in of a user to the monthly report e-mail of a site (T30, ADR-056). Audited, hard-deleted on unsubscribe; FKs `RESTRICT` | `ix_report_subscriptions_user_id_site_id` unique, `ix_report_subscriptions_site_id` |
+| `report_mail_deliveries` | Send log of the report e-mail: one row per user, site and report `month` (first day); `status` `Sent`/`Failed`/`Skipped`, `attempts`, `last_attempt_at`, `sent_at`, `last_error` (max 1000, never the address). Not audited | `ix_report_mail_deliveries_user_id_site_id_month` unique (idempotency key), `ix_report_mail_deliveries_site_id_month` |
 | `integration_outbox_messages` | Transactional outbox; T14 writes `BookingCreated`/`BookingCancelled`/`BookingRescheduled` (payload: ADR-033) | `(processed_at, occurred_at)` |
 
 ## 4. Constraints beyond keys and FKs

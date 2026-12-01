@@ -1231,6 +1231,41 @@ ame`); (4) **Power Users see no names in
 - **Consequences:** no migration, no new package. Print layout depends a little on the browser (its own header/footer
   with page numbers). The audit viewer lists `Report` as entity type; the entry's label is the site name.
 
+## ADR-056 – Monthly report e-mail: opt-in, link only, first open day (T30)
+- **Date:** 2026-12-01 · **Status:** Accepted (owner decisions 2026-12-01)
+- **Context:** ADR-055 decided that the scheduled e-mail of the monthly report carries only a link. Open: SMTP settings,
+  recipients, schedule and the shape of the e-mail.
+- **Owner decisions (2026-12-01):** (1) SMTP in the **configuration** (section `Smtp`; password in a secret store or
+  environment variable, never in the database); (2) recipients **opt in per site** themselves; (3) sent on the **first
+  open day** of the month at 07:00 site time, for the month before; (4) **one e-mail per recipient** with a link per
+  subscribed site.
+- **Decision:**
+  - **Opt-in** on the Monthly report page (`/Admin/Reports`, card "Monthly e-mail", handler `Mail`): ticks for the
+    active sites the user may open a report for (`IReportSubscriptionService`); a site outside that list → 403. Shows the
+    address from the directory, warns when there is none, and says when the server does not send e-mail. Table
+    `report_subscriptions` (audited; unsubscribe = delete).
+  - **Schedule:** first open day = Monday–Friday, every day when the site's effective policy allows weekends (same rule
+    as attendance, ADR-054); `ReportMail:SendTime` (default 07:00) in the site's time zone; a non-existent local time
+    moves forward. Sent only within `CatchUpWindow` (default 2 days) after that instant – downtime is caught up, a new
+    subscriber does not get last month's link in the middle of the month.
+  - **Job:** `ReportMailJob` checks every `Interval` (default 15 min). Per recipient: deactivated or no e-mail address →
+    the links are recorded as `Skipped`; rights resolved like at sign-in (assignments + AD groups + teams); sites they may
+    no longer open → `Skipped` (Warning); the rest in one e-mail. SMTP failure → `Failed`, retried after `RetryDelay`
+    (30 min) up to `MaxAttempts` (5; giving up logs an Error). Directory unavailable → nothing recorded, next run tries
+    again. `report_mail_deliveries` (unique user + site + month) keeps a link from being sent twice. Run the job on
+    **one server** only.
+  - **E-mail:** English like the UI, plain text + HTML (names HTML-encoded), subject "Monthly desk booking report –
+    {month}", one link per site to `{ReportMail:BaseUrl}Admin/Reports/View?site=&month=yyyy-MM` (the base URL comes from
+    configuration, never from a request), a note that opening is audited, and where to switch it off. No figures, no
+    names of others, no attachment.
+  - **Library:** MailKit 4.18.2 (MIT; 5.0 was three weeks old). Certificate validation stays on (machine trust store).
+  - **Configuration:** `ReportMail:Enabled` (default false), `BaseUrl`, `SendTime`, `CatchUpWindow`, `MaxAttempts`,
+    `RetryDelay`, `InitialDelay`, `Interval`; `Smtp:Host`, `Port`, `Security` (`Auto`/`None`/`StartTls`/`SslOnConnect`),
+    `Username`, `Password`, `FromAddress`, `FromName`, `Timeout`. When enabled, a missing or invalid setting stops the
+    start-up with all problems listed. See `docs/DEPLOYMENT.md`.
+- **Consequences:** migration `ReportMail` (two tables). Subscriptions of users who lost their rights stay but send
+  nothing. `report_mail_deliveries` grows by one row per subscriber, site and month (small; no retention yet).
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

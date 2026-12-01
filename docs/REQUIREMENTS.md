@@ -74,8 +74,8 @@ Roles for booking organisers (product owner 2026-12-01, ADR-053), all per site a
 - **Site Manager** – Power User rights plus attendance statistics per person/team for the whole site and team
   management; no admin functions (locations, policy, settings, roles are Site Admin only).
 - Monthly report per site and month as a printable page (print / save as PDF in the browser) and CSV, contents
-  following the dashboard/attendance rights, Power Users without names (T29, ADR-055); a scheduled e-mail with a link
-  to the report later (T30).
+  following the dashboard/attendance rights, Power Users without names (T29, ADR-055); an e-mail with a link to the
+  report on the first open day of each month, opt-in per site by the user (T30, ADR-056).
 
 ## Administration features
 

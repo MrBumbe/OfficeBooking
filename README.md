@@ -15,6 +15,7 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, rules, per-task security checklist |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema, ERD, constraints, migrations, seed data |
 | [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run tests |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Server settings per feature (full IIS guide: T24) |
 | [TODO.md](TODO.md) | Task plan |
 | [CLAUDE.md](CLAUDE.md) | Working agreement for AI-assisted development sessions |
 
@@ -81,6 +82,8 @@ working directory – `src/OfficeBooking.Web/logs/` with `dotnet run`; path, ret
 and the `system_logs` table (section `SystemLogs`; Information and above, request summaries only from Warning).
 Retention (T20): a daily cleanup (section `Retention`) deletes old `system_logs`/`audit_entries` rows and log files and
 anonymises old guest names; Global Admins edit the periods under Administration → System settings.
+Monthly report e-mail (T30): off by default; enable with section `ReportMail` (`Enabled`, `BaseUrl`) plus an SMTP
+server in section `Smtp` – see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Users opt in on Administration → Monthly report.
 `GET /Dev/Throw` (Development/Testing) throws a test exception; in Development the developer exception page is shown,
 in other environments the friendly `/Error` page with the correlation id that is stored with the log entry:
 

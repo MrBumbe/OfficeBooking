@@ -1108,6 +1108,117 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                     b.ToTable("booking_policies", (string)null);
                 });
 
+            modelBuilder.Entity("OfficeBooking.Domain.Reports.ReportMailDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_report_mail_deliveries");
+
+                    b.HasIndex("SiteId", "Month")
+                        .HasDatabaseName("ix_report_mail_deliveries_site_id_month");
+
+                    b.HasIndex("UserId", "SiteId", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("ix_report_mail_deliveries_user_id_site_id_month");
+
+                    b.ToTable("report_mail_deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Reports.ReportSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("modified_by");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_report_subscriptions");
+
+                    b.HasIndex("SiteId")
+                        .HasDatabaseName("ix_report_subscriptions_site_id");
+
+                    b.HasIndex("UserId", "SiteId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_report_subscriptions_user_id_site_id");
+
+                    b.ToTable("report_subscriptions", (string)null);
+                });
+
             modelBuilder.Entity("OfficeBooking.Domain.Settings.AppSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -1754,6 +1865,40 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_booking_policies_sites_site_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Reports.ReportMailDelivery", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_report_mail_deliveries_sites_site_id");
+
+                    b.HasOne("OfficeBooking.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_report_mail_deliveries_users_user_id");
+                });
+
+            modelBuilder.Entity("OfficeBooking.Domain.Reports.ReportSubscription", b =>
+                {
+                    b.HasOne("OfficeBooking.Domain.Locations.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_report_subscriptions_sites_site_id");
+
+                    b.HasOne("OfficeBooking.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_report_subscriptions_users_user_id");
                 });
 
             modelBuilder.Entity("OfficeBooking.Domain.Users.RoleGroupMapping", b =>

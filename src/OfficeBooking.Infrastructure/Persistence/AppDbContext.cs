@@ -6,6 +6,7 @@ using OfficeBooking.Domain.Integration;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Logging;
 using OfficeBooking.Domain.Policies;
+using OfficeBooking.Domain.Reports;
 using OfficeBooking.Domain.Settings;
 using OfficeBooking.Domain.Users;
 
@@ -63,6 +64,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     public DbSet<IntegrationOutboxMessage> OutboxMessages => Set<IntegrationOutboxMessage>();
+
+    public DbSet<ReportSubscription> ReportSubscriptions => Set<ReportSubscription>();
+
+    public DbSet<ReportMailDelivery> ReportMailDeliveries => Set<ReportMailDelivery>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

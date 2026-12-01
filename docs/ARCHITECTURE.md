@@ -193,7 +193,7 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (binary `COPY`, own data source without logging). `WriteTo.SystemLogDatabase(configuration)` wires it up from
   `SystemLogs:*` and `Database:Provider`. `Persistence/DbContextLogging` downgrades EF's command/save/query failure events
   to Debug (the exception is logged where it is handled).
-- Hosted services: `RetentionCleanupJob` (logs/audit), `OutboxDispatcher` *(planned, no-op initially)*.
+- Hosted services: `RetentionCleanupJob` (logs/audit), `ReportMailJob` (monthly report e-mail, T30), `OutboxDispatcher` *(planned, no-op initially)*.
 
 ### Web
 - Startup: `AddInfrastructure(configuration, environment)` validates `Database:*` (unknown provider or dev seed outside
@@ -364,6 +364,14 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   more than `Bookings:GuestDataRetentionDays` ago (default 90; audited as `GuestAnonymized` without old values).
   Defaults live in code (`SystemSettingKeys`); Global Admins edit them and can run the cleanup on `/Admin/Settings`.
   Each run logs one Information event (module `Retention`).
+- Report e-mail (T30, ADR-056): `ReportMailJob` (hosted service in Infrastructure, off unless `ReportMail:Enabled`,
+  checks every 15 min) runs `IReportMailService`: per active site, due on the first open day of the month at
+  `ReportMail:SendTime` (site-local) for the month before, within `CatchUpWindow`. Subscribers (`report_subscriptions`)
+  get one e-mail each with **links only** to `/Admin/Reports/View`; their rights are resolved like at sign-in
+  (`IUserAccessResolver` → `UserAccessScope`, the same site list as the report pages via
+  `MonthlyReportService.ListSitesAsync(db, scope, userId)`). `report_mail_deliveries` makes it idempotent and drives
+  retries. Sending goes through `IEmailSender` (Application) → `SmtpEmailSender` (MailKit, section `Smtp`). Module
+  `Reports`, action `SendReportMail`; logs name user ids, never addresses.
 - Admin "System Logs" page (T18, ADR-037): `/Admin/Logs` filters by user, UTC date range, minimum level, site, module,
   free text and correlation id (GET query, 50 per page); `/Admin/Logs/Details/{id}` shows exception, stack trace,
   properties and the other entries of the same request. Global Admins see everything, Site Admins only their sites.

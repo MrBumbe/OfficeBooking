@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Domain.Bookings;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Users;
@@ -196,6 +197,48 @@ public class MonthlyReportPageTests(PostgresWebApplicationFactory factory)
     }
 
     private static DateOnly FirstOfMonth(DateOnly day) => new(day.Year, day.Month, 1);
+
+    [Fact]
+    public async Task MailOptIn_SavesTheTickedSites_ForeignSitesAndOthersAreForbidden()
+    {
+        var world = await ArrangeAsync();
+        var picker = $"/Admin/Reports?site={world.Site.Id}&month={LastMonth}";
+        using var manager = new PageClient(factory, world.Manager.DomainUsername);
+        using var otherManager = new PageClient(factory, world.OtherManager.DomainUsername);
+        using var member = new PageClient(factory, world.Member.DomainUsername);
+
+        var page = await manager.GetPageAsync(picker);
+        Assert.Contains("data-testid=\"report-mail\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"report-mail-disabled\"", page, StringComparison.Ordinal); // off in Testing
+        Assert.Contains($"value=\"{world.Site.Id}\"", page, StringComparison.Ordinal);
+
+        var saved = await manager.PostAsync($"/Admin/Reports?handler=Mail", page,
+            ("site", world.Site.Id.ToString()), ("month", LastMonth), ("mailSites", world.Site.Id.ToString()));
+        Assert.Equal(HttpStatusCode.Redirect, saved.Status);
+        Assert.Contains($"site={world.Site.Id}", saved.Location, StringComparison.Ordinal);
+        Assert.True(await IsSubscribedAsync(world.Manager.Id, world.Site.Id));
+        Assert.Contains("checked=\"checked\"", await manager.GetPageAsync(picker), StringComparison.Ordinal);
+
+        // A manager of another site cannot subscribe to this one (tampered form), a member cannot open the page at all.
+        var otherPage = await otherManager.GetPageAsync("/Admin/Reports");
+        var tampered = await otherManager.PostAsync("/Admin/Reports?handler=Mail", otherPage, ("mailSites", world.Site.Id.ToString()));
+        Assert.Equal(HttpStatusCode.Forbidden, tampered.Status);
+        Assert.False(await IsSubscribedAsync(world.OtherManager.Id, world.Site.Id));
+        var memberPost = await member.PostAsync("/Admin/Reports?handler=Mail", page, ("mailSites", world.Site.Id.ToString()));
+        Assert.Equal(HttpStatusCode.Forbidden, memberPost.Status);
+
+        // Unticking everything unsubscribes.
+        var cleared = await manager.PostAsync("/Admin/Reports?handler=Mail", page, ("site", world.Site.Id.ToString()));
+        Assert.Equal(HttpStatusCode.Redirect, cleared.Status);
+        Assert.False(await IsSubscribedAsync(world.Manager.Id, world.Site.Id));
+    }
+
+    private async Task<bool> IsSubscribedAsync(Guid userId, Guid siteId)
+    {
+        var (scope, db) = factory.CreateDbContext();
+        await using var _ = scope;
+        return await db.ReportSubscriptions.AnyAsync(s => s.UserId == userId && s.SiteId == siteId);
+    }
 
     private sealed record World(Site Site, List<Desk> Desks, User Manager, User Admin, User GroupManager, User PowerUser, User OtherManager, User Member);
 

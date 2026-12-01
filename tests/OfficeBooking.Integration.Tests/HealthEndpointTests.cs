@@ -75,4 +75,21 @@ public class StartupConfigurationTests
 
         Assert.Contains("ConnectionStrings:OfficeBooking", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Startup_WithReportMailEnabledButNoSmtp_ListsTheMissingSettings()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Testing");
+            b.UseSetting("ConnectionStrings:OfficeBooking", "Host=127.0.0.1;Database=unused");
+            b.UseSetting("ReportMail:Enabled", "true");
+        });
+
+        var ex = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+
+        Assert.Contains("ReportMail:BaseUrl", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Smtp:Host", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Smtp:FromAddress", ex.Message, StringComparison.Ordinal);
+    }
 }

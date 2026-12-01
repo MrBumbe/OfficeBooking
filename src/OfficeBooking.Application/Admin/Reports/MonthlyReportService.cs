@@ -62,8 +62,18 @@ public sealed partial class MonthlyReportService(
     IClock clock,
     ILogger<MonthlyReportService> logger) : IMonthlyReportService
 {
-    public async Task<IReadOnlyList<ReportSite>> ListSitesAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<ReportSite>> ListSitesAsync(CancellationToken cancellationToken = default) =>
+        ListSitesAsync(db, scope, actor.UserId, cancellationToken);
+
+    /// <summary>
+    /// The sites <paramref name="userId"/> with <paramref name="scope"/> may open a report for, ordered by name – shared by
+    /// the report pages and the report e-mail (T30), which resolves the scope of each recipient.
+    /// </summary>
+    public static async Task<IReadOnlyList<ReportSite>> ListSitesAsync(
+        IAppDbContext db, IAccessScope scope, Guid? userId, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(scope);
         List<Guid> teamSites = [.. scope.TeamMemberIds.Keys];
         var overviewSites = db.Sites.AsNoTracking().WhereBookingsManageable(scope, s => s.Id).Select(s => s.Id);
         var attendanceSites = db.Sites.AsNoTracking().WhereTeamsManageable(scope, s => s.Id).Select(s => s.Id);
@@ -73,11 +83,13 @@ public sealed partial class MonthlyReportService(
             .Select(s => new { s.Id, s.Name, s.IsActive })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return [.. sites.Select(s =>
-        {
-            var parts = Parts(s.Id);
-            return new ReportSite(s.Id, s.Name, s.IsActive, parts.Overview, parts.Attendance, parts.SiteWide);
-        })];
+        return [.. sites
+            .Select(s =>
+            {
+                var parts = Parts(scope, userId, s.Id);
+                return new ReportSite(s.Id, s.Name, s.IsActive, parts.Overview, parts.Attendance, parts.SiteWide);
+            })
+            .Where(s => s.Overview || s.Attendance)];
     }
 
     public async Task<AdminResult<MonthlyReport>> BuildAsync(Guid siteId, int year, int month, CancellationToken cancellationToken = default)
@@ -271,10 +283,12 @@ public sealed partial class MonthlyReportService(
 
     private static string MonthKey(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
-    private (bool Overview, bool Attendance, bool SiteWide) Parts(Guid siteId)
+    private (bool Overview, bool Attendance, bool SiteWide) Parts(Guid siteId) => Parts(scope, actor.UserId, siteId);
+
+    private static (bool Overview, bool Attendance, bool SiteWide) Parts(IAccessScope scope, Guid? userId, Guid siteId)
     {
         var siteWide = scope.CanSeeSiteAttendance(siteId);
-        var teams = siteWide || (scope.IsGroupManager(siteId) && actor.UserId is not null);
+        var teams = siteWide || (scope.IsGroupManager(siteId) && userId is not null);
         return (scope.CanManageBookings(siteId), teams, siteWide);
     }
 

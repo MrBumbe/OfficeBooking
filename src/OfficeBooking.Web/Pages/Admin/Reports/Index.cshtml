@@ -115,3 +115,56 @@
         </form>
     </div>
 </div>
+
+@if (Model.Mail is { Sites.Count: > 0 } mail)
+{
+    <div class="card mt-3" data-testid="report-mail">
+        <div class="card-body">
+            <h2 class="h5 mb-1"><i class="bi bi-envelope" aria-hidden="true"></i> Monthly e-mail</h2>
+            <p class="small text-body-secondary mb-3">
+                Get an e-mail with a link to last month's report on the first open day of each month at
+                @mail.SendTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) (the site's time). The e-mail
+                holds only the link – no figures or names. You sign in when you open it, and what you see follows your rights then.
+            </p>
+
+            @if (!mail.SendingEnabled)
+            {
+                <div class="alert alert-info small d-flex gap-2" role="note" data-testid="report-mail-disabled">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    <div>E-mail is not set up on this server yet. Your choice is saved and used once it is.</div>
+                </div>
+            }
+
+            @if (mail.Email is null)
+            {
+                <div class="alert alert-warning small d-flex gap-2" role="note" data-testid="report-mail-no-address">
+                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                    <div>Your account has no e-mail address in the directory, so no e-mail can be sent. Ask IT to add one.</div>
+                </div>
+            }
+            else
+            {
+                <p class="small mb-2" data-testid="report-mail-address">Sent to <strong class="text-break">@mail.Email</strong>.</p>
+            }
+
+            <form method="post" asp-page-handler="Mail" data-testid="report-mail-form">
+                <input type="hidden" name="site" value="@site.Id" />
+                <input type="hidden" name="month" value="@Model.MonthValue" />
+                <fieldset class="mb-3">
+                    <legend class="form-label small mb-1">E-mail me the report of</legend>
+                    @foreach (var item in mail.Sites)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="mailSites" value="@item.SiteId" id="mail-@item.SiteId"
+                                   checked="@item.Subscribed" data-testid="report-mail-site" />
+                            <label class="form-check-label" for="mail-@item.SiteId">@item.SiteName</label>
+                        </div>
+                    }
+                </fieldset>
+                <button type="submit" class="btn btn-outline-primary" data-testid="report-mail-save">
+                    <i class="bi bi-check2" aria-hidden="true"></i> Save e-mail choice
+                </button>
+            </form>
+        </div>
+    </div>
+}

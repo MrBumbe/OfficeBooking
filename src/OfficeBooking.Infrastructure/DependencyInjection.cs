@@ -3,11 +3,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using OfficeBooking.Application.Admin.Reports;
+using OfficeBooking.Application.Common.Email;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Maintenance;
 using OfficeBooking.Domain.Common;
+using OfficeBooking.Infrastructure.Email;
 using OfficeBooking.Infrastructure.Logging;
 using OfficeBooking.Infrastructure.Maintenance;
 using OfficeBooking.Infrastructure.Persistence;
@@ -53,6 +56,8 @@ public static class DependencyInjection
         services.AddSingleton<ILogFileCleaner, LogFileCleaner>();
         services.AddHostedService<RetentionCleanupJob>();
 
+        AddReportMail(services, configuration);
+
         // Only PostgreSQL is implemented (ADR-019); ValidateDatabaseOptions rejects anything else.
         services.AddPostgreSqlPersistence(connectionString);
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
@@ -66,6 +71,34 @@ public static class DependencyInjection
                 timeout: TimeSpan.FromSeconds(5));
 
         return services;
+    }
+
+    /// <summary>
+    /// Monthly report e-mail (T30, ADR-056): SMTP sender + job. When enabled, a wrong configuration stops the startup
+    /// with all problems listed – better than a silent job that never sends.
+    /// </summary>
+    private static void AddReportMail(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<ReportMailOptions>().Bind(configuration.GetSection(ReportMailOptions.SectionName));
+        services.AddOptions<ReportMailJobOptions>().Bind(configuration.GetSection(ReportMailJobOptions.SectionName));
+        services.AddOptions<SmtpOptions>().Bind(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddHostedService<ReportMailJob>();
+
+        var mail = configuration.GetSection(ReportMailOptions.SectionName).Get<ReportMailOptions>() ?? new ReportMailOptions();
+        if (!mail.Enabled)
+        {
+            return;
+        }
+
+        var smtp = configuration.GetSection(SmtpOptions.SectionName).Get<SmtpOptions>() ?? new SmtpOptions();
+        var errors = mail.Validate().Concat(smtp.Validate()).ToList();
+        if (errors.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The report e-mail is enabled ('{ReportMailOptions.SectionName}:{nameof(ReportMailOptions.Enabled)}' = true) but not configured correctly: " +
+                string.Join(" ", errors) + " See docs/DEPLOYMENT.md.");
+        }
     }
 
     private static void AddDirectory(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
