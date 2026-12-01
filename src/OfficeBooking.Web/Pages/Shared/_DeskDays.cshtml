@@ -1,0 +1,32 @@
+@model DeskDaysView
+@using System.Globalization
+@using OfficeBooking.Application.Bookings
+@using OfficeBooking.Web.Pages
+@* Day checkboxes of "Book more than one day" (T17p), rendered on the server for the inline confirmation (no JavaScript).
+   booking.js renders the same markup from ?handler=DeskDays in the booking dialog. *@
+@{
+    var inv = CultureInfo.InvariantCulture;
+}
+@foreach (var week in Model.Days.Days.GroupBy(d => ISOWeek.GetWeekOfYear(d.Date.ToDateTime(TimeOnly.MinValue))))
+{
+    <div class="ob-days-week">
+        <div class="ob-days-week-label">Week @week.Key</div>
+        <div class="ob-days-list">
+            @foreach (var day in week)
+            {
+                var id = $"{Model.Prefix}-day-{day.Date.ToString("yyyy-MM-dd", inv)}";
+                var note = IndexModel.DayNote(day);
+                var blocked = !day.IsFree || (day.OwnDeskCode is not null && !Model.CanBookForOthers);
+                <input type="checkbox" class="btn-check" name="Dates" id="@id" value="@day.Date.ToString("yyyy-MM-dd", inv)" autocomplete="off"
+                       checked="@(day.IsFree && day.Date == Model.Days.Request.Date)" disabled="@blocked" />
+                <label class="btn btn-sm btn-outline-primary ob-day@(day.IsFree ? "" : " is-taken")" for="@id" title="@note">
+                    @BookingDisplay.FormatDay(day.Date)
+                    @if (note is not null)
+                    {
+                        <span class="ob-day-note">@note</span>
+                    }
+                </label>
+            }
+        </div>
+    </div>
+}

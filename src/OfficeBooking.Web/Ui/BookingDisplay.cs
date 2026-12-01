@@ -21,6 +21,9 @@ public static class BookingDisplay
     public static string FormatTimes(DateTime startLocal, DateTime endLocal) =>
         string.Create(CultureInfo.InvariantCulture, $"{startLocal:HH:mm}–{endLocal:HH:mm}");
 
+    /// <summary>"Mon 1 Dec" – a day in a list of days (multi-day booking, T17p).</summary>
+    public static string FormatDay(DateOnly date) => date.ToString("ddd d MMM", CultureInfo.InvariantCulture);
+
     public static string SlotLabel(BookingSlot slot) => slot switch
     {
         BookingSlot.FullDay => "Full day",
@@ -57,5 +60,30 @@ public static class BookingDisplay
         ArgumentNullException.ThrowIfNull(tempData);
         ArgumentNullException.ThrowIfNull(result);
         tempData.AddStatusMessage(result.Outcome == BookingOutcome.Conflict ? StatusLevel.Warning : StatusLevel.Danger, result.Message!);
+    }
+
+    /// <summary>
+    /// One toast for a batch of booking commands (T17p): <paramref name="successText"/> when something succeeded, then the
+    /// failures grouped by reason ("Not booked: Desk already booked for the selected time. (Wed 3 Dec, Thu 4 Dec)").
+    /// Success when nothing failed, warning when some failed, error when nothing succeeded.
+    /// </summary>
+    public static void AddBatchOutcome(
+        this ITempDataDictionary tempData, string? successText, string failurePrefix, IReadOnlyList<(string Item, BookingResult Result)> failures)
+    {
+        ArgumentNullException.ThrowIfNull(tempData);
+        ArgumentNullException.ThrowIfNull(failures);
+        if (failures.Count == 0)
+        {
+            tempData.AddStatusMessage(StatusLevel.Success, successText ?? "Done.");
+            return;
+        }
+
+        var reasons = string.Join(" ", failures
+            .GroupBy(f => f.Result.Message ?? "Failed.")
+            .Select(g => $"{g.Key} ({string.Join(", ", g.Select(f => f.Item))})"));
+        var text = $"{failurePrefix}: {reasons}";
+        tempData.AddStatusMessage(
+            successText is null ? StatusLevel.Danger : StatusLevel.Warning,
+            successText is null ? text : $"{successText} {text}");
     }
 }

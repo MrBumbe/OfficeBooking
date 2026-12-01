@@ -1004,6 +1004,36 @@ ame`, `system` outside requests), one `IClock` reading per save,
   accessible names, an info note, and the plan zoomed to the desk. The highlight parameter is display only and kept
   in the desk links of that page; an id not on the floor is ignored.
 
+## ADR-050 – Booking conveniences: cancel several, day arrows, book several days (T17p)
+- **Date:** 2026-12-01 · **Status:** Accepted (requested by the product owner after the first PoC feedback)
+- **Context:** Testers asked for (1) checkboxes on "My bookings" to cancel several bookings at once, (2) previous/next
+  day arrows on "Book a desk" like on the occupancy page, and (3) booking the same desk on several days ("Book more
+  than one day" that expands to one checkbox per day of the bookable window).
+- **Decision:**
+  - **Each day / each cancellation is its own booking command** (`IBookingService.CreateAsync` / `CancelAsync` in a
+    loop from the page). No new batch command, no all-or-nothing transaction: every rule (policy, quota, overlap, site
+    access, managers' rights, audit, outbox) stays exactly as for one booking, and a day that fails (desk taken,
+    quota reached, …) does not stop the others. One toast reports what succeeded and, grouped by reason, what did not
+    (success / warning when some failed / error when none succeeded).
+  - **Multi-day picker:** same desk and same slot (full day, half day or custom times) on each picked day, from today to
+    the last bookable day of the policy (shortened by a grant's last day, T17k), **at most 56 days (8 weeks)** shown,
+    weekends left out when the policy does not allow them. Each day shows its status for that desk – free, booked,
+    already yours, or closed with the policy message; a day on which the user already has another desk is marked
+    ("You have desk X then") and cannot be picked for oneself, but managers may pick it for a colleague or guest.
+    The quota is not pre-checked per day (it depends on how many days are picked) – the result reports it. Works for
+    oneself, colleagues and guests (T17m) alike; at most 56 dates per post.
+  - **Day arrows** (previous / Today / next) keep floor and slot, skip weekends when they are not bookable and are
+    disabled outside today … last bookable day. "Today" = the first bookable day from today.
+  - **Cancel several:** a checkbox on every changeable upcoming booking (only when the page has at least two), "Select
+    all", "Cancel selected (n)" → confirmation dialog listing them (without JavaScript an inline confirmation page).
+    Each cancellation carries the row version the user saw; selection is per list page (20).
+- **Consequences:** No schema change. A multi-day booking is N independent bookings: they are moved and cancelled one by
+  one (or with the new bulk cancel) – there is no "series". Recurring bookings (backlog) remain a separate topic.
+- **Implementation:** `IDeskAvailabilityQueries.GetDeskDaysAsync` (`DeskDays`/`DeskDay`, `MaxPickerDays = 56`); booking
+  page `?handler=DeskDays&desk=&date=&slot=[&start&end]` (JSON for the dialog; 404 for a desk the user cannot book),
+  `BookDeskForm.Dates`, `DayRoute`, partial `_DeskDays` (inline confirmation); `MyBookings` handler `CancelSelected`
+  (`Selected`, `RowVersions[id]`, `Confirmed`); `BookingDisplay.AddBatchOutcome`. JS in `booking.js` / `my-bookings.js`.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

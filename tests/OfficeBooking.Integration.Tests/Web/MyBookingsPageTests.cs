@@ -263,6 +263,109 @@ public class MyBookingsPageTests(PostgresWebApplicationFactory factory)
         Assert.Equal(world.Desks[1].Id, (await LoadAsync(bobs)).DeskId);
     }
 
+    [Fact]
+    public async Task CancelSelected_Confirmed_CancelsThePickedBookingsOnly()
+    {
+        var world = await ArrangeAsync();
+        var first = await AddBookingAsync(world.Desks[0], world.Alice);
+        var second = await AddBookingAsync(world.Desks[0], world.Alice, dayOffset: 1);
+        var kept = await AddBookingAsync(world.Desks[0], world.Alice, dayOffset: 2);
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var page = await client.GetPageAsync("/MyBookings");
+        Assert.Contains("data-testid=\"bulk-cancel\"", page, StringComparison.Ordinal);
+        Assert.Contains($"name=\"Selected\" value=\"{kept}\" form=\"bulk-cancel\"", page, StringComparison.Ordinal);
+
+        var post = await client.PostAsync("/MyBookings?handler=CancelSelected", page,
+            ("Selected", first.ToString()), ("Selected", second.ToString()),
+            ($"RowVersions[{first}]", VersionOf(page, first)), ($"RowVersions[{second}]", VersionOf(page, second)),
+            ($"RowVersions[{kept}]", VersionOf(page, kept)), ("Confirmed", "true"), ("Tab", "Upcoming"), ("ListPage", "1"));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.Equal(BookingStatus.Cancelled, (await LoadAsync(first)).Status);
+        Assert.Equal(BookingStatus.Cancelled, (await LoadAsync(second)).Status);
+        Assert.Equal(BookingStatus.Active, (await LoadAsync(kept)).Status);
+        var after = await client.GetPageAsync(post.Location!);
+        Assert.Contains("ob-toast-success", after, StringComparison.Ordinal);
+        Assert.Contains("Cancelled 2 bookings: desk D01", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CancelSelected_WithoutConfirmation_ShowsTheInlineConfirmation_AndCancelsNothing()
+    {
+        var world = await ArrangeAsync();
+        var first = await AddBookingAsync(world.Desks[0], world.Alice);
+        var second = await AddBookingAsync(world.Desks[1], world.Alice, dayOffset: 1);
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var page = await client.GetPageAsync("/MyBookings");
+
+        var post = await client.PostAsync("/MyBookings?handler=CancelSelected", page,
+            ("Selected", first.ToString()), ("Selected", second.ToString()),
+            ($"RowVersions[{first}]", VersionOf(page, first)), ($"RowVersions[{second}]", VersionOf(page, second)),
+            ("Tab", "Upcoming"), ("ListPage", "1"));
+
+        Assert.Equal(HttpStatusCode.OK, post.Status);
+        Assert.Contains("data-testid=\"confirm-cancel-selected\"", post.Html, StringComparison.Ordinal);
+        Assert.Contains("Cancel 2 bookings?", post.Html, StringComparison.Ordinal);
+        Assert.Equal(BookingStatus.Active, (await LoadAsync(first)).Status);
+        Assert.Equal(BookingStatus.Active, (await LoadAsync(second)).Status);
+    }
+
+    [Fact]
+    public async Task CancelSelected_WithSomeoneElsesBooking_CancelsOnlyOwn_AndReportsTheRest()
+    {
+        var world = await ArrangeAsync();
+        var mine = await AddBookingAsync(world.Desks[0], world.Alice);
+        var other = await AddBookingAsync(world.Desks[0], world.Alice, dayOffset: 1);
+        var bobs = await AddBookingAsync(world.Desks[1], world.Bob);
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var page = await client.GetPageAsync("/MyBookings");
+
+        var post = await client.PostAsync("/MyBookings?handler=CancelSelected", page,
+            ("Selected", mine.ToString()), ("Selected", bobs.ToString()), // tampered: Bob's booking id
+            ($"RowVersions[{mine}]", VersionOf(page, mine)), ($"RowVersions[{other}]", VersionOf(page, other)),
+            ($"RowVersions[{bobs}]", await CurrentVersionAsync(bobs)), ("Confirmed", "true"), ("Tab", "Upcoming"), ("ListPage", "1"));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.Equal(BookingStatus.Cancelled, (await LoadAsync(mine)).Status);
+        Assert.Equal(BookingStatus.Active, (await LoadAsync(bobs)).Status);
+        var after = await client.GetPageAsync(post.Location!);
+        Assert.Contains("ob-toast-warning", after, StringComparison.Ordinal);
+        Assert.Contains("Not cancelled: You can only change your own bookings. (a booking)", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CancelSelected_StaleRowVersion_KeepsThatBooking()
+    {
+        var world = await ArrangeAsync();
+        var first = await AddBookingAsync(world.Desks[0], world.Alice);
+        var second = await AddBookingAsync(world.Desks[0], world.Alice, dayOffset: 1);
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var page = await client.GetPageAsync("/MyBookings");
+        await TouchAsync(second);
+
+        var post = await client.PostAsync("/MyBookings?handler=CancelSelected", page,
+            ("Selected", first.ToString()), ("Selected", second.ToString()),
+            ($"RowVersions[{first}]", VersionOf(page, first)), ($"RowVersions[{second}]", VersionOf(page, second)),
+            ("Confirmed", "true"), ("Tab", "Upcoming"), ("ListPage", "1"));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.Equal(BookingStatus.Cancelled, (await LoadAsync(first)).Status);
+        Assert.Equal(BookingStatus.Active, (await LoadAsync(second)).Status);
+    }
+
+    [Fact]
+    public async Task Selection_IsOfferedOnlyWithTwoOrMoreChangeableBookings()
+    {
+        var world = await ArrangeAsync();
+        await AddBookingAsync(world.Desks[0], world.Alice);
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+
+        var html = await client.GetPageAsync("/MyBookings");
+
+        Assert.DoesNotContain("data-testid=\"bulk-cancel\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-ob-select", html, StringComparison.Ordinal);
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
 
     private sealed record World(Site Site, Guid FloorId, List<Desk> Desks, User Alice, User Bob);

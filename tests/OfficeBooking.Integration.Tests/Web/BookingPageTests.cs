@@ -221,7 +221,113 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
         Assert.Equal(0, await CountActiveBookingsAsync(world.Desks[0].Id));
     }
 
+    [Fact]
+    public async Task DayArrows_LinkToThePreviousAndNextDay_AndAreDisabledOutsideTheBookableRange()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+
+        var html = await client.GetPageAsync(GridUrl(world));
+        var today = await client.GetPageAsync($"/?floor={world.FloorId}&date={DateText(Day.AddDays(-2))}&slot=FullDay");
+        var last = await client.GetPageAsync($"/?floor={world.FloorId}&date={DateText(Day.AddDays(28))}&slot=FullDay");
+
+        Assert.Contains($"href=\"/?floor={world.FloorId}&amp;date={DateText(Day.AddDays(-1))}&amp;slot=FullDay\" title=\"Previous day\" data-testid=\"day-prev\"", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/?floor={world.FloorId}&amp;date={DateText(Day.AddDays(1))}&amp;slot=FullDay\" title=\"Next day\" data-testid=\"day-next\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-disabled=\"true\" data-testid=\"day-prev\"", today, StringComparison.Ordinal);
+        Assert.Contains("aria-disabled=\"true\" data-testid=\"day-next\"", last, StringComparison.Ordinal); // today + 30 days
+    }
+
+    [Fact]
+    public async Task BookSeveralDays_CreatesOneBookingPerDay_AndReportsTheDaysThatWereTaken()
+    {
+        var world = await ArrangeAsync();
+        await using (var _ = Arrange(out var db))
+        {
+            var bobs = Booking.Create(world.Desks[0].Id, world.Bob.Id, StockholmUtc(Day.AddDays(1), 8), StockholmUtc(Day.AddDays(1), 17), DateTimeOffset.UtcNow);
+            db.Bookings.Add(bobs);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var page = await client.GetPageAsync(GridUrl(world));
+
+        var post = await client.PostAsync("/?handler=Book", page,
+            ("DeskId", world.Desks[0].Id.ToString()), ("FloorId", world.FloorId.ToString()), ("Date", DayText), ("Slot", "FullDay"),
+            ("Dates", DayText), ("Dates", DateText(Day.AddDays(1))), ("Dates", DateText(Day.AddDays(2))));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        await using (var _ = Arrange(out var db))
+        {
+            var alices = await db.Bookings.AsNoTracking()
+                .Where(b => b.UserId == world.Alice.Id && b.Status == BookingStatus.Active)
+                .OrderBy(b => b.StartUtc)
+                .ToListAsync();
+            Assert.Equal([StockholmUtc(Day, 8), StockholmUtc(Day.AddDays(2), 8)], alices.Select(b => b.StartUtc));
+            Assert.All(alices, b => Assert.Equal(world.Desks[0].Id, b.DeskId));
+        }
+
+        var after = await client.GetPageAsync(post.Location!);
+        Assert.Contains("ob-toast-warning", after, StringComparison.Ordinal);
+        Assert.Contains("Desk D01 booked on 2 days", after, StringComparison.Ordinal);
+        Assert.Contains($"Not booked: {BookingResult.DeskAlreadyBooked} ({Day.AddDays(1).ToString("ddd d MMM", CultureInfo.InvariantCulture)})", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BookSeveralDays_OnANotBookableDesk_BooksNothing()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var page = await client.GetPageAsync(GridUrl(world));
+
+        var post = await client.PostAsync("/?handler=Book", page,
+            ("DeskId", world.Desks[2].Id.ToString()), ("FloorId", world.FloorId.ToString()), ("Date", DayText), ("Slot", "FullDay"),
+            ("Dates", DayText), ("Dates", DateText(Day.AddDays(1))));
+
+        Assert.Equal(HttpStatusCode.Redirect, post.Status);
+        Assert.Equal(0, await CountActiveBookingsAsync(world.Desks[2].Id));
+        Assert.Contains("ob-toast-danger", await client.GetPageAsync(post.Location!), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DeskDays_ReturnsTheDaysAsJson_And404ForADeskThatCannotBeBooked()
+    {
+        var world = await ArrangeAsync();
+        await using (var _ = Arrange(out var db))
+        {
+            db.Bookings.Add(Booking.Create(world.Desks[0].Id, world.Bob.Id, StockholmUtc(Day, 8), StockholmUtc(Day, 17), DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var (status, json) = await client.GetAsync($"/?handler=DeskDays&desk={world.Desks[0].Id}&date={DayText}&slot=FullDay");
+        var (missing, _) = await client.GetAsync($"/?handler=DeskDays&desk={world.Desks[2].Id}&date={DayText}&slot=FullDay");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains($"{{\"date\":\"{DayText}\",\"label\":\"{Day.ToString("ddd d MMM", CultureInfo.InvariantCulture)}\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"Booked\",\"note\":\"Booked\"", json, StringComparison.Ordinal);
+        Assert.Contains($"{{\"date\":\"{DateText(Day.AddDays(1))}\"", json, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, missing);
+    }
+
+    [Fact]
+    public async Task InlineConfirmation_OffersMoreDays_WithTheChosenDayPicked()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+
+        var html = await client.GetPageAsync($"{GridUrl(world)}&desk={world.Desks[0].Id}");
+
+        Assert.Contains("data-testid=\"more-days-inline\"", html, StringComparison.Ordinal);
+        Assert.Matches($"name=\"Dates\" id=\"inline-day-{DayText}\" value=\"{DayText}\" autocomplete=\"off\"\\s+checked=\"checked\"", html);
+        Assert.Contains($"id=\"inline-day-{DateText(Day.AddDays(1))}\"", html, StringComparison.Ordinal);
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
+
+    private static string DateText(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateTimeOffset StockholmUtc(DateOnly date, int hour) => new(
+        TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(new TimeOnly(hour, 0)), TimeZoneInfo.FindSystemTimeZoneById("Europe/Stockholm")), TimeSpan.Zero);
 
     private sealed record World(Site Site, Guid FloorId, List<Desk> Desks, User Alice, User Bob);
 

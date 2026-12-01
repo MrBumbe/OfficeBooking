@@ -69,6 +69,22 @@
             </div>
         </fieldset>
     }
+
+    // A day arrow (T17p); outside the bookable range it is shown disabled.
+    void DayLink(Dictionary<string, string>? route, string testId, string text, string? icon)
+    {
+        if (route is null)
+        {
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true" data-testid="@testId">
+                @if (icon is null) { @text } else { <i class="bi @icon" aria-hidden="true"></i><span class="visually-hidden">@text</span> }
+            </span>
+            return;
+        }
+
+        <a class="btn btn-outline-secondary" href="@Url.Page("/Index", route)" title="@text" data-testid="@testId">
+            @if (icon is null) { @text } else { <i class="bi @icon" aria-hidden="true"></i><span class="visually-hidden">@text</span> }
+        </a>
+    }
 }
 
 <div class="ob-page-header">
@@ -120,10 +136,21 @@
                 <partial name="_SlotPicker" model="a" />
             }
         </div>
-        <div class="mt-3">
+        <div class="d-flex flex-wrap gap-2 mt-3">
             <button type="submit" class="btn btn-outline-primary" data-testid="show-desks">
                 <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Show desks
             </button>
+            @if (a is not null)
+            {
+                @* Day arrows (T17p): previous / first bookable / next day within the bookable range, same floor and slot. *@
+                <div class="btn-group" role="group" aria-label="Change day">
+                    @{
+                        DayLink(Model.DayRoute(-1), "day-prev", "Previous day", "bi-chevron-left");
+                        DayLink(Model.DayRoute(0), "day-today", "Today", null);
+                        DayLink(Model.DayRoute(1), "day-next", "Next day", "bi-chevron-right");
+                    }
+                </div>
+            }
         </div>
     </div>
 </form>
@@ -194,6 +221,15 @@
                 <div class="fw-semibold">Book desk @confirm.Label?</div>
                 <div class="text-body-secondary small">@a.FloorName, @a.BuildingName, @a.SiteName · @BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</div>
                 @{ BookForFields(a, "inline"); }
+                @if (Model.ConfirmDeskDays is { Days.Count: > 1 } confirmDays)
+                {
+                    <details class="ob-more-days mt-3" data-testid="more-days-inline">
+                        <summary>Book more than one day</summary>
+                        <div class="ob-days mt-2">
+                            <partial name="_DeskDays" model="@(new DeskDaysView(confirmDays, "inline", a.CanBookForOthers))" />
+                        </div>
+                    </details>
+                }
             </div>
             <div class="d-flex gap-2">
                 <a class="btn btn-outline-secondary" asp-page="/Index" asp-all-route-data="Model.RouteFor()">Cancel</a>
@@ -241,6 +277,22 @@
                 </dl>
                 <div data-ob-mode="book">
                     @{ BookForFields(a, "modal"); }
+                    @if (a.CanBookAny)
+                    {
+                        @* Filled by booking.js from ?handler=DeskDays when opened (T17p). *@
+                        <details class="ob-more-days mt-3" data-ob-more-days data-ob-can-book-for-others="@(a.CanBookForOthers ? "true" : "false")" data-testid="more-days">
+                            <summary>Book more than one day</summary>
+                            <div class="mt-2">
+                                <div class="ob-days-tools mb-2" hidden data-ob-days-tools>
+                                    <span class="text-body-secondary"><span data-ob-days-count>0</span> selected</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" data-ob-days-all>Select all free days</button>
+                                    <button type="button" class="btn btn-link btn-sm p-0" data-ob-days-none>Clear</button>
+                                </div>
+                                <div class="ob-days" data-ob-days aria-live="polite"></div>
+                                <div class="form-text" data-ob-days-help>Same desk and time on each day you pick; each day becomes its own booking.</div>
+                            </div>
+                        </details>
+                    }
                 </div>
             </div>
             <div class="modal-footer">
@@ -250,7 +302,7 @@
                 @if (a.CanBookAny)
                 {
                     <button type="submit" class="btn btn-primary" data-ob-mode="book" data-testid="modal-book">
-                        <i class="bi bi-calendar-check" aria-hidden="true"></i> Book desk
+                        <i class="bi bi-calendar-check" aria-hidden="true"></i> <span data-ob-book-text>Book desk</span>
                     </button>
                 }
             </div>

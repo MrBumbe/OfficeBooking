@@ -143,3 +143,35 @@ public sealed record DeskAvailability(Guid Id, string Code, string? Name, DeskSt
 
 /// <summary>One of the user's own bookings, with times in its site's local time.</summary>
 public sealed record OwnBookingInfo(Guid BookingId, string DeskCode, string SiteName, string FloorName, DateTime StartLocal, DateTime EndLocal);
+
+/// <summary>Status of one desk on one day of the multi-day picker (T17p).</summary>
+public enum DeskDayStatus
+{
+    /// <summary>The desk is free for the slot on this day and the policy allows booking it.</summary>
+    Free,
+
+    /// <summary>Someone else (or a guest) has the desk for an overlapping time.</summary>
+    Booked,
+
+    /// <summary>The signed-in user already has this desk for an overlapping time.</summary>
+    Mine,
+
+    /// <summary>The policy (or the end of the user's site access) does not allow the slot on this day.</summary>
+    Closed,
+}
+
+/// <summary>
+/// One day of the multi-day picker. <c>Note</c> says why a day is not free (policy message), <c>OwnDeskCode</c> is set
+/// when the signed-in user already has another desk for an overlapping time that day (booking for oneself fails then;
+/// booking for a colleague or guest does not).
+/// </summary>
+public sealed record DeskDay(DateOnly Date, DeskDayStatus Status, string? Note = null, string? OwnDeskCode = null)
+{
+    public bool IsFree => Status == DeskDayStatus.Free;
+}
+
+/// <summary>
+/// The days a desk can be booked on with the same slot (T17p): every day from today up to the last bookable day (at most
+/// <see cref="DeskAvailabilityQueries.MaxPickerDays"/> days), weekends left out when the policy does not allow them.
+/// </summary>
+public sealed record DeskDays(Guid DeskId, string DeskCode, BookingRequest Request, IReadOnlyList<DeskDay> Days);

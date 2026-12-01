@@ -24,6 +24,13 @@ public interface IDeskAvailabilityQueries
     /// policy fill the gaps), or <c>null</c> when the floor does not exist or it or a location above it is inactive.
     /// </summary>
     Task<FloorAvailability?> GetFloorAvailabilityAsync(Guid floorId, BookingSelection selection, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Multi-day picker (T17p): the status of one desk on each bookable day for the slot of <paramref name="selection"/>
+    /// (its date is only the default pick). <c>null</c> when the desk does not exist, is not active/bookable or its site is
+    /// not reachable for the user.
+    /// </summary>
+    Task<DeskDays?> GetDeskDaysAsync(Guid deskId, BookingSelection selection, CancellationToken cancellationToken = default);
 }
 
 /// <inheritdoc cref="IDeskAvailabilityQueries"/>
@@ -115,15 +122,7 @@ public sealed class DeskAvailabilityQueries(
 
         var zone = TimeZoneInfo.FindSystemTimeZoneById(floor.TimeZoneId);
         var policy = (await policies.GetEffectivePolicyAsync(floor.SiteId, cancellationToken).ConfigureAwait(false)).Policy;
-        var options = OptionsFor(policy, TimeZoneInfo.ConvertTime(now, zone).DateTime);
-
-        // A grant with a last day (T17k) shortens the bookable window for this user – managers are not limited.
-        if (!scope.CanManageSite(floor.SiteId)
-            && scope.BookingSites.TryGetValue(floor.SiteId, out var lastDay) && lastDay is { } accessEnds
-            && accessEnds < options.LastDate)
-        {
-            options = options with { LastDate = accessEnds < options.Today ? options.Today : accessEnds };
-        }
+        var options = LimitToAccess(OptionsFor(policy, TimeZoneInfo.ConvertTime(now, zone).DateTime), floor.SiteId);
         var request = Normalize(selection, policy, options, TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
         var userId = actor.UserId;
@@ -221,7 +220,110 @@ public sealed class DeskAvailabilityQueries(
             violations, areas, own) with { ShowsBookedBy = showNames, CanManage = showHosts };
     }
 
+    /// <summary>Most days the multi-day picker offers (T17p), however far ahead the policy allows booking.</summary>
+    public const int MaxPickerDays = 56;
+
+    public async Task<DeskDays?> GetDeskDaysAsync(Guid deskId, BookingSelection selection, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+
+        var desk = await (
+                from d in db.Desks.AsNoTracking()
+                join a in db.Areas on d.AreaId equals a.Id
+                join f in db.Floors on a.FloorId equals f.Id
+                join b in db.Buildings on f.BuildingId equals b.Id
+                join s in db.Sites on d.SiteId equals s.Id
+                where d.Id == deskId && d.ResourceType == ResourceType.Desk
+                      && d.IsActive && d.IsBookable && a.IsActive && f.IsActive && b.IsActive && s.IsActive
+                select new { d.Id, d.Code, d.SiteId, s.TimeZoneId })
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var now = clock.UtcNow;
+        if (desk is null || !SiteReach.CanReach(scope, desk.SiteId, desk.TimeZoneId, now))
+        {
+            return null;
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(desk.TimeZoneId);
+        var nowLocal = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        var policy = (await policies.GetEffectivePolicyAsync(desk.SiteId, cancellationToken).ConfigureAwait(false)).Policy;
+        var options = LimitToAccess(OptionsFor(policy, nowLocal), desk.SiteId);
+        var request = Normalize(selection, policy, options, nowLocal);
+
+        // Each day with the same slot; the quota is left out here (it depends on how many days are picked – the booking
+        // reports it), every other policy rule closes the day.
+        var last = options.LastDate < options.Today.AddDays(MaxPickerDays - 1) ? options.LastDate : options.Today.AddDays(MaxPickerDays - 1);
+        var days = new List<(DateOnly Date, DateTimeOffset? Start, DateTimeOffset? End, string? Closed)>();
+        for (var date = options.Today; date <= last; date = date.AddDays(1))
+        {
+            if (!options.AllowWeekends && date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            {
+                continue;
+            }
+
+            var evaluation = policy.Evaluate(request with { Date = date }, zone, now, 0);
+            var violations = evaluation.Violations.Where(v => v.Code != PolicyViolationCode.TooManyActiveBookings).ToList();
+            if (SiteReach.AccessEndedViolation(scope, desk.SiteId, date) is { } accessEnded)
+            {
+                violations.Add(accessEnded);
+            }
+
+            days.Add(violations.Count > 0 || evaluation.StartUtc is null || evaluation.EndUtc is null
+                ? (date, null, null, violations.Count > 0 ? violations[0].Message : "This time cannot be booked on this day.")
+                : (date, evaluation.StartUtc, evaluation.EndUtc, null));
+        }
+
+        var open = days.Where(d => d.Start is not null).ToList();
+        if (open.Count == 0)
+        {
+            return new DeskDays(desk.Id, desk.Code, request, [.. days.Select(d => new DeskDay(d.Date, DeskDayStatus.Closed, d.Closed))]);
+        }
+
+        var rangeStart = open.Min(d => d.Start!.Value);
+        var rangeEnd = open.Max(d => d.End!.Value);
+        var userId = actor.UserId;
+        var deskBookings = await db.Bookings.AsNoTracking()
+            .Where(b => b.DeskId == desk.Id && b.Status == BookingStatus.Active && b.StartUtc < rangeEnd && rangeStart < b.EndUtc)
+            .Select(b => new { b.StartUtc, b.EndUtc, Mine = b.UserId == userId && b.GuestName == null })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var ownBookings = userId is { } ownerId
+            ? await (
+                    from b in db.Bookings.AsNoTracking()
+                    join d in db.Desks on b.DeskId equals d.Id
+                    where b.UserId == ownerId && b.GuestName == null && b.Status == BookingStatus.Active
+                          && b.DeskId != desk.Id && b.StartUtc < rangeEnd && rangeStart < b.EndUtc
+                    select new { b.StartUtc, b.EndUtc, d.Code })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false)
+            : [];
+
+        var result = days.Select(day =>
+        {
+            if (day.Start is not { } start || day.End is not { } end)
+            {
+                return new DeskDay(day.Date, DeskDayStatus.Closed, day.Closed);
+            }
+
+            var taken = deskBookings.Where(b => b.StartUtc < end && start < b.EndUtc).ToList();
+            var status = taken.Count == 0 ? DeskDayStatus.Free
+                : taken.Any(b => b.Mine) ? DeskDayStatus.Mine
+                : DeskDayStatus.Booked;
+            var own = ownBookings.FirstOrDefault(b => b.StartUtc < end && start < b.EndUtc)?.Code;
+            return new DeskDay(day.Date, status, OwnDeskCode: own);
+        });
+        return new DeskDays(desk.Id, desk.Code, request, [.. result]);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
+
+    /// <summary>A grant with a last day (T17k) shortens the bookable window for this user – managers are not limited.</summary>
+    private BookingOptions LimitToAccess(BookingOptions options, Guid siteId) =>
+        !scope.CanManageSite(siteId)
+        && scope.BookingSites.TryGetValue(siteId, out var lastDay) && lastDay is { } accessEnds
+        && accessEnds < options.LastDate
+            ? options with { LastDate = accessEnds < options.Today ? options.Today : accessEnds }
+            : options;
 
     private static FloorAvailability Build(
         Guid siteId, string siteName, string timeZoneId, Guid buildingId, string buildingName, Guid floorId, string floorName,

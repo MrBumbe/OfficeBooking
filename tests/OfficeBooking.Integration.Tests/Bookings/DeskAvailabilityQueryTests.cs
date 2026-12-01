@@ -164,6 +164,53 @@ public class DeskAvailabilityQueryTests(PostgresWebApplicationFactory factory)
         Assert.Equal(new DateOnly(2027, 3, 8), friday.Request.Date);
     }
 
+    [Fact]
+    public async Task DeskDays_ShowEachWeekdayOfTheWindow_WithFreeBookedMineAndOwnDeskElsewhere()
+    {
+        var world = await ArrangeAsync(Open with { AllowWeekends = false });
+        await AddBookingAsync(world.Desks[0], world.Bob, Tuesday, 8, 12);                 // someone else, morning
+        await AddBookingAsync(world.Desks[0], world.Alice, Tuesday.AddDays(1), 8, 17);    // Alice on this desk
+        await AddBookingAsync(world.Desks[1], world.Alice, Tuesday.AddDays(2), 13, 17);   // Alice on another desk
+
+        await using var actor = BookingActor.Act(factory, world.Alice, _clock);
+        var result = await actor.Create<DeskAvailabilityQueries>()
+            .GetDeskDaysAsync(world.Desks[0].Id, new BookingSelection(Tuesday, BookingSlot.FullDay));
+
+        Assert.NotNull(result);
+        Assert.Equal(Tuesday, result.Request.Date);
+        Assert.Equal(23, result.Days.Count); // weekdays 1–31 March 2027
+        Assert.DoesNotContain(result.Days, d => d.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+        DeskDay On(DateOnly date) => result.Days.Single(d => d.Date == date);
+        Assert.Equal(DeskDayStatus.Booked, On(Tuesday).Status);
+        Assert.Equal(DeskDayStatus.Mine, On(Tuesday.AddDays(1)).Status);
+        Assert.Equal(DeskDayStatus.Free, On(Tuesday.AddDays(2)).Status);
+        Assert.Equal("D02", On(Tuesday.AddDays(2)).OwnDeskCode);
+        Assert.Equal(DeskDayStatus.Free, On(Tuesday.AddDays(3)).Status);
+        Assert.Null(On(Tuesday.AddDays(3)).OwnDeskCode);
+
+        // The afternoon is free on Tuesday (Bob has the morning only).
+        var afternoon = await actor.Create<DeskAvailabilityQueries>()
+            .GetDeskDaysAsync(world.Desks[0].Id, new BookingSelection(Tuesday, BookingSlot.Afternoon));
+        Assert.Equal(DeskDayStatus.Free, afternoon!.Days.Single(d => d.Date == Tuesday).Status);
+    }
+
+    [Fact]
+    public async Task DeskDays_AreCappedAtMaxPickerDays_ClosedOnPolicyLimits_AndNullForANotBookableDesk()
+    {
+        var world = await ArrangeAsync(Open with { MaxDaysAhead = 365 });
+
+        await using var actor = BookingActor.Act(factory, world.Alice, _clock);
+        var queries = actor.Create<DeskAvailabilityQueries>();
+        var days = await queries.GetDeskDaysAsync(world.Desks[0].Id, new BookingSelection(Tuesday, BookingSlot.Custom, new TimeOnly(7, 0), new TimeOnly(9, 0)));
+
+        Assert.NotNull(days);
+        Assert.Equal(DeskAvailabilityQueries.MaxPickerDays, days.Days.Count);
+        Assert.All(days.Days, d => Assert.Equal(DeskDayStatus.Closed, d.Status)); // 07:00 is before the workday
+        Assert.All(days.Days, d => Assert.False(string.IsNullOrEmpty(d.Note)));
+        Assert.Null(await queries.GetDeskDaysAsync(world.Desks[2].Id, new BookingSelection(Tuesday))); // D03 not bookable
+        Assert.Null(await queries.GetDeskDaysAsync(Guid.NewGuid(), new BookingSelection(Tuesday)));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
 
     private sealed record World(Site Site, Area Area, List<Desk> Desks, User Alice, User Bob);

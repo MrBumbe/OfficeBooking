@@ -494,6 +494,14 @@
     Tests: 162 domain, 161 application, 541 integration (`Bookings/ColleagueFinderTests`, `Web/FindColleaguePageTests`,
     `FloorPlanTests` highlight).
 
+- [x] **T17p – Booking conveniences: cancel several, day arrows, book several days** *(deps: T16, T17m; ADR-050)*
+  - Owner 2026-12-01 (tester feedback): checkboxes on "My bookings" to cancel several bookings at once; previous/next
+    day arrows on "Book a desk" like on the occupancy page; "Book more than one day" in the booking dialog with one
+    checkbox per day up to the last bookable day.
+  - Done 2026-12-01 (ADR-050): `GetDeskDaysAsync` (max 56 days, status per day), `?handler=DeskDays`, `Dates` on the
+    book form (one booking per day, partial success reported), day arrows (`DayRoute`), `CancelSelected` on My bookings
+    (dialog / inline confirmation). No migration.
+
 ## PoC milestone – external test with colleagues
 
 > Scope agreed with the product owner (2026-11-25): the PoC test starts only when the basics work end to end –

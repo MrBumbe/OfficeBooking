@@ -7,6 +7,7 @@
     var list = Model.List;
     var upcoming = list.Tab == MyBookingsTab.Upcoming;
     var inv = CultureInfo.InvariantCulture;
+    var selectable = upcoming && list.Items.Count(b => b.IsActive && b.CanChange) > 1;
 
     string Where(MyBookingItem b) => $"{b.AreaName} · {b.FloorName} · {b.BuildingName}, {b.SiteName}";
     string When(MyBookingItem b) => BookingDisplay.FormatSlot(b.StartLocal, b.EndLocal);
@@ -60,6 +61,33 @@
     </div>
 }
 
+@if (Model.ConfirmCancelSelected.Count > 0)
+{
+    var count = Model.ConfirmCancelSelected.Count;
+    <div class="card border-danger mb-3" id="confirm" data-testid="confirm-cancel-selected">
+        <form method="post" asp-page-handler="CancelSelected" class="card-body">
+            <input type="hidden" name="Tab" value="@list.Tab" />
+            <input type="hidden" name="ListPage" value="@list.Page" />
+            <input type="hidden" name="Confirmed" value="true" />
+            <div class="fw-semibold mb-2">Cancel @count booking@(count == 1 ? "" : "s")?</div>
+            <ul class="small mb-3 ps-3">
+                @foreach (var b in Model.ConfirmCancelSelected)
+                {
+                    <li>
+                        <input type="hidden" name="Selected" value="@b.Id" />
+                        <input type="hidden" name="RowVersions[@b.Id]" value="@b.RowVersion" />
+                        Desk @b.DeskLabel · @When(b) · <span class="text-body-secondary">@Where(b)</span>
+                    </li>
+                }
+            </ul>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-secondary" asp-page="/MyBookings/Index" asp-all-route-data="IndexModel.RouteFor(list.Tab, list.Page)">Keep bookings</a>
+                <button type="submit" class="btn btn-danger" data-testid="confirm-cancel-selected-submit">Cancel @count booking@(count == 1 ? "" : "s")</button>
+            </div>
+        </form>
+    </div>
+}
+
 @if (list.Items.Count == 0)
 {
     <div class="ob-state" data-testid="my-bookings-empty">
@@ -79,11 +107,35 @@
 }
 else
 {
+    @if (selectable)
+    {
+        @* Cancel several bookings at once (T17p). The checkboxes in the cards belong to this form (form attribute). *@
+        <form method="post" asp-page-handler="CancelSelected" id="bulk-cancel" class="ob-bulk-bar" data-testid="bulk-cancel">
+            <input type="hidden" name="Tab" value="@list.Tab" />
+            <input type="hidden" name="ListPage" value="@list.Page" />
+            <div class="form-check mb-0" hidden data-ob-select-all-wrap>
+                <input class="form-check-input" type="checkbox" id="select-all" data-ob-select-all data-testid="select-all" />
+                <label class="form-check-label" for="select-all">Select all</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-danger" data-ob-bulk-cancel data-testid="cancel-selected">
+                <i class="bi bi-x-lg" aria-hidden="true"></i> Cancel selected<span data-ob-selected-count></span>
+            </button>
+        </form>
+    }
     <ul class="list-unstyled ob-booking-list mb-3" data-testid="my-bookings-list">
         @foreach (var b in list.Items)
         {
             <li class="card ob-booking@(b.IsActive ? "" : " is-past")" data-testid="booking" data-booking-id="@b.Id" data-state="@b.State">
                 <div class="card-body">
+                    @if (selectable && b.IsActive && b.CanChange)
+                    {
+                        <label class="ob-booking-select" title="Select to cancel">
+                            <input class="form-check-input" type="checkbox" name="Selected" value="@b.Id" form="bulk-cancel"
+                                   aria-label="Select desk @b.DeskLabel, @When(b)" data-ob-select
+                                   data-ob-label="@b.DeskLabel" data-ob-when="@When(b)" data-ob-where="@Where(b)" data-testid="select-booking" />
+                        </label>
+                        <input type="hidden" name="RowVersions[@b.Id]" value="@b.RowVersion" form="bulk-cancel" />
+                    }
                     <div class="ob-booking-date" aria-hidden="true">
                         <span class="ob-booking-day">@b.StartLocal.ToString("%d", inv)</span>
                         <span class="ob-booking-month">@b.StartLocal.ToString("MMM", inv)</span>
@@ -175,6 +227,30 @@ else
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+}
+
+@if (selectable)
+{
+    <div class="modal fade" id="cancel-selected-modal" tabindex="-1" aria-labelledby="cancel-selected-title" aria-hidden="true" data-testid="cancel-selected-modal">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="cancel-selected-title">Cancel <span data-ob-selected-title></span>?</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <ul class="list-unstyled ob-selected-list mb-0" data-ob-selected-list></ul>
+                    <p class="text-body-secondary small mt-3 mb-0">The desks become free for others. The bookings stay in your history.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep bookings</button>
+                    <button type="submit" class="btn btn-danger" form="bulk-cancel" name="Confirmed" value="true" data-testid="modal-cancel-selected">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i> Cancel <span data-ob-selected-title></span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 }

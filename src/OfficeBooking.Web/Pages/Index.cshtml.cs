@@ -67,6 +67,9 @@ public class IndexModel(
     /// <summary>Free desk picked for confirmation (no-JavaScript path), if any.</summary>
     public DeskAvailability? ConfirmDesk { get; private set; }
 
+    /// <summary>Days the inline confirmation can book the desk on (no-JavaScript path of the multi-day booking, T17p).</summary>
+    public DeskDays? ConfirmDeskDays { get; private set; }
+
     /// <summary>The floor's plan (T17b), when it has one.</summary>
     public FloorPlanLayout? Plan { get; private set; }
 
@@ -98,8 +101,45 @@ public class IndexModel(
         ConfirmDesk = ConfirmDeskId is { } deskId && Availability.CanBookAny
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == deskId && d.Status == DeskStatus.Free)
             : null;
+        ConfirmDeskDays = ConfirmDesk is { } picked
+            ? await queries.GetDeskDaysAsync(picked.Id, Selection, cancellationToken)
+            : null;
         return Page();
     }
+
+    /// <summary>
+    /// Multi-day picker of the booking dialog (T17p): <c>?handler=DeskDays&amp;desk=…&amp;date=…&amp;slot=…</c> → JSON list
+    /// of the desk's days for the slot. 404 for a desk the user cannot book.
+    /// </summary>
+    public async Task<IActionResult> OnGetDeskDaysAsync(CancellationToken cancellationToken)
+    {
+        if (ConfirmDeskId is not { } deskId || await queries.GetDeskDaysAsync(deskId, Selection, cancellationToken) is not { } found)
+        {
+            return NotFound();
+        }
+
+        return new JsonResult(found.Days.Select(d => new
+        {
+            date = d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            label = BookingDisplay.FormatDay(d.Date),
+            week = ISOWeek.GetWeekOfYear(d.Date.ToDateTime(TimeOnly.MinValue)),
+            status = d.Status.ToString(),
+            note = DayNote(d),
+            own = d.OwnDeskCode is not null,
+            selected = d.Date == found.Request.Date && d.IsFree,
+        }));
+    }
+
+    /// <summary>Why a day of the multi-day picker cannot be picked, or a hint about the user's own booking that day.</summary>
+    public static string? DayNote(DeskDay day) => day.Status switch
+    {
+        DeskDayStatus.Booked => "Booked",
+        DeskDayStatus.Mine => "Already yours",
+        DeskDayStatus.Closed => day.Note,
+        _ => day.OwnDeskCode is { } code ? $"You have desk {code} then" : null,
+    };
+
+    private BookingSelection Selection => new(Date, Slot, Start, End);
 
     /// <summary>
     /// Person picker of the booking dialog (managers only, T17m): <c>?handler=Users&amp;site=…&amp;q=…</c> → JSON list of
@@ -156,6 +196,25 @@ public class IndexModel(
             }
         }
 
+        // Several days (T17p): the same desk and slot on each picked day, one booking each; days that fail are reported.
+        var days = form.Dates.Distinct().Order().ToList();
+        if (days.Count > DeskAvailabilityQueries.MaxPickerDays)
+        {
+            TempData.AddStatusMessage(StatusLevel.Danger, $"Pick at most {DeskAvailabilityQueries.MaxPickerDays} days.");
+            return RedirectToGrid(form);
+        }
+
+        if (days.Count > 1)
+        {
+            await BookDaysAsync(form, request, days, forUserId, guest, bookedFor, cancellationToken);
+            return RedirectToGrid(form);
+        }
+
+        if (days.Count == 1)
+        {
+            request = request with { Date = days[0] };
+        }
+
         var result = await bookings.CreateAsync(new CreateBookingInput(form.DeskId, request, forUserId, guest), cancellationToken);
         if (result.Succeeded)
         {
@@ -171,6 +230,73 @@ public class IndexModel(
         }
 
         return RedirectToGrid(form);
+    }
+
+    private async Task BookDaysAsync(
+        BookDeskForm form, BookingRequest request, List<DateOnly> days, Guid? forUserId, GuestInput? guest, string? bookedFor,
+        CancellationToken cancellationToken)
+    {
+        var booked = new List<BookingSummary>();
+        var failures = new List<(string Item, BookingResult Result)>();
+        foreach (var day in days)
+        {
+            var result = await bookings.CreateAsync(
+                new CreateBookingInput(form.DeskId, request with { Date = day }, forUserId, guest), cancellationToken);
+            if (result.Succeeded)
+            {
+                booked.Add(result.Booking!);
+                continue;
+            }
+
+            failures.Add((BookingDisplay.FormatDay(day), result));
+            if (result.Outcome is BookingOutcome.Forbidden or BookingOutcome.NotFound)
+            {
+                // Same answer for every other day: report the remaining days without asking again.
+                failures.AddRange(days.Where(d => d > day).Select(d => (BookingDisplay.FormatDay(d), result)));
+                break;
+            }
+        }
+
+        string? success = null;
+        if (booked.Count > 0)
+        {
+            var first = booked[0];
+            var target = bookedFor is null ? "" : $" for {bookedFor}";
+            var dayList = string.Join(", ", booked.Select(b => BookingDisplay.FormatDay(DateOnly.FromDateTime(b.StartLocal))));
+            success = $"Desk {first.DeskCode} booked{target} on {booked.Count} day{(booked.Count == 1 ? "" : "s")} " +
+                $"({BookingDisplay.FormatTimes(first.StartLocal, first.EndLocal)}): {dayList}.";
+        }
+
+        TempData.AddBatchOutcome(success, "Not booked", failures);
+    }
+
+    /// <summary>
+    /// Query values of the shown selection on another day (the day arrows, T17p); the desk to confirm and the highlight are
+    /// left out. <c>null</c> when <paramref name="days"/> leads outside the bookable range.
+    /// </summary>
+    public Dictionary<string, string>? DayRoute(int days)
+    {
+        if (Availability is not { } a)
+        {
+            return null;
+        }
+
+        var o = a.Options;
+        var date = days == 0 ? o.Today : a.Request.Date.AddDays(days);
+        var step = days < 0 ? -1 : 1;
+        while (!o.AllowWeekends && date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+        {
+            date = date.AddDays(step);
+        }
+
+        if (date < o.Today || date > o.LastDate)
+        {
+            return null;
+        }
+
+        var values = new Dictionary<string, string> { ["floor"] = a.FloorId.ToString() };
+        AddSlot(values, date, a.Request.Slot, a.Request.Start, a.Request.End);
+        return values;
     }
 
     /// <summary>Query values that reproduce the current selection (for links and redirects).</summary>
@@ -307,6 +433,11 @@ public sealed class BookDeskForm
 
     [Required]
     public DateOnly? Date { get; set; }
+
+    /// <summary>
+    /// Days picked in "Book more than one day" (T17p); empty = only <see cref="Date"/>. The slot is the same on each day.
+    /// </summary>
+    public List<DateOnly> Dates { get; set; } = [];
 
     [Required]
     public BookingSlot? Slot { get; set; }
