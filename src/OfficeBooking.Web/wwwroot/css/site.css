@@ -1795,3 +1795,8 @@ button.ob-plan-desk {
     font-size: 1.375rem;
   }
 }
+
+/* Attendance (T28): keep names readable when the month columns make the table scroll sideways on phones. */
+.ob-attendance-person {
+    min-width: 12rem;
+}

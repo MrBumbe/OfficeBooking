@@ -83,6 +83,13 @@ public static class AccessScopeExtensions
         return scope.CanAdministerSite(siteId) || scope.ManagedSiteIds.Contains(siteId);
     }
 
+    /// <summary>
+    /// Attendance per person and team for the whole site (T28, ADR-053): Site Managers and Site Admins of the site and
+    /// Global Admins – the same people as <see cref="CanManageTeams"/>. Group Managers see their own teams only; Power
+    /// Users none.
+    /// </summary>
+    public static bool CanSeeSiteAttendance(this IAccessScope scope, Guid siteId) => scope.CanManageTeams(siteId);
+
     /// <summary>Group Manager of at least one team on the site (T27, ADR-053).</summary>
     public static bool IsGroupManager(this IAccessScope scope, Guid siteId)
     {
@@ -181,6 +188,16 @@ public static class AccessScopeExtensions
     {
         ArgumentNullException.ThrowIfNull(scope);
         return WhereSiteIn(query, scope.IsGlobalAdmin, scope.BookingManagedSiteIds(), siteId);
+    }
+
+    /// <summary>
+    /// Like <see cref="WhereAdministrable{T}"/>, but for team management and site-wide attendance
+    /// (<see cref="CanManageTeams"/>): also the sites where the user is Site Manager – not Power User.
+    /// </summary>
+    public static IQueryable<T> WhereTeamsManageable<T>(this IQueryable<T> query, IAccessScope scope, Expression<Func<T, Guid>> siteId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return WhereSiteIn(query, scope.IsGlobalAdmin, scope.AdministeredSiteIds.Union(scope.ManagedSiteIds).ToHashSet(), siteId);
     }
 
     /// <summary>Sites (besides "all" for Global Admins) where <see cref="CanManageBookings"/> holds.</summary>

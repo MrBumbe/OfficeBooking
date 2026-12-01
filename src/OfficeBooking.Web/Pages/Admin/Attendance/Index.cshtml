@@ -1,0 +1,308 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Attendance.IndexModel
+@using System.Globalization
+@using OfficeBooking.Application.Admin.Attendance
+@{
+    ViewData["Title"] = "Attendance";
+    var report = Model.Report;
+    var inv = CultureInfo.InvariantCulture;
+
+    string Date(DateOnly d) => d.ToString("d MMM yyyy", inv);
+    string Percent(int? p) => p is { } v ? $"{v} %" : "–";
+    string Days(int n) => n == 1 ? "1 day" : $"{n} days";
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Attendance</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Attendance</h1>
+        <p class="ob-lead">
+            @if (report is null)
+            {
+                <text>Booked days per person and team on your sites.</text>
+            }
+            else
+            {
+                <text>Booked days on <strong>@report.SiteName</strong> &ndash; </text>
+                if (report.TeamName is not null)
+                {
+                    <text>team <strong data-testid="attendance-team-name">@report.TeamName</strong>.</text>
+                }
+                else
+                {
+                    @(report.SiteWide ? "everyone who booked, and every team member." : "the members of your teams.")
+                }
+            }
+        </p>
+    </div>
+</div>
+
+@if (report is null)
+{
+    <div class="ob-state" data-testid="attendance-no-site">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-person-check"></i></div>
+        <h2 class="h4">No sites yet</h2>
+        <p class="mb-0">Attendance is shown per site. Create a site first.</p>
+    </div>
+    return;
+}
+
+<form method="get" class="card card-body mb-3" data-testid="attendance-filter">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-6 col-xl-3">
+            <label for="f-site" class="form-label small mb-1">Site</label>
+            <select id="f-site" name="site" class="form-select" data-testid="filter-site">
+                @foreach (var site in Model.Sites)
+                {
+                    <option value="@site.Id" selected="@(site.Id == report.SiteId)">@site.Name@(site.IsActive ? "" : " (inactive)")@(site.SiteWide ? "" : " – your teams")</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-6 col-xl-3">
+            <label for="f-team" class="form-label small mb-1">Team</label>
+            <select id="f-team" name="team" class="form-select" data-testid="filter-team">
+                <option value="" selected="@(report.TeamId is null)">@(report.SiteWide ? "Everyone on the site" : "All my teams")</option>
+                @foreach (var team in report.Teams)
+                {
+                    <option value="@team.Id" selected="@(team.Id == report.TeamId)">@team.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <label for="f-from" class="form-label small mb-1">From</label>
+            <input id="f-from" name="from" type="date" class="form-control" value="@report.From.ToString("yyyy-MM-dd", inv)" required data-testid="filter-from" />
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <label for="f-to" class="form-label small mb-1">To</label>
+            <input id="f-to" name="to" type="date" class="form-control" value="@report.To.ToString("yyyy-MM-dd", inv)" required data-testid="filter-to" />
+        </div>
+        <div class="col-12 col-md-4 col-xl-2">
+            <button type="submit" class="btn btn-primary w-100" data-testid="filter-submit"><i class="bi bi-funnel" aria-hidden="true"></i> Show</button>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2" data-testid="attendance-presets">
+        @foreach (var preset in Model.Presets)
+        {
+            var active = preset.From == report.From && preset.To == report.To;
+            <a class="btn btn-sm @(active ? "btn-primary" : "btn-outline-secondary")" asp-all-route-data="@Model.RouteFor(preset.From, preset.To)"
+               aria-current="@(active ? "true" : null)" data-testid="@preset.TestId">@preset.Label</a>
+        }
+    </div>
+</form>
+
+<p class="small text-body-secondary" data-testid="attendance-period">
+    <i class="bi bi-calendar-range" aria-hidden="true"></i>
+    @Date(report.From) – @Date(report.To) ·
+    <span data-testid="attendance-open-days">@report.OpenDays</span> open @(report.OpenDays == 1 ? "day" : "days")
+    @if (report.FutureOpenDays > 0)
+    {
+        <span data-testid="attendance-future-note">(@report.FutureOpenDays after today – they count the bookings made so far)</span>
+    }
+</p>
+
+@if (report.UnresolvedGroups.Count > 0)
+{
+    <div class="alert alert-warning" role="status" data-testid="attendance-unresolved">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        The members of @(report.UnresolvedGroups.Count == 1 ? "the AD group" : "the AD groups")
+        <strong>@string.Join(", ", report.UnresolvedGroups)</strong> could not be looked up in the directory – they are missing below.
+    </div>
+}
+
+<div class="row row-cols-2 row-cols-lg-4 g-3 mb-4" data-testid="attendance-kpis">
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-people" aria-hidden="true"></i> People</div>
+                <div class="ob-kpi-value" data-testid="kpi-people">@report.Total.People.ToString("N0", inv)</div>
+                <div class="ob-kpi-note">each counted once</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-calendar-check" aria-hidden="true"></i> Booked days per person</div>
+                <div class="ob-kpi-value" data-testid="kpi-average-days">@report.Total.AverageDays.ToString("0.#", inv)</div>
+                <div class="ob-kpi-note">of @report.OpenDays open days</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-pie-chart" aria-hidden="true"></i> Attendance</div>
+                <div class="ob-kpi-value" data-testid="kpi-percent">@report.Total.Percent %</div>
+                <div class="ob-kpi-note">booked days of all open days</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 ob-kpi">
+            <div class="card-body">
+                <div class="ob-kpi-label"><i class="bi bi-person-dash" aria-hidden="true"></i> Few or no days</div>
+                <div class="ob-kpi-value" data-testid="kpi-low">@((report.Total.Few + report.Total.None).ToString("N0", inv))</div>
+                <div class="ob-kpi-note"><span data-testid="kpi-none">@report.Total.None</span> with none · under @AttendanceQueries.FewPercent % = few</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (report.TeamId is null && report.Teams.Count > 0)
+{
+    <div class="card mb-4" data-testid="attendance-teams">
+        <div class="card-header fw-semibold"><i class="bi bi-diagram-3" aria-hidden="true"></i> @(report.SiteWide ? "Teams" : "Your teams")</div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Team</th>
+                        <th scope="col" class="d-none d-md-table-cell">Group manager</th>
+                        <th scope="col" class="text-end">People</th>
+                        <th scope="col" class="text-end">Days / person</th>
+                        <th scope="col" class="text-end">Attendance</th>
+                        <th scope="col" class="d-none d-lg-table-cell">Per month</th>
+                        <th scope="col" class="text-end">Few / none</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var team in report.Teams)
+                    {
+                        <tr data-testid="team-row" data-team-id="@team.Id">
+                            <td><a asp-all-route-data="@Model.RouteFor(report.From, report.To, team.Id)" data-testid="team-row-name">@team.Name</a></td>
+                            <td class="d-none d-md-table-cell">@team.ManagerName</td>
+                            <td class="text-end" data-testid="team-row-people">@team.People</td>
+                            <td class="text-end" data-testid="team-row-days">@team.AverageDays.ToString("0.0", inv)</td>
+                            <td class="text-end text-nowrap" data-testid="team-row-percent">@team.Percent %</td>
+                            <td class="d-none d-lg-table-cell small text-body-secondary text-nowrap" data-testid="team-row-trend">
+                                @string.Join(" · ", team.MonthPercents.Select(Percent))
+                            </td>
+                            <td class="text-end text-nowrap" data-testid="team-row-low">@team.Few / @team.None</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer small text-body-secondary">
+            A person in several teams counts in each of them; the figures above the table count everyone once.
+        </div>
+    </div>
+}
+
+@if (report.LowAttendance.Count > 0)
+{
+    <div class="card mb-4 border-warning-subtle" data-testid="attendance-low">
+        <div class="card-header fw-semibold"><i class="bi bi-person-dash" aria-hidden="true"></i> Few or no booked days</div>
+        <ul class="list-group list-group-flush">
+            @foreach (var person in report.LowAttendance)
+            {
+                <li class="list-group-item d-flex flex-wrap justify-content-between gap-2" data-testid="low-person">
+                    <span class="min-w-0">
+                        <span data-testid="low-person-name">@person.DisplayName</span>
+                        @if (person.Teams.Count > 0)
+                        {
+                            <partial name="_TeamMarker" model="person.Teams" />
+                        }
+                    </span>
+                    <span class="text-nowrap">
+                        @if (person.Level == AttendanceLevel.None)
+                        {
+                            <span class="badge text-bg-danger" data-testid="low-person-level">No booked days</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-warning" data-testid="low-person-level">@Days(person.Days) · @person.Percent %</span>
+                        }
+                    </span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+<div class="card mb-4" data-testid="attendance-people">
+    <div class="card-header fw-semibold"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Per person and month</div>
+    @if (report.People.Count == 0)
+    {
+        <div class="card-body small text-body-secondary" data-testid="attendance-empty">
+            @(report.TeamId is null && report.SiteWide
+                ? "No one booked on this site in the period, and the site has no team members."
+                : "The team has no members yet.")
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col" class="ob-attendance-person">Person</th>
+                        @foreach (var month in report.Months)
+                        {
+                            <th scope="col" class="text-end text-nowrap" data-testid="month-header">
+                                @IndexModel.MonthLabel(month)@(month.IsPartial ? "*" : "")
+                                <div class="small fw-normal text-body-secondary">@month.OpenDays open</div>
+                            </th>
+                        }
+                        <th scope="col" class="text-end">Days</th>
+                        <th scope="col" class="text-end">Attendance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var person in report.People)
+                    {
+                        <tr data-testid="person-row" data-user-id="@person.UserId">
+                            <td class="ob-attendance-person">
+                                <span data-testid="person-name">@person.DisplayName</span>
+                                @if (!person.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary">Deactivated</span>
+                                }
+                                @if (person.Level == AttendanceLevel.None)
+                                {
+                                    <span class="badge text-bg-danger" data-testid="person-level">None</span>
+                                }
+                                else if (person.Level == AttendanceLevel.Few)
+                                {
+                                    <span class="badge text-bg-warning" data-testid="person-level">Few</span>
+                                }
+                                @if (person.Teams.Count > 0)
+                                {
+                                    <div><partial name="_TeamMarker" model="person.Teams" /></div>
+                                }
+                            </td>
+                            @foreach (var days in person.DaysPerMonth)
+                            {
+                                <td class="text-end" data-testid="person-month">@days</td>
+                            }
+                            <td class="text-end fw-semibold" data-testid="person-days">@person.Days</td>
+                            <td class="text-end text-nowrap" data-testid="person-percent">@person.Percent %</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot class="table-group-divider">
+                    <tr data-testid="total-row">
+                        <th scope="row">All shown (@report.Total.People)</th>
+                        @foreach (var percent in report.Total.MonthPercents)
+                        {
+                            <td class="text-end text-nowrap" data-testid="total-month">@Percent(percent)</td>
+                        }
+                        <td class="text-end" data-testid="total-days">@report.Total.Days</td>
+                        <td class="text-end text-nowrap" data-testid="total-percent">@report.Total.Percent %</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+    <div class="card-footer small text-body-secondary">
+        A booked day is a day with an own booking on this site that is not cancelled, on a day the site's booking policy
+        is open (weekends only when allowed). Guest bookings do not count for their host. The bottom row shows attendance
+        per month: booked days of all open days.@(report.Months.Any(m => m.IsPartial) ? " * = part of the month." : "")
+    </div>
+</div>

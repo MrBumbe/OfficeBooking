@@ -36,7 +36,7 @@ public class IndexModel(IDashboardQueries queries, IAdminOverviewQueries overvie
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
-        // Group Managers (T27) get team statistics in T28 – the dashboard is for Power Users and up (ADR-053).
+        // The dashboard is for Power Users and up; Group Managers get attendance for their teams (T28, ADR-053).
         var all = await overview.ListAdministeredSitesAsync(cancellationToken);
         Sites = [.. all.Where(s => s.Role != AppRole.GroupManager)];
         if (Sites.Count == 0)

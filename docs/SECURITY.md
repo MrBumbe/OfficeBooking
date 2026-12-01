@@ -48,6 +48,9 @@
   filtered to the team) – checked with `IAccessScope.CanManageBookingsOf(siteId, userId)` / `CanBookFor`, never by site
   alone. Teams are managed by Site Managers, Site Admins of the site and Global Admins (`CanManageTeams`, site read from
   the team in the DB); every team change invalidates the Group Manager's cached access.
+  **Attendance per person** (T28) is shown only to Site Managers, Site Admins of the site and Global Admins
+  (`CanSeeSiteAttendance`) and, for the members of their own teams, to Group Managers; never to Power Users. The team
+  filter is checked against the teams the viewer may see (another manager's team → 403).
   Site Admins grant site roles on their own sites only; Global Admin, GUI Global Admin groups and user
   deactivation are Global Admin only; the last way to become Global Admin cannot be removed; nobody deactivates themselves.
 - Check on the server for every handler (page model / API) – never rely on hidden UI elements.

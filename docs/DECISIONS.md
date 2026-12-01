@@ -1159,6 +1159,37 @@ ame`, `system` outside requests), one `IClock` reading per save,
   managers) and user details (Teams card, also "Group manager of"). Dashboard stays Power User and up (team statistics
   T28). `AdminLevel.GroupManager` is the lowest admin level (Admin menu: Site bookings, Teams).
 
+## ADR-054 – Attendance statistics for teams and sites (T28)
+- **Date:** 2026-12-01 · **Status:** Accepted (follows ADR-053; details chosen in T28 – to confirm with the owner)
+- **Context:** ADR-053 gives Group Managers attendance per team member and Site Managers / Site Admins / Global Admins
+  attendance per person and team for the whole site; Power Users get the dashboard only. Attendance = booked days on
+  the site's open days, per month and per period.
+- **Decision:**
+  - **Page** `/Admin/Attendance?site=&team=&from=&to=` ("Attendance" in the admin menu's Bookings group, also linked
+    from the team page). One site at a time (default: home site if allowed, else the first active one). Default period:
+    the current month and the two before it, as whole months (so the current month includes days after today – they
+    count the bookings made so far, the page says so); shortcuts this/last month, last 3/6/12 months; max 366 days.
+  - **Booked day** = a site-local open day (policy: weekends only with `AllowWeekends`, like ADR-052) on which the person
+    has an own, not cancelled booking on the site **starting** that day; several bookings on one day count once. Guest
+    bookings do not count for their host. Bookings on other sites never count.
+  - **Who is listed:** site-wide viewers without a team filter see everyone with at least one booked day **plus** every
+    member of the site's teams (so members without bookings show up with 0); people who can book but did not and are
+    in no team are not listed (a site may grant access to large AD groups). With a team filter, and for Group Managers,
+    the team members only (direct + AD group members who signed in once, active users). Each person once.
+  - **Figures:** per person booked days per month and in total and % of the open days; per team members, booked days
+    per person, % (booked days / (members × open days)) and % per month (trend); totals over the listed people count a
+    person in several teams **once**, while every team counts them in its own row. "Few" = fewer than 20 % of the open
+    days (about less than one day a week), "None" = no booked day; both are listed separately ("Few or no booked days").
+  - **Several teams:** the "member of n teams" marker with all team names of the site, as on the team page.
+  - **Authorization:** `IAccessScope.CanSeeSiteAttendance` (= `CanManageTeams`) for the whole site; otherwise a Group
+    Manager of the site sees only the teams they own (a foreign team id → 403, unknown → 404); Power Users and regular
+    users → 403; site read from the DB. AD groups the directory cannot answer are named in a warning.
+  - **Implementation:** `Admin/Attendance/AttendanceQueries` loads a narrow projection of the period's bookings and
+    counts in memory with the site's DST-correct day boundaries (like ADR-052); team members are resolved with
+    `ITeamMembership` on every call. No migration, no chart (tables only, the monthly row is the trend).
+- **Consequences:** no check-in yet, so attendance means *booked* days. Large sites with many AD group members resolve
+  the groups on every page load (measure in T25). Export (PDF/CSV) is T29.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

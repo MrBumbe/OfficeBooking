@@ -115,6 +115,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   colleague or host for the booking page's person picker.
 - Admin dashboard (T21, ADR-052): `Admin/Dashboard/DashboardQueries` (`IDashboardQueries`) – KPIs, daily series, top
   desks/users and utilization per site or floor for a period; page `/Admin/Dashboard` + `wwwroot/js/dashboard.js` (Chart.js).
+- Attendance (T28, ADR-054): `Admin/Attendance/AttendanceQueries` (`IAttendanceQueries`) – booked days per person, team
+  and month on one site (whole site for `CanSeeSiteAttendance`, own teams for Group Managers; members via
+  `ITeamMembership`); page `/Admin/Attendance` (server-rendered tables, no script), linked from the team page.
 - Site bookings and site people (T17n, ADR-049): `Admin/Bookings/SiteBookingsQueries` (`ISiteBookingsQueries`) – a
   site's bookings with filters (site-local date range, floor, status, person/guest search, user) and paging, plus
   `GetManagedBookingAsync` for the move page; `Admin/Bookings/SiteUsersQueries` (`ISiteUsersQueries`) – who can book on
@@ -306,9 +309,9 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   - **GroupManager** (T27, ADR-053) – owner of a team on a site (not a site role, combines with any role): books for the
     team's members and for guests (host: self or a member – also members without own site access), sees their names on
     sites that hide names, cancels/moves their bookings, Site bookings + People lists filtered to the team, own teams
-    read-only on `/Admin/Teams`; reaches the site. No dashboard (team statistics: T28).
+    read-only on `/Admin/Teams`; reaches the site; attendance of their own teams (T28). No dashboard.
   - **SiteManager** (T13, ADR-032; redefined in T26, ADR-053) – per site: like Power User, plus team management (T27);
-    from T28 also attendance per person. No location administration since T26.
+    attendance per person and team for the whole site (T28). No location administration since T26.
   - **SiteAdmin** – per site (user assignment or AD group in `role_group_mappings`): everything on the site, incl.
     locations/floor plans and granting site roles there.
   - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups` **or** added in the GUI, **or** DB

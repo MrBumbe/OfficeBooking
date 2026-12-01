@@ -12,7 +12,8 @@ namespace OfficeBooking.Web.Pages.Admin;
 /// <param name="Description">One-line description on the start page.</param>
 /// <param name="MinimumLevel">Lowest admin role that sees the section.</param>
 /// <param name="Page">Razor page once the feature exists; <c>null</c> = not available yet.</param>
-public sealed record AdminSection(string Group, string Icon, string Title, string Description, AdminLevel MinimumLevel, string? Page = null)
+/// <param name="ForGroupManagers">Also shown to Group Managers whose highest level is below <paramref name="MinimumLevel"/> (e.g. a Power User owning a team).</param>
+public sealed record AdminSection(string Group, string Icon, string Title, string Description, AdminLevel MinimumLevel, string? Page = null, bool ForGroupManagers = false)
 {
     public bool GlobalAdminOnly => MinimumLevel == AdminLevel.GlobalAdmin;
 }
@@ -25,6 +26,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     [
         new("Bookings", "bi-calendar-week", "Site bookings", "All bookings of your sites – or of your teams – and who can book there.", AdminLevel.GroupManager, Page: "/Admin/Bookings/Index"),
         new("Bookings", "bi-diagram-3", "Teams", "Teams and their group managers; group managers see their own teams.", AdminLevel.GroupManager, Page: "/Admin/Teams/Index"),
+        new("Bookings", "bi-person-check", "Attendance", "Booked days per person, team and month; group managers see their own teams.", AdminLevel.SiteManager, Page: "/Admin/Attendance/Index", ForGroupManagers: true),
         new("Bookings", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.PowerUser, Page: "/Admin/Dashboard/Index"),
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas, desks and floor plans.", AdminLevel.SiteAdmin, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
@@ -40,9 +42,16 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
 
     public IReadOnlyList<AdminSection> Sections { get; private set; } = [];
 
-    /// <summary>Sections visible to a user with the given admin level.</summary>
-    public static IReadOnlyList<AdminSection> VisibleSections(AdminLevel level) =>
-        level == AdminLevel.None ? [] : [.. AllSections.Where(s => level >= s.MinimumLevel)];
+    /// <summary>Sections visible to a user with the given admin level (and Group Manager ownership).</summary>
+    public static IReadOnlyList<AdminSection> VisibleSections(AdminLevel level, bool isGroupManager = false) =>
+        level == AdminLevel.None ? [] : [.. AllSections.Where(s => level >= s.MinimumLevel || (isGroupManager && s.ForGroupManagers))];
+
+    /// <summary>Sections visible to the signed-in user.</summary>
+    public static IReadOnlyList<AdminSection> VisibleSections(System.Security.Claims.ClaimsPrincipal user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return VisibleSections(user.GetAdminLevel(), user.HasClaim(AppClaimTypes.Role, AppRoles.GroupManager));
+    }
 
     /// <summary>A site's role badge is shown when the role on that site is lower than the user's highest role.</summary>
     public static bool ShowsRoleBadge(AppRole roleOnSite, AdminLevel level) => roleOnSite switch
@@ -68,6 +77,6 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     {
         Level = User.GetAdminLevel();
         Sites = await queries.ListAdministeredSitesAsync(cancellationToken);
-        Sections = VisibleSections(Level);
+        Sections = VisibleSections(User);
     }
 }

@@ -617,13 +617,18 @@
   - Follow-ups: T28 team statistics use `ITeamMembership`; T25 – a Group Manager with very large AD groups carries one
     claim per member (measure; switch to a per-request lookup if needed) and the team page resolves groups on every load.
 
-- [ ] **T28 – Attendance statistics for teams and sites** *(deps: T27, T21; ADR-053)*
+- [x] **T28 – Attendance statistics for teams and sites** *(deps: T27, T21; ADR-053)*
   - Attendance = booked days on the site's open days (ADR-052 rules), per person and month/period.
   - Group Manager: own team(s) – per member, team average, trend per month, people with few/no booked days.
   - Site Manager / Site Admin / Global Admin: per person and per team for the whole site; site totals count a person
     once. Power User: overview dashboard only (T21).
   - **Done when:** numbers verified against seeded data (incl. multi-team users, AD group members, closed days); scope
     tests per role; GUI desktop + mobile.
+  - Done 2026-12-01 (ADR-054): `IAttendanceQueries` + page `/Admin/Attendance` (menu "Attendance", link on the team
+    page), `CanSeeSiteAttendance` / `WhereTeamsManageable`, admin menu entries can be shown to Group Managers below the
+    entry's level (`AdminSection.ForGroupManagers`). Tests: `Admin/AttendancePeriodTests`, `Bookings/AttendanceQueryTests`,
+    `Web/AttendancePageTests`. Owner to confirm the ADR-054 choices (who is listed site-wide, "few" = under 20 %,
+    whole-month default period).
 
 - [ ] **T29 – Monthly report export (PDF + CSV)** *(deps: T28; discuss scope with the owner first)*
   - Agree with the owner: contents per role (Power User, Group Manager, Site Manager, Site Admin, Global Admin), PDF

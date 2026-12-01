@@ -114,7 +114,7 @@
                                             <i class="bi bi-speedometer2" aria-hidden="true"></i> Overview
                                         </a>
                                     </li>
-                                    @foreach (var group in OfficeBooking.Web.Pages.Admin.IndexModel.VisibleSections(User.GetAdminLevel()).GroupBy(s => s.Group))
+                                    @foreach (var group in OfficeBooking.Web.Pages.Admin.IndexModel.VisibleSections(User).GroupBy(s => s.Group))
                                     {
                                         <li><hr class="dropdown-divider" /></li>
                                         <li><h6 class="dropdown-header">@group.Key</h6></li>
