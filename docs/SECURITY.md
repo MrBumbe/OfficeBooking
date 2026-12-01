@@ -43,6 +43,11 @@
 - Roles: `User`, `PowerUser` and `SiteManager` (booking management of their sites only – no locations, policy, booking
   access or roles), `SiteAdmin` (scoped to site ids, incl. locations), `GlobalAdmin` (ADR-032, ADR-053). One role per
   user and site; when AD groups give several, the highest wins (Site Admin > Site Manager > Power User).
+  **Group Manager** (T27) is a team ownership, not a site role: it combines with any role and gives booking management
+  for the members of the user's teams on that site only (book for them and for guests, names, cancel/move, lists
+  filtered to the team) – checked with `IAccessScope.CanManageBookingsOf(siteId, userId)` / `CanBookFor`, never by site
+  alone. Teams are managed by Site Managers, Site Admins of the site and Global Admins (`CanManageTeams`, site read from
+  the team in the DB); every team change invalidates the Group Manager's cached access.
   Site Admins grant site roles on their own sites only; Global Admin, GUI Global Admin groups and user
   deactivation are Global Admin only; the last way to become Global Admin cannot be removed; nobody deactivates themselves.
 - Check on the server for every handler (page model / API) – never rely on hidden UI elements.

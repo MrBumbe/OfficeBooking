@@ -118,7 +118,6 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
         var day = Resolve(date, Today(zone));
         var (startUtc, endUtc) = Occupancy.DayUtc(day, zone);
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
-        var showHosts = scope.CanManageBookings(floor.SiteId);
         var userId = actor.UserId;
 
         var desks = await CountedDesks()
@@ -148,8 +147,8 @@ public sealed class OccupancyQueries(IAppDbContext db, ICurrentActor actor, IAcc
                     TimeZoneInfo.ConvertTime(b.StartUtc, zone).DateTime,
                     TimeZoneInfo.ConvertTime(b.EndUtc, zone).DateTime,
                     b.UserId == userId && b.GuestName == null,
-                    showNames || (b.GuestName != null && b.UserId == userId)
-                        ? BookedByVisibility.Label(b.DisplayName, b.GuestName, b.GuestCompany, showHosts)
+                    BookedByVisibility.CanSeeName(scope, floor.SiteId, floor.ShowBookedBy, b.UserId) || (b.GuestName != null && b.UserId == userId)
+                        ? BookedByVisibility.Label(b.DisplayName, b.GuestName, b.GuestCompany, BookedByVisibility.ShowsHost(scope, floor.SiteId, b.UserId))
                         : null))]);
 
         var areas = desks

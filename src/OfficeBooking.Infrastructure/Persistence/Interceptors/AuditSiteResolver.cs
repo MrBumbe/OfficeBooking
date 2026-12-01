@@ -91,6 +91,8 @@ internal sealed class AuditSiteResolver
         UserRoleAssignment assignment => assignment.SiteId,
         RoleGroupMapping mapping => mapping.SiteId,
         SiteAccessGrant grant => grant.SiteId,
+        Team team => team.SiteId,
+        TeamMember member => member.SiteId,
         BookingPolicy policy => policy.SiteId,
         FloorPlan plan => SiteOfFloor(plan.FloorId),
         FloorPlanDesk placement => SiteOfDesk(placement.DeskId),

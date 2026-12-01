@@ -222,7 +222,10 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   bootstrap list; T13: GUI group mappings `role_group_mappings`) and caches them with the user (`UserAccessCache` adds a
   generation number for "invalidate all"); claims `ob:role` (`GlobalAdmin`/`SiteAdmin`/`SiteManager`/`PowerUser`) + one
   `ob:admin_site` per administered site, one `ob:managed_site` per site managed only and one `ob:power_user_site` per
-  site with Power User only (the highest role per site wins: Site Admin > Site Manager > Power User). Policies `RequireGlobalAdmin`,
+  site with Power User only (the highest role per site wins: Site Admin > Site Manager > Power User); Group Managers
+  (T27) get `ob:role=GroupManager`, one `ob:team_site` per site with an own team and one `ob:team_member`
+  (`siteId|userId`) per team member, resolved by `ITeamMembership` (direct members + AD group members via
+  `IDirectoryService.GetGroupMemberSidsAsync`, active users who signed in once). Policies `RequireGlobalAdmin`,
   `RequireAnyAdmin` (folder convention on `/Admin`; a test asserts every `/Admin` endpoint carries it),
   `RequireSiteOrGlobalAdmin` (`/Admin/Users`, `/Admin/Policies`, `/Admin/Logs`, `/Admin/Audit`, the whole `/Admin/Sites`
   folder – not Site Managers / Power Users); resource-based `SiteAdminRequirement` with `SiteResource(siteId)`; scoped `IAccessScope`
@@ -265,7 +268,8 @@ Key entities:
 | `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, Note (T17f); plan position (and optional size/rotation, T17g – ADR-042) in `FloorPlanDesk` (T17b); equipment tags via `DeskEquipment` (T17f); created/copied/deleted on the area pages or in the floor plan editor, where the changes are saved with the layout in one transaction (T17h – ADR-043) |
 | `EquipmentTag` | Per-site equipment list (Name unique per site, SortOrder, IsActive) – ADR-041 |
 | `User` | **ObjectSid** (stable AD key), DomainUsername (`DOMAIN\name`), DisplayName, Email, AdOffice, HomeSiteId, LastSeenAt, IsActive |
-| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`PowerUser`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site |
+| `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`PowerUser`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site (`AppRole.GroupManager` exists only as a label – never stored) |
+| `Team`, `TeamMember` | Team on one site with one Group Manager (`ManagerUserId`) and an optional name (T27 – ADR-053); members are users or AD groups (`TeamMember.SiteId` repeats the team's site for audit scoping). Managed on `/Admin/Teams` (`ITeamAdminService`), resolved by `ITeamMembership`; audited, hard-deleted |
 | `RoleGroupMapping` | GroupName, NormalizedGroupName, Role, SiteId (nullable) – AD group managed in the GUI (T13) |
 | `Booking` | DeskId, UserId, **StartUtc, EndUtc**, Status (Active/Cancelled/Completed/NoShow), CheckedInAt, CancelledAt/By, ExternalCalendarEventId, row version |
 | `BookingPolicy` | SiteId (null = global), AllowedModes (FullDay/HalfDay/Custom flags), workday start/end, MaxDaysAhead, MaxDuration, MaxActiveBookingsPerUser, AllowWeekends, CancellationCutoff, CheckInRequired (future), AutoReleaseMinutes (future) |
@@ -299,8 +303,12 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   - **User** – every authenticated domain user.
   - **PowerUser** (T26, ADR-053) – per site (user assignment or AD group): books for anyone and for guests on the site,
     always sees who booked, cancels/moves others' bookings, Site bookings + People lists, dashboard.
-  - **SiteManager** (T13, ADR-032; redefined in T26, ADR-053) – per site: like Power User; from T27/T28 also teams and
-    attendance per person. No location administration since T26.
+  - **GroupManager** (T27, ADR-053) – owner of a team on a site (not a site role, combines with any role): books for the
+    team's members and for guests (host: self or a member – also members without own site access), sees their names on
+    sites that hide names, cancels/moves their bookings, Site bookings + People lists filtered to the team, own teams
+    read-only on `/Admin/Teams`; reaches the site. No dashboard (team statistics: T28).
+  - **SiteManager** (T13, ADR-032; redefined in T26, ADR-053) – per site: like Power User, plus team management (T27);
+    from T28 also attendance per person. No location administration since T26.
   - **SiteAdmin** – per site (user assignment or AD group in `role_group_mappings`): everything on the site, incl.
     locations/floor plans and granting site roles there.
   - **GlobalAdmin** – AD group listed in config `Authorization:GlobalAdminGroups` **or** added in the GUI, **or** DB

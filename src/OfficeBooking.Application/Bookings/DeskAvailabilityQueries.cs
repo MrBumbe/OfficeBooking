@@ -136,7 +136,7 @@ public sealed class DeskAvailabilityQueries(
                     where b.Id == ignoredId
                     select new { b.Id, b.UserId, IsGuest = b.GuestName != null, d.SiteId })
                 .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false) is { } found && (found.UserId == actorId || scope.CanManageBookings(found.SiteId))
+                .ConfigureAwait(false) is { } found && (found.UserId == actorId || scope.CanManageBookingsOf(found.SiteId, found.UserId))
                 ? found
                 : null
             : null;
@@ -172,7 +172,6 @@ public sealed class DeskAvailabilityQueries(
         }
 
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
-        var showHosts = scope.CanManageBookings(floor.SiteId);
         var rows = await (
                 from b in db.Bookings.AsNoTracking()
                 join d in db.Desks on b.DeskId equals d.Id
@@ -191,8 +190,9 @@ public sealed class DeskAvailabilityQueries(
             {
                 t.DeskId,
                 IsMine = t.UserId == userId && t.GuestName == null,
-                Name = showNames || (t.GuestName != null && t.UserId == userId)
-                    ? BookedByVisibility.Label(t.DisplayName, t.GuestName, t.GuestCompany, showHosts)
+                Name = BookedByVisibility.CanSeeName(scope, floor.SiteId, floor.ShowBookedBy, t.UserId)
+                       || (t.GuestName != null && t.UserId == userId)
+                    ? BookedByVisibility.Label(t.DisplayName, t.GuestName, t.GuestCompany, BookedByVisibility.ShowsHost(scope, floor.SiteId, t.UserId))
                     : null,
             })
             .ToList();
@@ -217,7 +217,7 @@ public sealed class DeskAvailabilityQueries(
 
         return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
             options, request, TimeZoneInfo.ConvertTime(startUtc, zone).DateTime, TimeZoneInfo.ConvertTime(endUtc, zone).DateTime,
-            violations, areas, own) with { ShowsBookedBy = showNames, CanManage = showHosts };
+            violations, areas, own) with { ShowsBookedBy = showNames, CanManage = scope.CanBookForOthers(floor.SiteId) };
     }
 
     /// <summary>Most days the multi-day picker offers (T17p), however far ahead the policy allows booking.</summary>
@@ -317,9 +317,12 @@ public sealed class DeskAvailabilityQueries(
 
     // ---- helpers ------------------------------------------------------------------------------------------------
 
-    /// <summary>A grant with a last day (T17k) shortens the bookable window for this user – managers are not limited.</summary>
+    /// <summary>
+    /// A grant with a last day (T17k) shortens the bookable window for this user – managers and Group Managers (who reach
+    /// the site through their role) are not limited.
+    /// </summary>
     private BookingOptions LimitToAccess(BookingOptions options, Guid siteId) =>
-        !scope.CanManageBookings(siteId)
+        !scope.CanBookForOthers(siteId)
         && scope.BookingSites.TryGetValue(siteId, out var lastDay) && lastDay is { } accessEnds
         && accessEnds < options.LastDate
             ? options with { LastDate = accessEnds < options.Today ? options.Today : accessEnds }

@@ -23,7 +23,8 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
     [
-        new("Bookings", "bi-calendar-week", "Site bookings", "All bookings of your sites, and who can book there.", AdminLevel.PowerUser, Page: "/Admin/Bookings/Index"),
+        new("Bookings", "bi-calendar-week", "Site bookings", "All bookings of your sites – or of your teams – and who can book there.", AdminLevel.GroupManager, Page: "/Admin/Bookings/Index"),
+        new("Bookings", "bi-diagram-3", "Teams", "Teams and their group managers; group managers see their own teams.", AdminLevel.GroupManager, Page: "/Admin/Teams/Index"),
         new("Bookings", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.PowerUser, Page: "/Admin/Dashboard/Index"),
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas, desks and floor plans.", AdminLevel.SiteAdmin, Page: "/Admin/Sites/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
@@ -48,6 +49,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     {
         AppRole.SiteManager => level > AdminLevel.SiteManager,
         AppRole.PowerUser => level > AdminLevel.PowerUser,
+        AppRole.GroupManager => level > AdminLevel.GroupManager,
         _ => false,
     };
 
@@ -58,6 +60,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
         AdminLevel.SiteAdmin => "Site admin",
         AdminLevel.SiteManager => "Site manager",
         AdminLevel.PowerUser => "Power user",
+        AdminLevel.GroupManager => "Group manager",
         _ => "User",
     };
 

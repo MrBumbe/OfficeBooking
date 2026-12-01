@@ -38,6 +38,10 @@ erDiagram
     sites |o--o{ role_group_mappings : "site_id (NULL = GlobalAdmin)"
     sites ||--o{ site_access_grants : "who can book (T17k)"
     users |o--o{ site_access_grants : "user_id (NULL = group grant)"
+    sites ||--o{ teams : "teams (T27)"
+    users ||--o{ teams : "manager_user_id (Group Manager)"
+    teams ||--o{ team_members : "members (cascade)"
+    users |o--o{ team_members : "user_id (NULL = AD group)"
     sites |o--o| booking_policies : "site_id (NULL = global default)"
     floors ||--o| floor_plans : "floor_id (UK – one plan per floor for now)"
     floor_plans ||--|| floor_plan_images : "bytes (cascade)"
@@ -100,6 +104,16 @@ erDiagram
         text group_name
         text normalized_group_name
         date last_day }
+    teams { uuid id PK
+        uuid site_id FK
+        uuid manager_user_id FK
+        text name }
+    team_members { uuid id PK
+        uuid team_id FK
+        uuid site_id FK
+        uuid user_id FK
+        text group_name
+        text normalized_group_name }
 ```
 
 Stand-alone tables (no FKs on purpose – history must survive and retention deletes freely):
@@ -117,6 +131,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `user_role_assignments` | SiteAdmin / SiteManager / PowerUser per site, GlobalAdmin | `ix_user_role_assignments_user_id_role_site_id` unique **NULLS NOT DISTINCT** |
 | `role_group_mappings` | AD group → GlobalAdmin, or SiteAdmin / SiteManager / PowerUser of a site (T13, T26) | `ix_role_group_mappings_normalized_group_name_role_site_id` unique **NULLS NOT DISTINCT**, `ix_role_group_mappings_site_id` |
 | `site_access_grants` | Who can see and book a site (T17k, ADR-046): an AD group (`group_name`/`normalized_group_name`) **or** a user (`user_id`); `last_day` (site-local date, inclusive) or NULL = until further notice. Sites without rows are closed except to their admins/managers. Audited, hard-deleted on removal | `ix_site_access_grants_site_id_user_id` unique, `ix_site_access_grants_site_id_normalized_group_name` unique (NULLs distinct – the other kind's column is NULL), `ix_site_access_grants_user_id`, `ix_site_access_grants_normalized_group_name` |
+| `teams` | Team of one Group Manager on one site, optional `name` (max 100; UI falls back to "Team of {manager}") – T27, ADR-053. Audited, hard-deleted | `ix_teams_site_id`, `ix_teams_manager_user_id` |
+| `team_members` | A user (`user_id`) **or** an AD group (`group_name`/`normalized_group_name`) in a team; `site_id` repeats the team's site (audit scoping). Audited, hard-deleted (cascade from `teams`; the service deletes them tracked) | `ix_team_members_team_id_user_id` unique, `ix_team_members_team_id_normalized_group_name` unique (NULLs distinct), `ix_team_members_site_id_user_id`, `ix_team_members_user_id` |
 | `bookings` | Half-open interval `[start_utc, end_utc)`; `guest_name` (+ optional `guest_company`, max 100 each) set = booking for an external guest, `user_id` = the internal host (T17m, ADR-048); after the guest data retention period `guest_name` = `(anonymised)` and `guest_company` NULL (T20, ADR-051) | `ix_bookings_desk_id_start_utc`, `ix_bookings_user_id_start_utc`, exclusion constraints below |
 | `booking_policies` | Global default (`site_id NULL`) + per-site overrides | `ix_booking_policies_site_id` unique **NULLS NOT DISTINCT** → exactly one global default |
 | `audit_entries` | Change history of `IAudited` entities (T09) | `timestamp`, `(entity_type, entity_id)`, `user_id`, `site_id` |
@@ -140,6 +156,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `ck_user_role_assignments_scope` | user_role_assignments | GlobalAdmin ⇔ `site_id IS NULL`, SiteAdmin/SiteManager/PowerUser ⇔ `site_id IS NOT NULL` (T13, T26; same check `ck_role_group_mappings_scope`) | – |
 | `ck_role_group_mappings_scope` | role_group_mappings | same rule as above | – |
 | `ck_desks_capacity` | desks | `capacity >= 1` | – |
+| `ck_team_members_kind` | team_members | `(user_id IS NULL) <> (normalized_group_name IS NULL)` – a user or a group (T27) | – |
 | any unique index | – | – | `23505` → `UniqueConstraintViolationException(ConstraintName)` |
 
 The exclusion constraints need the `btree_gist` extension (created by the migration) and are created with raw SQL
@@ -179,5 +196,6 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   `site_access_grants`; **no rows are created – existing sites are closed after the migration until grants are added**,
   see ADR-046 rollout), `GuestBookings` (T17m: `bookings.guest_name`/`guest_company`, user overlap constraint
   re-created with `guest_name IS NULL`; Down fails while a host has overlapping active guest bookings), `PowerUserRole`
-  (T26: role scope checks accept `PowerUser`; Down fails while PowerUser rows exist).
+  (T26: role scope checks accept `PowerUser`; Down fails while PowerUser rows exist), `Teams` (T27: tables `teams` and
+  `team_members`, no data).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

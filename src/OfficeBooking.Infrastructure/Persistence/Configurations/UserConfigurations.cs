@@ -92,3 +92,44 @@ internal sealed class SiteAccessGrantConfiguration : IEntityTypeConfiguration<Si
         builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
+{
+    public void Configure(EntityTypeBuilder<Team> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasAuditableStamps();
+
+        builder.Property(e => e.Name).HasMaxLength(Team.NameMaxLength);
+
+        builder.HasIndex(e => e.SiteId);
+        builder.HasIndex(e => e.ManagerUserId);
+
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(e => e.ManagerUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class TeamMemberConfiguration : IEntityTypeConfiguration<TeamMember>
+{
+    public void Configure(EntityTypeBuilder<TeamMember> builder)
+    {
+        builder.HasEntityKey();
+        builder.HasAuditableStamps();
+
+        builder.Property(e => e.GroupName).HasMaxLength(RoleGroupMapping.GroupNameMaxLength);
+        builder.Property(e => e.NormalizedGroupName).HasMaxLength(RoleGroupMapping.GroupNameMaxLength);
+
+        // One row per team and user, and per team and group (T27). Exactly one of UserId/NormalizedGroupName is set
+        // (domain + check constraint); the NULL of the other kind is distinct, so both stay plain unique indexes.
+        builder.HasIndex(e => new { e.TeamId, e.UserId }).IsUnique();
+        builder.HasIndex(e => new { e.TeamId, e.NormalizedGroupName }).IsUnique();
+        builder.HasIndex(e => new { e.SiteId, e.UserId });
+        builder.HasIndex(e => e.UserId);
+
+        // Removing a team removes its members (the service deletes them tracked, so each removal is audited).
+        builder.HasOne<Team>().WithMany().HasForeignKey(e => e.TeamId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

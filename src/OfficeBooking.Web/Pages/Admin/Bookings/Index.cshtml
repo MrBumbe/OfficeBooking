@@ -19,10 +19,20 @@
 <div class="ob-page-header">
     <div class="min-w-0">
         <h1>Site bookings</h1>
-        <p class="ob-lead">
-            Every booking on @(list is null ? "your sites" : list.SiteName) – also those made for colleagues and guests.
-            Times are local to the site@(list is null ? "" : $" ({list.TimeZoneId})").
-        </p>
+        @if (list?.TeamOnly == true)
+        {
+            <p class="ob-lead" data-testid="site-bookings-team-only">
+                The bookings of your team members on @list.SiteName – also the guests they and you host.
+                Times are local to the site (@list.TimeZoneId).
+            </p>
+        }
+        else
+        {
+            <p class="ob-lead">
+                Every booking on @(list is null ? "your sites" : list.SiteName) – also those made for colleagues and guests.
+                Times are local to the site@(list is null ? "" : $" ({list.TimeZoneId})").
+            </p>
+        }
     </div>
     @if (list is not null)
     {

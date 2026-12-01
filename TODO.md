@@ -597,7 +597,7 @@
   - Follow-up for T27: `/Admin/Sites` is now Site Admin only – the team pages for Site Managers need their own folder
     (e.g. `/Admin/Teams`) or a page-level exception.
 
-- [ ] **T27 – Teams and the Group Manager** *(deps: T26; ADR-053)*
+- [x] **T27 – Teams and the Group Manager** *(deps: T26; ADR-053)*
   - Domain/DB: team (site, Group Manager user, name optional) + members (user or AD group by SID), audited; migration +
     DATABASE.md. Managed by Site Admins, Site Managers of the site and Global Admins (`/Admin/Sites/{id}/Teams`, user/group
     search like T13). Decide (ask the owner): Group Manager combinable with another site role? booking for a team member
@@ -609,6 +609,13 @@
     page, People list, user detail and the Group Manager's views.
   - **Done when:** allowed + forbidden tests (team member vs. non-member, other site, AD group member, multi-team user,
     name visibility on a hiding site); GUI desktop + mobile.
+  - Done 2026-12-01 (ADR-053 answers + implementation note): owner chose Group Manager = team ownership (combines with
+    roles), booking for members without site access allowed, several teams per manager / one manager per team.
+    Migration `Teams`, `ITeamMembership`, `ITeamAdminService`, pages `/Admin/Teams` + `/Admin/Teams/{id}`, claims
+    `ob:team_site`/`ob:team_member`. Tests: 171 domain, 188 application, 610 integration (`Bookings/TeamBookingTests`,
+    `Web/TeamPagesTests`, `Security/TeamAccessRulesTests`, `Users/TeamTests`).
+  - Follow-ups: T28 team statistics use `ITeamMembership`; T25 – a Group Manager with very large AD groups carries one
+    claim per member (measure; switch to a per-request lookup if needed) and the team page resolves groups on every load.
 
 - [ ] **T28 – Attendance statistics for teams and sites** *(deps: T27, T21; ADR-053)*
   - Attendance = booked days on the site's open days (ADR-052 rules), per person and month/period.

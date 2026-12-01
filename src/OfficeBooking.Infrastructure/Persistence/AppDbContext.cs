@@ -48,6 +48,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
 
     public DbSet<SiteAccessGrant> SiteAccessGrants => Set<SiteAccessGrant>();
 
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+
     public DbSet<Booking> Bookings => Set<Booking>();
 
     public DbSet<BookingPolicy> BookingPolicies => Set<BookingPolicy>();

@@ -103,6 +103,16 @@ public sealed class UserProvisioningClaimsTransformation(
             claims.AddRange(access.PowerUserSiteIds.Select(id => new Claim(AppClaimTypes.PowerUserSite, id.ToString("D", CultureInfo.InvariantCulture))));
         }
 
+        if (access.IsGroupManager)
+        {
+            claims.Add(new Claim(AppClaimTypes.Role, AppRoles.GroupManager));
+            foreach (var (siteId, members) in access.TeamMemberIds)
+            {
+                claims.Add(new Claim(AppClaimTypes.TeamSite, siteId.ToString("D", CultureInfo.InvariantCulture)));
+                claims.AddRange(members.Select(id => new Claim(AppClaimTypes.TeamMember, ClaimsPrincipalExtensions.TeamMemberValue(siteId, id))));
+            }
+        }
+
         claims.AddRange(access.BookingSites.Select(g => new Claim(AppClaimTypes.BookingSite, ClaimsPrincipalExtensions.BookingSiteValue(g.Key, g.Value))));
 
         var result = principal.Clone();

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using OfficeBooking.Application.Admin.Teams;
 using OfficeBooking.Application.Admin.Users;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Domain.Users;
@@ -12,9 +13,12 @@ namespace OfficeBooking.Web.Pages.Admin.Users;
 /// One user: directory data, roles in the viewer's scope, grant/revoke site roles, Global Admin, refresh from AD and
 /// deactivate/reactivate (Global Admin). Every rule is enforced by <see cref="IUserAdminService"/>.
 /// </summary>
-public class DetailsModel(IUserAdminService service, IAccessScope scope) : PageModel
+public class DetailsModel(IUserAdminService service, ITeamAdminService teams, IAccessScope scope) : PageModel
 {
     public UserAdminDetails Details { get; private set; } = null!;
+
+    /// <summary>The user's teams on sites where the viewer manages teams (T27).</summary>
+    public UserTeams Teams { get; private set; } = new([], []);
 
     public bool IsGlobalAdmin => scope.IsGlobalAdmin;
 
@@ -91,6 +95,7 @@ public class DetailsModel(IUserAdminService service, IAccessScope scope) : PageM
         }
 
         Details = result.Value!;
+        Teams = await teams.GetUserTeamsAsync(id, cancellationToken);
         return null;
     }
 

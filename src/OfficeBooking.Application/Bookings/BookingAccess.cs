@@ -12,8 +12,8 @@ public enum BookingActorRole
     Owner,
 
     /// <summary>
-    /// Power User / Site Manager / Site Admin of the booking's site or Global Admin (ADR-033/053). Booking policy still applies to the
-    /// new slot, but the cancellation cutoff does not.
+    /// Power User / Site Manager / Site Admin of the booking's site or Global Admin (ADR-033/053), or the Group Manager of
+    /// a team the owner is in (T27). Booking policy still applies to the new slot, but the cancellation cutoff does not.
     /// </summary>
     Manager,
 }
@@ -23,13 +23,14 @@ public static class BookingAccess
 {
     /// <summary>
     /// How <paramref name="actorUserId"/> may act on a booking of <paramref name="ownerUserId"/> on <paramref name="siteId"/>.
-    /// Managers win over ownership, so a manager's own bookings are not bound by the cancellation cutoff either.
+    /// Managers win over ownership, so a manager's own bookings are not bound by the cancellation cutoff either. A Group
+    /// Manager is manager only of their team members' bookings – their own stay owner bookings.
     /// </summary>
     public static BookingActorRole RoleFor(IAccessScope scope, Guid actorUserId, Guid ownerUserId, Guid siteId)
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        if (scope.CanManageBookings(siteId))
+        if (scope.CanManageBookings(siteId) || (ownerUserId != actorUserId && scope.IsTeamMember(siteId, ownerUserId)))
         {
             return BookingActorRole.Manager;
         }

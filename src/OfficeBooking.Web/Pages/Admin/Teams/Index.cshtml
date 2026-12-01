@@ -1,0 +1,131 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Teams.IndexModel
+@{
+    ViewData["Title"] = "Teams";
+    var o = Model.Overview;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Teams</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Teams@(o.SiteName is null ? "" : $" – {o.SiteName}")</h1>
+        <p class="ob-lead">
+            @if (o.CanManage)
+            {
+                <text>A team belongs to one group manager, who books for its members and their guests, sees their names and
+                manages their bookings. Members are people or AD groups; a person can be in several teams.</text>
+            }
+            else
+            {
+                <text>The teams you are group manager of. You book for their members and their guests, see their names and
+                manage their bookings. Site managers and site admins change the teams.</text>
+            }
+        </p>
+    </div>
+</div>
+
+@if (o.SiteId is null)
+{
+    <div class="ob-state" data-testid="teams-no-site">
+        <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-buildings"></i></div>
+        <h2 class="h4">No teams for you</h2>
+        <p class="mb-0">Teams are managed by the site managers and site admins of a site. You see a team here when you are its group manager.</p>
+    </div>
+    return;
+}
+
+@if (o.Sites.Count > 1)
+{
+    <form method="get" class="card card-body mb-3" data-testid="teams-site-filter">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-6 col-xl-4">
+                <label for="f-site" class="form-label small mb-1">Site</label>
+                <select id="f-site" name="site" class="form-select">
+                    @foreach (var site in o.Sites)
+                    {
+                        <option value="@site.Id" selected="@(site.Id == o.SiteId)">@site.Name@(site.IsActive ? "" : " (inactive)")</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">Show</button>
+            </div>
+        </div>
+    </form>
+}
+
+<div class="row g-4">
+    <div class="@(o.CanManage ? "col-lg-8" : "col-12")">
+        @if (o.Teams.Count == 0)
+        {
+            <div class="ob-state" data-testid="teams-empty">
+                <div class="ob-state-icon" aria-hidden="true"><i class="bi bi-diagram-3"></i></div>
+                <h2 class="h4">No teams yet</h2>
+                <p class="mb-0">@(o.CanManage ? "Create the first team of this site with the form." : "You are not group manager of a team on this site.")</p>
+            </div>
+        }
+        else
+        {
+            <div class="card">
+                <ul class="list-group list-group-flush" data-testid="teams-list">
+                    @foreach (var team in o.Teams)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="team-row" data-team-id="@team.Id">
+                            <div class="flex-grow-1 min-w-0">
+                                <a class="fw-medium" asp-page="Details" asp-route-id="@team.Id">@team.DisplayName</a>
+                                <div class="small text-body-secondary">
+                                    Group manager: @team.ManagerName
+                                    @if (!team.ManagerIsActive)
+                                    {
+                                        <span class="badge text-bg-secondary ms-1">Deactivated</span>
+                                    }
+                                </div>
+                            </div>
+                            <span class="badge text-bg-light border" data-testid="team-people-count">@team.PeopleCount @(team.PeopleCount == 1 ? "person" : "people")</span>
+                            @if (team.GroupCount > 0)
+                            {
+                                <span class="badge text-bg-light border">@team.GroupCount AD @(team.GroupCount == 1 ? "group" : "groups")</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+
+    @if (o.CanManage)
+    {
+        <div class="col-lg-4">
+            <form method="post" asp-page-handler="Create" asp-route-site="@o.SiteId" class="card card-body" data-testid="team-create-form">
+                <h2 class="ob-fieldset-title">Create a team</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-2">
+                    <label asp-for="Create.Manager" class="form-label small"></label>
+                    <input asp-for="Create.Manager" class="form-control" list="team-manager-people" autocomplete="off" placeholder="Name or DOMAIN\name"
+                           data-ob-user-picker="?handler=Users&site=@o.SiteId" data-testid="team-create-manager" />
+                    <datalist id="team-manager-people"></datalist>
+                    <span asp-validation-for="Create.Manager" class="invalid-feedback d-block"></span>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="Create.Name" class="form-label small"></label>
+                    <input asp-for="Create.Name" class="form-control" autocomplete="off" placeholder="e.g. Sales, Project Phoenix" data-testid="team-create-name" />
+                    <span asp-validation-for="Create.Name" class="invalid-feedback d-block"></span>
+                </div>
+                <p class="small text-body-secondary mb-2">Without a name the team is shown as "Team of" its group manager. The group manager must have opened the app once.</p>
+                <div>
+                    <button type="submit" class="btn btn-primary" data-testid="team-create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Create team</button>
+                </div>
+            </form>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

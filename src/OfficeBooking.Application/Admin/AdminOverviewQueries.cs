@@ -8,7 +8,7 @@ namespace OfficeBooking.Application.Admin;
 /// <summary>A site in the current user's admin scope.</summary>
 /// <remarks>
 /// <para><c>Role</c>: The user's role on this site – <see cref="AppRole.GlobalAdmin"/>, <see cref="AppRole.SiteAdmin"/>,
-/// <see cref="AppRole.SiteManager"/> or <see cref="AppRole.PowerUser"/> (ADR-053).</para>
+/// <see cref="AppRole.SiteManager"/>, <see cref="AppRole.PowerUser"/> or <see cref="AppRole.GroupManager"/> (ADR-053).</para>
 /// </remarks>
 public sealed record AdministeredSite(Guid Id, string Name, string Code, bool IsActive, AppRole Role = AppRole.SiteAdmin);
 
@@ -24,8 +24,11 @@ public sealed class AdminOverviewQueries(IAppDbContext db, IAccessScope scope) :
 {
     public async Task<IReadOnlyList<AdministeredSite>> ListAdministeredSitesAsync(CancellationToken cancellationToken = default)
     {
+        // Booking managers' sites plus the sites where the user owns a team (T27).
+        List<Guid> teamSites = [.. scope.TeamMemberIds.Keys];
+        var managed = db.Sites.AsNoTracking().WhereBookingsManageable(scope, s => s.Id).Select(s => s.Id);
         var sites = await db.Sites.AsNoTracking()
-            .WhereBookingsManageable(scope, s => s.Id)
+            .Where(s => managed.Contains(s.Id) || teamSites.Contains(s.Id))
             .OrderBy(s => s.Name)
             .Select(s => new AdministeredSite(s.Id, s.Name, s.Code, s.IsActive, AppRole.SiteAdmin))
             .ToListAsync(cancellationToken)
@@ -37,5 +40,6 @@ public sealed class AdminOverviewQueries(IAppDbContext db, IAccessScope scope) :
         scope.IsGlobalAdmin ? AppRole.GlobalAdmin
         : scope.AdministeredSiteIds.Contains(siteId) ? AppRole.SiteAdmin
         : scope.ManagedSiteIds.Contains(siteId) ? AppRole.SiteManager
-        : AppRole.PowerUser;
+        : scope.PowerUserSiteIds.Contains(siteId) ? AppRole.PowerUser
+        : AppRole.GroupManager;
 }

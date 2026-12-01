@@ -6,9 +6,10 @@ using OfficeBooking.Domain.Users;
 namespace OfficeBooking.Application.Bookings;
 
 /// <summary>
-/// Finds the person a manager books for (T17m, ADR-048): a colleague, or the host of a guest. Only managers of the site
-/// (Power Users, Site Managers, Site Admins, Global Admins – <c>CanManageBookings</c>) get results; only active users
-/// who signed in at least once exist. Results carry the display name and sign-in name only (no e-mail).
+/// Finds the person a manager books for (T17m, ADR-048): a colleague, or the host of a guest. Managers of the site
+/// (Power Users, Site Managers, Site Admins, Global Admins – <c>CanManageBookings</c>) find every active user, Group
+/// Managers only the members of their teams on the site (T27); only active users who signed in at least once exist.
+/// Results carry the display name and sign-in name only (no e-mail).
 /// </summary>
 public interface IBookingUserLookup
 {
@@ -40,15 +41,15 @@ public sealed class BookingUserLookup(IAppDbContext db, IAccessScope scope) : IB
     public async Task<IReadOnlyList<BookingUserOption>> SearchAsync(Guid siteId, string? term, CancellationToken cancellationToken = default)
     {
         var trimmed = term?.Trim();
-        if (!scope.CanManageBookings(siteId) || trimmed is null || trimmed.Length < MinTermLength)
+        if (!scope.CanBookForOthers(siteId) || trimmed is null || trimmed.Length < MinTermLength)
         {
             return [];
         }
 
         // ToUpper on both sides keeps the match case-insensitive on every provider (ADR-019).
         var upper = trimmed.ToUpperInvariant();
-        return await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && (u.DisplayName.ToUpper().Contains(upper) || u.NormalizedDomainUsername.Contains(upper)))
+        return await Candidates(siteId)
+            .Where(u => u.DisplayName.ToUpper().Contains(upper) || u.NormalizedDomainUsername.Contains(upper))
             .OrderBy(u => u.DisplayName).ThenBy(u => u.DomainUsername)
             .Take(MaxResults)
             .Select(u => new BookingUserOption(u.Id, u.DisplayName, u.DomainUsername))
@@ -69,7 +70,7 @@ public sealed class BookingUserLookup(IAppDbContext db, IAccessScope scope) : IB
             .Select(d => (Guid?)d.SiteId)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (siteId is not { } site || !scope.CanManageBookings(site))
+        if (siteId is not { } site || !scope.CanBookForOthers(site))
         {
             return null;
         }
@@ -83,8 +84,8 @@ public sealed class BookingUserLookup(IAppDbContext db, IAccessScope scope) : IB
         }
 
         var normalized = User.NormalizeUsername(username);
-        var byUsername = await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.NormalizedDomainUsername == normalized)
+        var byUsername = await Candidates(site)
+            .Where(u => u.NormalizedDomainUsername == normalized)
             .Select(u => new BookingUserOption(u.Id, u.DisplayName, u.DomainUsername))
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -94,12 +95,25 @@ public sealed class BookingUserLookup(IAppDbContext db, IAccessScope scope) : IB
         }
 
         var upper = trimmed.ToUpperInvariant();
-        var byName = await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.DisplayName.ToUpper() == upper)
+        var byName = await Candidates(site)
+            .Where(u => u.DisplayName.ToUpper() == upper)
             .Select(u => new BookingUserOption(u.Id, u.DisplayName, u.DomainUsername))
             .Take(2)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
         return byName.Count == 1 ? byName[0] : null;
+    }
+
+    /// <summary>Active users the current user may book for on the site: everyone for managers, team members for Group Managers.</summary>
+    private IQueryable<User> Candidates(Guid siteId)
+    {
+        var users = db.Users.AsNoTracking().Where(u => u.IsActive);
+        if (scope.CanManageBookings(siteId))
+        {
+            return users;
+        }
+
+        List<Guid> members = scope.TeamMemberIds.TryGetValue(siteId, out var ids) ? [.. ids] : [];
+        return users.Where(u => members.Contains(u.Id));
     }
 }

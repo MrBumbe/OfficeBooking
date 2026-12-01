@@ -1,0 +1,12 @@
+@model IReadOnlyList<string>
+@* Teams a person is in (T27, ADR-053). Several teams get a clear "member of n teams" marker with the names. *@
+@if (Model.Count == 1)
+{
+    <span class="badge text-bg-light border text-wrap text-start" data-testid="team-badge"><i class="bi bi-people" aria-hidden="true"></i> @Model[0]</span>
+}
+else if (Model.Count > 1)
+{
+    <span class="badge text-bg-info text-wrap text-start" data-testid="multi-team-marker" data-team-count="@Model.Count"
+          title="@string.Join(", ", Model)"><i class="bi bi-diagram-3" aria-hidden="true"></i> Member of @Model.Count teams</span>
+    <span class="small text-body-secondary" data-testid="multi-team-names">@string.Join(" · ", Model)</span>
+}

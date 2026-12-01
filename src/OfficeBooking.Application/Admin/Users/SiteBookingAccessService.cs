@@ -362,6 +362,7 @@ public sealed partial class SiteBookingAccessService(
         || access.AdminSiteIds.Contains(siteId)
         || access.ManagedSiteIds.Contains(siteId)
         || access.PowerUserSiteIds.Contains(siteId)
+        || access.TeamMemberIds.ContainsKey(siteId)
         || (access.BookingSites.TryGetValue(siteId, out var last) && (last is null || day <= last.Value));
 
     private async Task<(SiteAccessGrant? Grant, SiteRow? Site, AdminResult<SiteAccessChange>? Failure)> LoadGrantAsync(

@@ -192,6 +192,46 @@
     </div>
 
     <div class="col-lg-5">
+        @if (Model.Teams.MemberOf.Count > 0 || Model.Teams.Manages.Count > 0)
+        {
+            <div class="card mb-3" data-testid="user-teams">
+                <div class="card-header fw-semibold"><i class="bi bi-diagram-3" aria-hidden="true"></i> Teams</div>
+                <div class="card-body small">
+                    @if (Model.Teams.MemberOf.Count > 0)
+                    {
+                        <div class="mb-2" data-testid="user-teams-member">
+                            <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                <span class="fw-semibold">Member of</span>
+                                @if (Model.Teams.MemberOf.Count > 1)
+                                {
+                                    <span class="badge text-bg-info" data-testid="multi-team-marker" data-team-count="@Model.Teams.MemberOf.Count">
+                                        <i class="bi bi-diagram-3" aria-hidden="true"></i> @Model.Teams.MemberOf.Count teams
+                                    </span>
+                                }
+                            </div>
+                            <ul class="list-unstyled mb-0">
+                                @foreach (var team in Model.Teams.MemberOf)
+                                {
+                                    <li><a asp-page="/Admin/Teams/Details" asp-route-id="@team.TeamId">@team.DisplayName</a> <span class="text-body-secondary">– @team.SiteName</span></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    @if (Model.Teams.Manages.Count > 0)
+                    {
+                        <div data-testid="user-teams-manages">
+                            <div class="fw-semibold mb-1">Group manager of</div>
+                            <ul class="list-unstyled mb-0">
+                                @foreach (var team in Model.Teams.Manages)
+                                {
+                                    <li><a asp-page="/Admin/Teams/Details" asp-route-id="@team.TeamId">@team.DisplayName</a> <span class="text-body-secondary">– @team.SiteName</span></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
         <div class="card" data-testid="user-profile">
             <div class="card-header fw-semibold"><i class="bi bi-person-vcard" aria-hidden="true"></i> Directory data</div>
             <dl class="ob-details mb-0">

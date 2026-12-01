@@ -1127,10 +1127,11 @@ ame`, `system` outside requests), one `IClock` reading per save,
     bookings do not count. Shown per month and per period.
   - **Export** (monthly report as PDF and CSV) is a separate task (T29) – scope and per-role permissions (Power User,
     Group Manager, Site Manager, Site Admin, Global Admin) to be agreed with the owner first.
-- **Open (decide when implementing, ask the owner):** whether a Group Manager may book for a team member who has no
-  booking access to the site (today: booking for a colleague needs the colleague to reach the site?); whether a person
-  may hold Group Manager together with another role on the same site (ADR-032: one role per user and site) – proposal:
-  Group Manager is a team ownership, not a site role, so it combines with Power User/Site Manager.
+- **Answered by the owner 2026-12-01 (T27):** (1) Group Manager is a **team ownership, not a site role** – it combines
+  with Power User / Site Manager / Site Admin on the same site (the broadest right wins). (2) A Group Manager **may book
+  for team members without booking access** to the site, like the other managers (who book for any active user); the
+  team page and the Group Manager's People list mark such members ("No booking access"). (3) One person may own
+  **several teams** on a site; **each team has exactly one Group Manager** (deputies possibly later).
 - **Consequences:** new tables for teams/team members (audited), new role values in `user_role_assignments`, new claims
   and `IAccessScope` members (team member ids per site), `BookedByVisibility` and the booking service gain a team check.
   ARCHITECTURE/SECURITY role sections and REQUIREMENTS are updated in T26.
@@ -1142,6 +1143,21 @@ ame`, `system` outside requests), one `IClock` reading per save,
   the highest wins (Site Admin > Site Manager > Power User). Admin start page/menu: new group "Bookings" (Site bookings,
   Dashboard – Power User and up); "Locations" is Site Admin and up. Until T27/T28 Site Manager and Power User have the
   same rights.
+- **Implementation (T27, 2026-12-01):** tables `teams` / `team_members` (migration `Teams`, audited; members are users or
+  AD groups by **name** like `site_access_grants` and `role_group_mappings`, not by SID). `ITeamMembership` resolves
+  members (direct + AD group members via the directory, active users who signed in once); the Group Manager's members per
+  site are resolved at sign-in with the roles (`UserAccess.TeamMemberIds`) and carried as claims `ob:team_site` /
+  `ob:team_member` (role claim `GroupManager`); team changes invalidate the manager's cache entry, AD membership changes
+  apply after the cache period. `IAccessScope`: `IsGroupManager`, `IsTeamMember`, `CanManageBookingsOf(site, user)`,
+  `CanBookForOthers`, `CanBookFor(site, actor, user)`, `CanManageTeams` (Site Manager + Site Admin + Global Admin).
+  `BookingAccess.RoleFor` → Manager for team members' bookings only (the Group Manager's own bookings stay owner bookings,
+  cutoff applies); `BookedByVisibility.CanSeeName`/`ShowsHost` per booking. A Group Manager reaches the site (like the
+  site roles) and is not limited by an own grant's last day. Lists: Site bookings = team members' bookings + guests the
+  Group Manager hosts; People = team members (also without own access); the booking dialog's person picker offers team
+  members only. Pages `/Admin/Teams` (site list, create) and `/Admin/Teams/{id}` (members, rename, change manager,
+  delete; Group Manager read-only). "Member of n teams" marker (`_TeamMarker`) on the team page, People list (all
+  managers) and user details (Teams card, also "Group manager of"). Dashboard stays Power User and up (team statistics
+  T28). `AdminLevel.GroupManager` is the lowest admin level (Admin menu: Site bookings, Teams).
 
 ## Open questions (to clarify with product owner)
 

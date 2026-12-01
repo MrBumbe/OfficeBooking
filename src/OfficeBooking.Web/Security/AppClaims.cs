@@ -26,6 +26,12 @@ public static class AppClaimTypes
     /// <summary>Id of a site where the user is Power User only (one claim per site, ADR-053).</summary>
     public const string PowerUserSite = "ob:power_user_site";
 
+    /// <summary>Id of a site where the user owns at least one team as Group Manager (T27, ADR-053).</summary>
+    public const string TeamSite = "ob:team_site";
+
+    /// <summary>A member of the user's teams: <c>siteId|userId</c> (one claim per site and member, T27).</summary>
+    public const string TeamMember = "ob:team_member";
+
     /// <summary>
     /// Site the user may book through an access grant (T17k): <c>siteId</c> or <c>siteId|yyyy-MM-dd</c> with the last day.
     /// </summary>
@@ -45,16 +51,20 @@ public static class AppRoles
     public const string SiteManager = "SiteManager";
 
     public const string PowerUser = "PowerUser";
+
+    /// <summary>Owns at least one team (T27) – a team ownership, carried as a role so the admin area opens.</summary>
+    public const string GroupManager = "GroupManager";
 }
 
 /// <summary>Highest administrative role of a user – decides which admin sections are shown.</summary>
 public enum AdminLevel
 {
     None = 0,
-    PowerUser = 1,
-    SiteManager = 2,
-    SiteAdmin = 3,
-    GlobalAdmin = 4,
+    GroupManager = 1,
+    PowerUser = 2,
+    SiteManager = 3,
+    SiteAdmin = 4,
+    GlobalAdmin = 5,
 }
 
 /// <summary>Convenience accessors for the signed-in user.</summary>
@@ -80,7 +90,7 @@ public static class ClaimsPrincipalExtensions
         return principal.HasClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin);
     }
 
-    /// <summary>Global Admin, or Site Admin / Site Manager / Power User of at least one site (may open the admin area).</summary>
+    /// <summary>Global Admin, or Site Admin / Site Manager / Power User / Group Manager of at least one site (may open the admin area).</summary>
     public static bool IsAnyAdmin(this ClaimsPrincipal principal) => principal.GetAdminLevel() != AdminLevel.None;
 
     /// <summary>Highest administrative role carried in the claims of a provisioned user.</summary>
@@ -96,6 +106,7 @@ public static class ClaimsPrincipalExtensions
             : principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteAdmin) ? AdminLevel.SiteAdmin
             : principal.HasClaim(AppClaimTypes.Role, AppRoles.SiteManager) ? AdminLevel.SiteManager
             : principal.HasClaim(AppClaimTypes.Role, AppRoles.PowerUser) ? AdminLevel.PowerUser
+            : principal.HasClaim(AppClaimTypes.Role, AppRoles.GroupManager) ? AdminLevel.GroupManager
             : AdminLevel.None;
     }
 
@@ -122,6 +133,35 @@ public static class ClaimsPrincipalExtensions
 
         return ids;
     }
+
+    /// <summary>Team members of a Group Manager per site (T27, ADR-053).</summary>
+    public static IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> GetTeamMemberIds(this ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        var sites = new Dictionary<Guid, HashSet<Guid>>();
+        foreach (var siteId in SiteIds(principal, AppClaimTypes.TeamSite))
+        {
+            sites[siteId] = [];
+        }
+
+        foreach (var claim in principal.FindAll(AppClaimTypes.TeamMember))
+        {
+            var separator = claim.Value.IndexOf('|', StringComparison.Ordinal);
+            if (separator > 0
+                && Guid.TryParse(claim.Value.AsSpan(0, separator), CultureInfo.InvariantCulture, out var siteId)
+                && Guid.TryParse(claim.Value.AsSpan(separator + 1), CultureInfo.InvariantCulture, out var userId)
+                && sites.TryGetValue(siteId, out var members))
+            {
+                members.Add(userId);
+            }
+        }
+
+        return sites.ToDictionary(s => s.Key, s => (IReadOnlySet<Guid>)s.Value);
+    }
+
+    /// <summary>Claim value of a team member (<see cref="AppClaimTypes.TeamMember"/>).</summary>
+    public static string TeamMemberValue(Guid siteId, Guid userId) =>
+        siteId.ToString("D", CultureInfo.InvariantCulture) + "|" + userId.ToString("D", CultureInfo.InvariantCulture);
 
     /// <summary>Claim value of a booking-site grant (<see cref="AppClaimTypes.BookingSite"/>).</summary>
     public static string BookingSiteValue(Guid siteId, DateOnly? lastDay) =>

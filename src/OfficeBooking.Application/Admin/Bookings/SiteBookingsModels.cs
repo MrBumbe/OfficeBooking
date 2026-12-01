@@ -59,6 +59,11 @@ public sealed record SiteBookingsList(
     int PageSize)
 {
     public int PageCount => Math.Max(1, (TotalCount + PageSize - 1) / PageSize);
+
+    /// <summary>
+    /// Group Manager view (T27): only the bookings of the members of the user's teams and the guests the user hosts.
+    /// </summary>
+    public bool TeamOnly { get; init; }
 }
 
 /// <summary>
@@ -122,7 +127,11 @@ public sealed record SiteUserItem(
     string DomainUsername,
     DateTimeOffset LastSeenAt,
     int UpcomingBookings,
-    IReadOnlyList<SiteReachSource> Sources);
+    IReadOnlyList<SiteReachSource> Sources)
+{
+    /// <summary>Names of the teams on the site the user is a member of (T27) – several are shown with a marker.</summary>
+    public IReadOnlyList<string> Teams { get; init; } = [];
+}
 
 /// <summary>
 /// One page of the users who can book on a site. <c>UnresolvedGroups</c> are groups whose members could not be read from
@@ -139,4 +148,10 @@ public sealed record SiteUsersList(
     IReadOnlyList<string> UnresolvedGroups)
 {
     public int PageCount => Math.Max(1, (TotalCount + PageSize - 1) / PageSize);
+
+    /// <summary>
+    /// Group Manager view (T27): the members of the user's teams, also those without booking access of their own (empty
+    /// <see cref="SiteUserItem.Sources"/>).
+    /// </summary>
+    public bool TeamOnly { get; init; }
 }

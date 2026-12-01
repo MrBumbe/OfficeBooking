@@ -67,8 +67,9 @@ internal sealed class BookingActor : IAsyncDisposable
         where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
 
     /// <summary>
-    /// The user's site access grants as the claims transformation would add them (T17k): resolved for real, so test sites
-    /// granted to "Domain Users" (<see cref="TestData.AddSiteWithDesks"/>) are reachable.
+    /// The user's site access grants and teams as the claims transformation would add them (T17k, T27): resolved for real,
+    /// so test sites granted to "Domain Users" (<see cref="TestData.AddSiteWithDesks"/>) are reachable and teams saved in
+    /// the database make the user Group Manager.
     /// </summary>
     private static IEnumerable<Claim> BookingSiteClaims(PostgresWebApplicationFactory factory, User user)
     {
@@ -76,7 +77,20 @@ internal sealed class BookingActor : IAsyncDisposable
         var resolver = scope.ServiceProvider.GetRequiredService<IUserAccessResolver>();
         var access = resolver.ResolveAsync(new ProvisionedUser(user.Id, user.ObjectSid, user.DomainUsername, user.DisplayName, user.IsActive))
             .GetAwaiter().GetResult();
-        return [.. access.BookingSites.Select(g => new Claim(AppClaimTypes.BookingSite, ClaimsPrincipalExtensions.BookingSiteValue(g.Key, g.Value)))];
+        var claims = access.BookingSites.Select(g => new Claim(AppClaimTypes.BookingSite, ClaimsPrincipalExtensions.BookingSiteValue(g.Key, g.Value))).ToList();
+
+        // Teams the user manages as Group Manager (T27), resolved the same way.
+        if (access.IsGroupManager)
+        {
+            claims.Add(new Claim(AppClaimTypes.Role, AppRoles.GroupManager));
+            foreach (var (siteId, members) in access.TeamMemberIds)
+            {
+                claims.Add(new Claim(AppClaimTypes.TeamSite, siteId.ToString()));
+                claims.AddRange(members.Select(id => new Claim(AppClaimTypes.TeamMember, ClaimsPrincipalExtensions.TeamMemberValue(siteId, id))));
+            }
+        }
+
+        return claims;
     }
 
     public static Claim[] ManagerOf(Guid siteId) =>

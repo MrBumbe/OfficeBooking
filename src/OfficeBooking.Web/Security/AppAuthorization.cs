@@ -11,7 +11,7 @@ public static class AppPolicies
     public const string RequireGlobalAdmin = "RequireGlobalAdmin";
 
     /// <summary>
-    /// Provisioned user who is Global Admin, or Site Admin / Site Manager / Power User of at least one site. Protects
+    /// Provisioned user who is Global Admin, or Site Admin / Site Manager / Power User / Group Manager of at least one site. Protects
     /// <c>/Admin</c>.
     /// </summary>
     public const string RequireAnyAdmin = "RequireAnyAdmin";
@@ -71,6 +71,7 @@ public sealed class ClaimsAccessScope : IAccessScope
             ManagedSiteIds = new HashSet<Guid>();
             PowerUserSiteIds = new HashSet<Guid>();
             BookingSites = new Dictionary<Guid, DateOnly?>();
+            TeamMemberIds = new Dictionary<Guid, IReadOnlySet<Guid>>();
             return;
         }
 
@@ -79,7 +80,11 @@ public sealed class ClaimsAccessScope : IAccessScope
         ManagedSiteIds = principal.GetManagedSiteIds().Except(AdministeredSiteIds).ToHashSet();
         PowerUserSiteIds = principal.GetPowerUserSiteIds().Except(AdministeredSiteIds).Except(ManagedSiteIds).ToHashSet();
         BookingSites = principal.GetBookingSites();
+        TeamMemberIds = principal.GetTeamMemberIds();
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> TeamMemberIds { get; }
 
     /// <inheritdoc/>
     public IReadOnlyDictionary<Guid, DateOnly?> BookingSites { get; }
@@ -112,7 +117,7 @@ public static class AuthorizationSetup
             .AddPolicy(AppPolicies.RequireAnyAdmin, p => p
                 .RequireAuthenticatedUser()
                 .RequireClaim(AppClaimTypes.UserId)
-                .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin, AppRoles.SiteAdmin, AppRoles.SiteManager, AppRoles.PowerUser))
+                .RequireClaim(AppClaimTypes.Role, AppRoles.GlobalAdmin, AppRoles.SiteAdmin, AppRoles.SiteManager, AppRoles.PowerUser, AppRoles.GroupManager))
             .AddPolicy(AppPolicies.RequireSiteOrGlobalAdmin, p => p
                 .RequireAuthenticatedUser()
                 .RequireClaim(AppClaimTypes.UserId)

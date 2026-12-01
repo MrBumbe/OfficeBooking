@@ -69,9 +69,13 @@
                 {
                     <p class="small mb-3">You are a <strong>site manager</strong> for the sites below: you book for others and for guests, and manage their bookings.</p>
                 }
-                else
+                else if (Model.Level == OfficeBooking.Web.Security.AdminLevel.PowerUser)
                 {
                     <p class="small mb-3">You are a <strong>power user</strong> for the sites below: you book for others and for guests, and manage their bookings.</p>
+                }
+                else
+                {
+                    <p class="small mb-3">You are a <strong>group manager</strong> on the sites below: you book for the members of your teams and for guests, and manage their bookings.</p>
                 }
 
                 @if (Model.Sites.Count == 0)

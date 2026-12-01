@@ -8,6 +8,7 @@ using OfficeBooking.Application.Admin.Logs;
 using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Admin.Policies;
 using OfficeBooking.Application.Admin.Settings;
+using OfficeBooking.Application.Admin.Teams;
 using OfficeBooking.Application.Admin.Users;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Security;
@@ -27,6 +28,8 @@ public static class DependencyInjection
         services.AddScoped<IUserQueries, UserQueries>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IUserAccessResolver, UserAccessResolver>();
+        services.AddScoped<ITeamMembership, TeamMembership>();
+        services.AddScoped<ITeamAdminService, TeamAdminService>();
         services.AddScoped<IAdminOverviewQueries, AdminOverviewQueries>();
         services.AddScoped<ILocationAdminService, LocationAdminService>();
         services.AddScoped<IFloorPlanAdminService, FloorPlanAdminService>();

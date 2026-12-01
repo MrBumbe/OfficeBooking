@@ -17,6 +17,41 @@
         }
     });
 
+    // Person pickers (T27): <input data-ob-user-picker="?handler=Users…" list="…"> fills its datalist with
+    // "Display Name (DOMAIN\name)" suggestions from the page handler. Typing a sign-in name still works without it.
+    document.querySelectorAll('input[data-ob-user-picker]').forEach(function (input) {
+        var list = input.list;
+        var url = input.getAttribute('data-ob-user-picker');
+        if (!list || !url) {
+            return;
+        }
+
+        var timer = null;
+        var lastTerm = null;
+        input.addEventListener('input', function () {
+            window.clearTimeout(timer);
+            var term = input.value.trim();
+            if (term.length < 2 || term === lastTerm || term.indexOf(' (') > 0) {
+                return; // too short, unchanged, or an entry picked from the list
+            }
+            timer = window.setTimeout(function () {
+                lastTerm = term;
+                var separator = url.indexOf('?') >= 0 ? '&' : '?';
+                fetch(url + separator + 'q=' + encodeURIComponent(term), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                    .then(function (response) { return response.ok ? response.json() : []; })
+                    .then(function (names) {
+                        list.replaceChildren();
+                        (Array.isArray(names) ? names : []).forEach(function (name) {
+                            var option = document.createElement('option');
+                            option.value = name;
+                            list.appendChild(option);
+                        });
+                    })
+                    .catch(function () { /* convenience only */ });
+            }, 250);
+        });
+    });
+
     // Forms with data-confirm ask before submitting (e.g. deactivate). No inline handlers (CSP-friendly, T22).
     document.addEventListener('submit', function (event) {
         var form = event.target;

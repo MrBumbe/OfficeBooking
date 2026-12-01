@@ -53,6 +53,10 @@ public interface IAppDbContext
 
     DbSet<SiteAccessGrant> SiteAccessGrants { get; }
 
+    DbSet<Team> Teams { get; }
+
+    DbSet<TeamMember> TeamMembers { get; }
+
     DbSet<Booking> Bookings { get; }
 
     DbSet<BookingPolicy> BookingPolicies { get; }

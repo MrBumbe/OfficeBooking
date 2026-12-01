@@ -17,6 +17,7 @@ public static class RoleDisplay
         AppRole.SiteAdmin => "Site admin",
         AppRole.SiteManager => "Site manager",
         AppRole.PowerUser => "Power user",
+        AppRole.GroupManager => "Group manager",
         _ => role.ToString(),
     };
 
@@ -24,8 +25,9 @@ public static class RoleDisplay
     {
         AppRole.GlobalAdmin => "Everything, on every site.",
         AppRole.SiteAdmin => "Everything on the site: settings, booking policy, locations and floor plans, who can book, and roles.",
-        AppRole.SiteManager => "Books for anyone and for guests, always sees who booked, cancels and moves bookings, site lists and dashboard (later also teams and attendance). No locations, policy or roles.",
+        AppRole.SiteManager => "Books for anyone and for guests, always sees who booked, cancels and moves bookings, site lists and dashboard, manages teams (later also attendance). No locations, policy or roles.",
         AppRole.PowerUser => "Books for anyone and for guests, always sees who booked, cancels and moves bookings, site lists and dashboard. No locations, policy or roles.",
+        AppRole.GroupManager => "Owns a team: books for its members and for guests, sees their names, cancels and moves their bookings.",
         _ => string.Empty,
     };
 

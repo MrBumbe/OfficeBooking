@@ -88,6 +88,10 @@
                     {
                         <span class="badge ob-role-badge">Power user</span>
                     }
+                    @if (User.HasClaim(OfficeBooking.Web.Security.AppClaimTypes.Role, OfficeBooking.Web.Security.AppRoles.GroupManager))
+                    {
+                        <span class="badge ob-role-badge" data-testid="profile-group-manager">Group manager</span>
+                    }
                 </dd>
 
                 <dt>Office (directory)</dt>

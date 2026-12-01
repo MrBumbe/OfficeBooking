@@ -47,6 +47,8 @@ internal sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies depe
             PostgreSqlConstraintNames.RoleGroupMappingScope, RoleScopeCheck));
         modelBuilder.Entity<Desk>().ToTable(t =>
             t.HasCheckConstraint(PostgreSqlConstraintNames.DeskCapacity, "capacity >= 1"));
+        modelBuilder.Entity<TeamMember>().ToTable(t => t.HasCheckConstraint(
+            PostgreSqlConstraintNames.TeamMemberKind, "(user_id IS NULL) <> (normalized_group_name IS NULL)"));
         modelBuilder.Entity<FloorPlanDesk>().ToTable(t =>
             t.HasCheckConstraint(PostgreSqlConstraintNames.FloorPlanDeskShape, "(width IS NULL) = (height IS NULL)"));
 

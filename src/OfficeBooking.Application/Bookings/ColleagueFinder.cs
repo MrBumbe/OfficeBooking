@@ -157,10 +157,10 @@ public sealed class ColleagueFinder(
         return new ColleagueSearchResult(trimmed, matches, TooShort: false, truncated);
     }
 
-    /// <summary>The searcher reaches the site today and may see who booked there.</summary>
+    /// <summary>The searcher reaches the site today and may see who booked there (or the person is in their team, T27).</summary>
     private bool IsVisible(BookingRow row, DateTimeOffset now) =>
         SiteReach.CanReach(scope, row.SiteId, row.TimeZoneId, now)
-        && BookedByVisibility.CanSeeNames(scope, row.SiteId, row.ShowBookedBy);
+        && BookedByVisibility.CanSeeName(scope, row.SiteId, row.ShowBookedBy, row.UserId);
 
     private static ColleagueBooking ToBooking(BookingRow r, BookingPolicy policy)
     {

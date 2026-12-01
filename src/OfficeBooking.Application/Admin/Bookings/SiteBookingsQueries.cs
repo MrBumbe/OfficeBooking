@@ -14,7 +14,8 @@ namespace OfficeBooking.Application.Admin.Bookings;
 /// <summary>
 /// Read side of the site bookings list (T17n, ADR-049): every booking of a site – also those made for colleagues and
 /// guests – for its Power Users, Site Managers, Site Admins and Global Admins. The site comes from the database and is checked with
-/// <see cref="AccessScopeExtensions.CanManageBookings"/>; changes go through <see cref="IBookingService"/>.
+/// <see cref="AccessScopeExtensions.CanManageBookings"/>; changes go through <see cref="IBookingService"/>. A Group Manager
+/// of the site (T27) sees only the bookings of their team members and the guests they host.
 /// </summary>
 public interface ISiteBookingsQueries
 {
@@ -32,6 +33,7 @@ public interface ISiteBookingsQueries
 public sealed partial class SiteBookingsQueries(
     IAppDbContext db,
     IAccessScope scope,
+    ICurrentActor actor,
     IBookingPolicyResolver policies,
     IClock clock,
     ILogger<SiteBookingsQueries> logger) : ISiteBookingsQueries
@@ -57,7 +59,8 @@ public sealed partial class SiteBookingsQueries(
             return AdminResult<SiteBookingsList>.From(AdminResult.NotFound());
         }
 
-        if (!scope.CanManageBookings(site.Id))
+        var teamOnly = !scope.CanManageBookings(site.Id);
+        if (teamOnly && !scope.IsGroupManager(site.Id))
         {
             using var _ = logger.BeginOperation("Admin", "ViewSiteBookings", site.Id);
             LogForbidden("ViewSiteBookings", site.Id);
@@ -119,6 +122,14 @@ public sealed partial class SiteBookingsQueries(
             query = query.Where(r => r.FloorId == floor);
         }
 
+        if (teamOnly)
+        {
+            // Group Manager (T27): team members' bookings (incl. guests they host) and the guests the manager hosts.
+            List<Guid> team = [.. scope.TeamMemberIds[site.Id]];
+            var me = actor.UserId ?? Guid.Empty;
+            query = query.Where(r => team.Contains(r.Booking.UserId) || (r.Booking.UserId == me && r.Booking.GuestName != null));
+        }
+
         query = filter.Status switch
         {
             SiteBookingStatusFilter.Active => query.Where(r => r.Booking.Status == BookingStatus.Active),
@@ -170,7 +181,7 @@ public sealed partial class SiteBookingsQueries(
         var items = rows.Select(r => ToItem(r, zone, now, actors)).ToList();
         return AdminResult<SiteBookingsList>.Ok(new SiteBookingsList(
             site.Id, site.Name, site.TimeZoneId, today, from, to, floorId, filter.Status, search, filter.UserId, userName,
-            floors, items, total, page, PageSize));
+            floors, items, total, page, PageSize) { TeamOnly = teamOnly });
     }
 
     public async Task<MyBookingDetails?> GetManagedBookingAsync(Guid bookingId, CancellationToken cancellationToken = default)
@@ -200,7 +211,7 @@ public sealed partial class SiteBookingsQueries(
                 })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (row is null || !scope.CanManageBookings(row.SiteId))
+        if (row is null || !scope.CanManageBookingsOf(row.SiteId, row.Booking.UserId))
         {
             return null;
         }

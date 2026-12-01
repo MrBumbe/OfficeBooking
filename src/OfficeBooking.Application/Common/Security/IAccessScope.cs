@@ -33,6 +33,18 @@ public interface IAccessScope
     /// (<see cref="AccessScopeExtensions.CanBookOnSite"/>).
     /// </summary>
     IReadOnlyDictionary<Guid, DateOnly?> BookingSites => NoBookingSites.Instance;
+
+    /// <summary>
+    /// Group Manager (T27, ADR-053): per site where the user owns at least one team, the members of those teams (users,
+    /// and members of the teams' AD groups who signed in once). Resolved at sign-in and cached like the roles.
+    /// </summary>
+    IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> TeamMemberIds => NoTeams.Instance;
+}
+
+/// <summary>Shared empty team member map.</summary>
+internal static class NoTeams
+{
+    public static readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> Instance = new Dictionary<Guid, IReadOnlySet<Guid>>();
 }
 
 /// <summary>Shared empty site set.</summary>
@@ -50,13 +62,62 @@ internal static class NoBookingSites
 /// <summary>Checks and query filters based on an <see cref="IAccessScope"/>.</summary>
 public static class AccessScopeExtensions
 {
-    /// <summary>Global Admin, or Site Admin / Site Manager / Power User of at least one site (may open the admin area).</summary>
+    /// <summary>
+    /// Global Admin, or Site Admin / Site Manager / Power User / Group Manager of at least one site (may open the admin
+    /// area).
+    /// </summary>
     public static bool IsAnyAdmin(this IAccessScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
         return scope.IsGlobalAdmin || scope.AdministeredSiteIds.Count > 0 || scope.ManagedSiteIds.Count > 0
-               || scope.PowerUserSiteIds.Count > 0;
+               || scope.PowerUserSiteIds.Count > 0 || scope.TeamMemberIds.Count > 0;
     }
+
+    /// <summary>
+    /// Team management – create teams, pick their Group Managers and members (T27, ADR-053): Site Managers and Site Admins
+    /// of the site and Global Admins (not Power Users).
+    /// </summary>
+    public static bool CanManageTeams(this IAccessScope scope, Guid siteId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.CanAdministerSite(siteId) || scope.ManagedSiteIds.Contains(siteId);
+    }
+
+    /// <summary>Group Manager of at least one team on the site (T27, ADR-053).</summary>
+    public static bool IsGroupManager(this IAccessScope scope, Guid siteId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.TeamMemberIds.ContainsKey(siteId);
+    }
+
+    /// <summary>Whether <paramref name="userId"/> is in one of the teams the user manages on the site.</summary>
+    public static bool IsTeamMember(this IAccessScope scope, Guid siteId, Guid userId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.TeamMemberIds.TryGetValue(siteId, out var members) && members.Contains(userId);
+    }
+
+    /// <summary>
+    /// Manage the bookings of one person on the site – book for them, cancel/move their bookings and the guest bookings
+    /// they host, see their name (ADR-053): everyone with <see cref="CanManageBookings"/>, and a Group Manager for the
+    /// members of their teams.
+    /// </summary>
+    public static bool CanManageBookingsOf(this IAccessScope scope, Guid siteId, Guid userId) =>
+        scope.CanManageBookings(siteId) || scope.IsTeamMember(siteId, userId);
+
+    /// <summary>
+    /// May book for someone else or for a guest on the site at all (offers "Book for"): booking managers and Group
+    /// Managers. Who may be picked is checked with <see cref="CanManageBookingsOf"/>.
+    /// </summary>
+    public static bool CanBookForOthers(this IAccessScope scope, Guid siteId) =>
+        scope.CanManageBookings(siteId) || scope.IsGroupManager(siteId);
+
+    /// <summary>
+    /// May book on the site for <paramref name="userId"/> (a colleague, or the host of a guest booking):
+    /// <see cref="CanManageBookingsOf"/>, or a Group Manager hosting a guest themselves.
+    /// </summary>
+    public static bool CanBookFor(this IAccessScope scope, Guid siteId, Guid actorUserId, Guid userId) =>
+        scope.CanManageBookingsOf(siteId, userId) || (userId == actorUserId && scope.IsGroupManager(siteId));
 
     /// <summary>Global Admin or Site Admin of at least one site (may manage users and roles, booking policies).</summary>
     public static bool IsSiteOrGlobalAdmin(this IAccessScope scope)
@@ -91,13 +152,14 @@ public static class AccessScopeExtensions
 
     /// <summary>
     /// Whether the user may see the site and book on the site-local day <paramref name="day"/> (T17k, ADR-046): its
-    /// administrators, managers and Power Users and Global Admins always; others through a grant that covers the day.
+    /// administrators, managers, Power Users and Group Managers and Global Admins always; others through a grant that
+    /// covers the day.
     /// For "may the user see the site now" pass the site's today.
     /// </summary>
     public static bool CanBookOnSite(this IAccessScope scope, Guid siteId, DateOnly day)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return scope.CanManageBookings(siteId)
+        return scope.CanBookForOthers(siteId)
                || (scope.BookingSites.TryGetValue(siteId, out var lastDay) && (lastDay is null || day <= lastDay.Value));
     }
 

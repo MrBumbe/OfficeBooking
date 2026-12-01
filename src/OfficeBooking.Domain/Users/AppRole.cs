@@ -17,7 +17,7 @@ public enum AppRole
 
     /// <summary>
     /// Per-site role (ADR-032, redefined in ADR-053): manages the site's bookings (for anyone and for guests), always
-    /// sees who booked, uses the site bookings/people lists and the dashboard; from T27/T28 also teams and attendance.
+    /// sees who booked, uses the site bookings/people lists and the dashboard, manages teams (T27); from T28 also attendance.
     /// No location administration, settings, policy or roles (assignment has a site id).
     /// </summary>
     SiteManager = 3,
@@ -27,6 +27,13 @@ public enum AppRole
     /// attendance per person and team management (assignment has a site id).
     /// </summary>
     PowerUser = 4,
+
+    /// <summary>
+    /// Owner of a team on a site (T27, ADR-053) – <b>never stored</b> in <c>user_role_assignments</c> or
+    /// <c>role_group_mappings</c>: it follows from <c>teams.manager_user_id</c> and combines with any site role. Used to
+    /// label the user's role on a site in the admin area.
+    /// </summary>
+    GroupManager = 5,
 }
 
 /// <summary>Helpers for <see cref="AppRole"/>.</summary>

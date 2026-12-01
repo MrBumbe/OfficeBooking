@@ -20,6 +20,9 @@ public static class PostgreSqlConstraintNames
 
     public const string DeskCapacity = "ck_desks_capacity";
 
+    /// <summary>A team member is either a user or an AD group (T27).</summary>
+    public const string TeamMemberKind = "ck_team_members_kind";
+
     /// <summary>A desk shape on a floor plan has both sides or none (T17g).</summary>
     public const string FloorPlanDeskShape = "ck_floor_plan_desks_shape";
 }

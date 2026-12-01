@@ -51,6 +51,14 @@ public sealed record UserAccess(GlobalAdminGrant GlobalAdmin, IReadOnlyList<Guid
     public bool IsPowerUser => PowerUserSiteIds.Count > 0;
 
     /// <summary>
+    /// Group Manager (T27, ADR-053): per site where the user owns a team, the members of their teams on that site. A team
+    /// ownership, not a site role – it combines with any site role.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> TeamMemberIds { get; init; } = new Dictionary<Guid, IReadOnlySet<Guid>>();
+
+    public bool IsGroupManager => TeamMemberIds.Count > 0;
+
+    /// <summary>
     /// Sites the user may see and book through access grants (T17k, ADR-046) with the last day (site-local, inclusive)
     /// the access lasts; <c>null</c> = until further notice. Sites where the user holds a site role are always reachable,
     /// whether listed here or not.
@@ -89,6 +97,7 @@ public sealed class UserAccessResolver(
     IAppDbContext db,
     IDirectoryService directory,
     IOptions<AdminAccessOptions> options,
+    ITeamMembership teams,
     ILogger<UserAccessResolver> logger) : IUserAccessResolver
 {
     public async Task<UserAccess> ResolveAsync(ProvisionedUser user, CancellationToken cancellationToken = default)
@@ -183,10 +192,17 @@ public sealed class UserAccessResolver(
             }
         }
 
+        // Teams the user manages (T27): members per site, AD group members resolved through the directory.
+        var managed = await teams.GetManagedTeamsAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        var teamMemberIds = managed
+            .GroupBy(t => t.SiteId)
+            .ToDictionary(g => g.Key, g => (IReadOnlySet<Guid>)g.SelectMany(t => t.MemberUserIds).ToHashSet());
+
         return new UserAccess(grant, siteIds, managedSiteIds)
         {
             PowerUserSiteIds = powerUserSiteIds,
             BookingSites = UserAccess.MergeGrants(bookingGrants),
+            TeamMemberIds = teamMemberIds,
         };
     }
 

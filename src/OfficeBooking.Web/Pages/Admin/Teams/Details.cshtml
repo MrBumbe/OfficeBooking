@@ -1,0 +1,203 @@
+@page "/Admin/Teams/{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Teams.DetailsModel
+@using System.Globalization
+@{
+    var t = Model.Team;
+    ViewData["Title"] = t.DisplayName;
+    var inv = CultureInfo.InvariantCulture;
+    var noAccess = t.People.Count(p => p.HasSiteAccess == false);
+    var multi = t.People.Count(p => p.OtherTeams.Count > 0);
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index" asp-route-site="@t.SiteId">Teams</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@t.DisplayName</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 data-testid="team-title">@t.DisplayName</h1>
+        <p class="ob-lead">
+            Team on <strong>@t.SiteName</strong>. Group manager: <strong data-testid="team-manager">@t.ManagerName</strong>
+            <span class="text-body-secondary">(@t.ManagerUsername)</span>
+            @if (!t.ManagerIsActive)
+            {
+                <span class="badge text-bg-secondary ms-1">Deactivated</span>
+            }
+        </p>
+    </div>
+    @if (t.CanManage)
+    {
+        <form method="post" asp-page-handler="Delete" asp-route-id="@t.Id" data-confirm="Delete the team @t.DisplayName? Bookings are kept." data-testid="team-delete-form">
+            <button type="submit" class="btn btn-outline-danger" data-testid="team-delete"><i class="bi bi-trash" aria-hidden="true"></i> Delete team</button>
+        </form>
+    }
+</div>
+
+@if (t.UnresolvedGroups.Count > 0)
+{
+    <div class="alert alert-warning d-flex gap-2" role="status" data-testid="team-unresolved">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <div>
+            The directory could not tell who is in <strong>@string.Join(", ", t.UnresolvedGroups)</strong> (not reachable, or
+            the group no longer exists). Their members are missing below and the group manager cannot book for them right now.
+        </div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold d-flex flex-wrap align-items-center gap-2">
+                <span><i class="bi bi-people" aria-hidden="true"></i> People in this team</span>
+                <span class="badge text-bg-light border" data-testid="team-people-total">@t.People.Count</span>
+                @if (multi > 0)
+                {
+                    <span class="badge text-bg-info fw-normal">@multi also in other teams</span>
+                }
+                @if (noAccess > 0)
+                {
+                    <span class="badge text-bg-warning fw-normal">@noAccess without booking access</span>
+                }
+            </div>
+            @if (t.People.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="team-people-empty">
+                    Nobody yet. Add people or AD groups@(t.CanManage ? " with the forms" : "") – only people who have opened the app once are listed.
+                </div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="team-people">
+                    @foreach (var person in t.People)
+                    {
+                        var teams = person.OtherTeams.Prepend(t.DisplayName).ToList();
+                        <li class="list-group-item" data-testid="team-person" data-user-id="@person.UserId">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="flex-grow-1 min-w-0">
+                                    <span class="fw-medium">@person.DisplayName</span>
+                                    <div class="small text-body-secondary text-break">@person.DomainUsername · @string.Join(", ", person.Via)</div>
+                                </div>
+                                @if (person.HasSiteAccess == false)
+                                {
+                                    <span class="badge text-bg-warning" data-testid="team-person-no-access"
+                                          title="Cannot book on @t.SiteName themselves – the group manager can still book for them.">No booking access</span>
+                                }
+                            </div>
+                            @if (teams.Count > 1)
+                            {
+                                <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                    <partial name="_TeamMarker" model="teams" />
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="bi bi-person-plus" aria-hidden="true"></i> Members</div>
+            @if (t.Members.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="team-members-empty">No members yet.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="team-members">
+                    @foreach (var member in t.Members)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="team-member" data-member-name="@(member.DomainUsername ?? member.Name)">
+                            <div class="flex-grow-1 min-w-0">
+                                @if (member.IsGroup)
+                                {
+                                    <span class="fw-medium text-break"><i class="bi bi-people" aria-hidden="true"></i> @member.Name</span>
+                                    <div class="small text-body-secondary">
+                                        AD group · @(member.GroupPeopleCount is { } n ? $"{n} {(n == 1 ? "person" : "people")} signed in" : "members unknown")
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="fw-medium">@member.Name</span>
+                                    @if (!member.IsActive)
+                                    {
+                                        <span class="badge text-bg-secondary ms-1">Deactivated</span>
+                                    }
+                                    <div class="small text-body-secondary text-break">@member.DomainUsername</div>
+                                }
+                                <div class="small text-body-secondary">Added @member.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd", inv)@(member.CreatedBy is null ? "" : " by " + member.CreatedBy)</div>
+                            </div>
+                            @if (t.CanManage)
+                            {
+                                <form method="post" asp-page-handler="RemoveMember" asp-route-id="@t.Id" asp-route-memberId="@member.Id"
+                                      data-confirm="Remove @member.Name from the team?" data-testid="team-member-remove-form">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove @member.Name"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (t.CanManage)
+            {
+                <form method="post" asp-page-handler="AddUser" asp-route-id="@t.Id" class="card-body border-top" data-testid="team-add-user-form">
+                    <h2 class="ob-fieldset-title">Add a person</h2>
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                    <label asp-for="AddUser.User" class="form-label small"></label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input asp-for="AddUser.User" class="form-control flex-grow-1 w-auto" list="team-add-people" autocomplete="off" placeholder="Name or DOMAIN\name"
+                               data-ob-user-picker="?handler=Users" data-testid="team-add-user" />
+                        <datalist id="team-add-people"></datalist>
+                        <button type="submit" class="btn btn-primary" data-testid="team-add-user-submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add</button>
+                    </div>
+                    <span asp-validation-for="AddUser.User" class="invalid-feedback d-block"></span>
+                </form>
+                <form method="post" asp-page-handler="AddGroup" asp-route-id="@t.Id" class="card-body border-top" data-testid="team-add-group-form">
+                    <h2 class="ob-fieldset-title">Add an AD group</h2>
+                    <label asp-for="AddGroup.GroupName" class="form-label small"></label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input asp-for="AddGroup.GroupName" class="form-control flex-grow-1 w-auto" autocomplete="off" placeholder="Group account name" data-testid="team-add-group" />
+                        <button type="submit" class="btn btn-primary" data-testid="team-add-group-submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add</button>
+                    </div>
+                    <span asp-validation-for="AddGroup.GroupName" class="invalid-feedback d-block"></span>
+                    <p class="small text-body-secondary mt-2 mb-0">Members who have opened the app once count. Changes in AD reach the group manager within 10 minutes.</p>
+                </form>
+            }
+        </div>
+
+        @if (t.CanManage)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-semibold"><i class="bi bi-pencil" aria-hidden="true"></i> Team settings</div>
+                <form method="post" asp-page-handler="Rename" asp-route-id="@t.Id" class="card-body" data-testid="team-rename-form">
+                    <label asp-for="Rename.Name" class="form-label small"></label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input asp-for="Rename.Name" class="form-control flex-grow-1 w-auto" value="@(Model.Rename.Name ?? t.Name)" autocomplete="off" placeholder="Team of @t.ManagerName" />
+                        <button type="submit" class="btn btn-outline-primary">Save</button>
+                    </div>
+                    <span asp-validation-for="Rename.Name" class="invalid-feedback d-block"></span>
+                </form>
+                <form method="post" asp-page-handler="Manager" asp-route-id="@t.Id" class="card-body border-top" data-testid="team-manager-form">
+                    <label asp-for="Manager.Manager" class="form-label small"></label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input asp-for="Manager.Manager" class="form-control flex-grow-1 w-auto" list="team-manager-people" autocomplete="off" placeholder="Name or DOMAIN\name"
+                               data-ob-user-picker="?handler=Users" data-testid="team-manager-input" />
+                        <datalist id="team-manager-people"></datalist>
+                        <button type="submit" class="btn btn-outline-primary">Change</button>
+                    </div>
+                    <span asp-validation-for="Manager.Manager" class="invalid-feedback d-block"></span>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

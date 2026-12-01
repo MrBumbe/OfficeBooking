@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
+using OfficeBooking.Domain.Users;
 using OfficeBooking.Application.Admin.Dashboard;
 using OfficeBooking.Web.Ui;
 
@@ -35,10 +36,12 @@ public class IndexModel(IDashboardQueries queries, IAdminOverviewQueries overvie
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
-        Sites = await overview.ListAdministeredSitesAsync(cancellationToken);
+        // Group Managers (T27) get team statistics in T28 – the dashboard is for Power Users and up (ADR-053).
+        var all = await overview.ListAdministeredSitesAsync(cancellationToken);
+        Sites = [.. all.Where(s => s.Role != AppRole.GroupManager)];
         if (Sites.Count == 0)
         {
-            return Page();
+            return all.Count > 0 ? Forbid() : Page();
         }
 
         if (SiteId is null && Sites.Count == 1)
