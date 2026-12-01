@@ -914,6 +914,22 @@ ame`, `system` outside requests), one `IClock` reading per save,
     between the outermost ones. One undo step each.
 - **Consequences:** Client-side only (`floor-plan-editor.js`), no server, schema or API change – positions are saved
   with "Save layout" as before. Existing layouts are not moved onto the grid until a desk is dragged.
+- **Extension – object snapping (T17l, 2026-12-01;** product owner: separate toggles for grid and objects**):**
+  - **Toolbar:** "Grid" (the former "Snap", same `ob.planEditor.snap` key) with the grid size, and "Objects"
+    (`ob.planEditor.snapObjects`), both on by default and remembered per browser. Alt = free for both.
+  - **What snaps:** moving a desk or a multi-selection (by its bounding box, same right-angle rule as above). Per axis
+    the nearest target within **6 screen pixels** (independent of zoom) wins; a tie goes to the target nearer across
+    the axis. Targets: another placed desk's left/centre/right (top/middle/bottom) lined up with the same feature of the
+    dragged box; **edge to edge** (no gap) with a desk in the same row/column; **equal spacing** – the gap between the
+    two nearest neighbours on one side of the row/column repeated, or centred between the nearest neighbour on each
+    side; the **inside edges of the area rectangle** the box's centre is in. Dots count as points (centre lines and
+    spacing only – no edge-to-edge or area edges for a lone dot). Moving desks, desks marked for deletion and rotated
+    desks are not targets.
+  - **Object snap wins over the grid** on that axis; the grid applies when no object is in reach (or Objects is off).
+  - **Guides:** pink 1-pixel lines along every lined-up edge/centre (spanning the dragged box and all desks/area edges
+    on that line) and 2-pixel gap markers with end ticks just outside the row/column for equal spacing.
+  - Resizing, drawing new desks/areas and moving area rectangles still snap to the grid only (object snapping there
+    can be added later if needed). Client-side only, no server change.
 
 ## ADR-048 – Booking on behalf of others and for external guests (T17m)
 - **Date:** 2026-12-01 · **Status:** Accepted (decisions by the product owner; implementation in T17m)

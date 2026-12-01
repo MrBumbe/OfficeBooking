@@ -362,7 +362,7 @@
     dragging; Align left/centre/right/top/middle/bottom + Distribute horizontally/vertically in the side panel. JS only –
     tests unchanged (155/157/487).
 
-- [ ] **T17l – Floor plan editor: snap to neighbouring desks, equal spacing and area edges** *(deps: T17j)*
+- [x] **T17l – Floor plan editor: snap to neighbouring desks, equal spacing and area edges** *(deps: T17j)*
   - Owner 2026-11-30 (T17j design): beyond the grid, a dragged desk should also snap to nearby desks – edges/centres in
     line (row/column), edge to edge without gap – to the same spacing as between two neighbours, and to the edges of the
     area rectangle it is in. Snap distance in screen pixels (independent of zoom); guide lines showing what it aligns to.
@@ -370,6 +370,10 @@
     toggle covers it (decide with the owner whether grid and object snapping get separate toggles).
   - **Done when:** implemented in `floor-plan-editor.js` with guides; GUI driven desktop + mobile on a dense plan; ADR-047
     extended.
+  - Done 2026-12-01 (ADR-047 extension): owner chose **separate toggles** "Grid" + "Objects" (both on, remembered).
+    Moves of a desk/selection snap per axis within 6 screen px to lined-up edges/centres, edge to edge, equal spacing
+    (one side or centred between two) and the area's inside edges; object snap beats the grid; pink guides/gap markers.
+    Resize/draw/area moves stay grid-only. JS/CSS/markup only – tests unchanged (162/161/515).
 
 - [x] **T17k – Site access for booking: which users/groups may book on which sites** *(deps: T13, T16; ADR-046)*
   - Owner 2026-11-27: users and AD groups should be given one or more sites they can reach – normally through one or

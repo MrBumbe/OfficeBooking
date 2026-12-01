@@ -101,7 +101,7 @@
                         <div class="d-flex align-items-center gap-1 ob-snap-controls">
                             <input type="checkbox" class="btn-check" id="plan-snap" data-ob-snap checked autocomplete="off" data-testid="plan-snap" />
                             <label class="btn btn-sm btn-outline-secondary" for="plan-snap" title="Snap to the grid while dragging and drawing (hold Alt to drag freely)">
-                                <i class="bi bi-grid-3x3" aria-hidden="true"></i> Snap
+                                <i class="bi bi-grid-3x3" aria-hidden="true"></i> Grid
                             </label>
                             <select class="form-select form-select-sm" data-ob-grid-size aria-label="Grid size (% of the plan width)" title="Grid size (% of the plan width)" data-testid="plan-grid-size">
                                 <option value="0.0025">0.25%</option>
@@ -109,6 +109,10 @@
                                 <option value="0.01">1%</option>
                                 <option value="0.02">2%</option>
                             </select>
+                            <input type="checkbox" class="btn-check" id="plan-snap-objects" data-ob-snap-objects checked autocomplete="off" data-testid="plan-snap-objects" />
+                            <label class="btn btn-sm btn-outline-secondary" for="plan-snap-objects" title="Snap a dragged desk to nearby desks (lined up, edge to edge, equal spacing) and to the edges of its area (hold Alt to drag freely)">
+                                <i class="bi bi-magnet" aria-hidden="true"></i> Objects
+                            </label>
                         </div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
@@ -151,7 +155,8 @@
                             <li>Ctrl/Shift + click: select several desks (in the list or on the plan); dragging one moves them all, resizing one resizes them all (each keeps its own rotation). Click an empty spot to clear the selection.</li>
                             <li>Arrow keys move the selection (Shift: larger steps), Delete takes it off the plan.</li>
                             <li>Desk shapes: drag a corner to resize, the round handle to rotate &ndash; it snaps to 0/90/180/270&deg; (hold Alt to rotate freely).</li>
-                            <li>Snap (on by default, remembered in this browser): moving, resizing and drawing snap to the grid &ndash; a desk's nearest edge (a dot's centre) lands on a grid line. Hold Alt to drag freely. Rotated desks (not 0/90/180/270&deg;) are not snapped. The grid shows while you drag.</li>
+                            <li>Grid (on by default, remembered in this browser): moving, resizing and drawing snap to the grid &ndash; a desk's nearest edge (a dot's centre) lands on a grid line. The grid shows while you drag.</li>
+                            <li>Objects (on by default): a moved desk snaps to nearby desks &ndash; edges and centres in line, edge to edge, the same gap as between its neighbours &ndash; and to the edges of its area; pink guides show what it lines up with. It wins over the grid. Hold Alt to drag freely; rotated desks (not 0/90/180/270&deg;) are not snapped.</li>
                             <li>Several desks selected: the Align buttons line them up by their edges or centres, Distribute spaces 3 or more evenly.</li>
                             <li>Alt + arrow keys change width/depth, [ and ] rotate by 1&deg; (Shift: 15&deg;).</li>
                             <li>Add desks: click the plan for a dot, drag for a shape; Esc stops adding. Ctrl + D copies the selection.</li>

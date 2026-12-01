@@ -876,6 +876,75 @@ body {
   width: auto;
 }
 
+/* T17l: smart guides while a desk snaps to other desks / area edges – lined-up edges (lines) and equal gaps (segments
+   with end ticks). 1 screen pixel thick at every zoom level, drawn above the desks. */
+.ob-plan-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.ob-plan-guide {
+  --ob-guide: #d6336c;
+  --ob-guide-px: calc(1px / var(--ob-plan-scale, 1));
+  --ob-guide-tick: calc(7px / var(--ob-plan-scale, 1));
+  position: absolute;
+  background: var(--ob-guide);
+}
+
+.ob-plan-guide-gap {
+  --ob-guide-px: calc(2px / var(--ob-plan-scale, 1));
+  --ob-guide-tick: calc(9px / var(--ob-plan-scale, 1));
+}
+
+.ob-plan-guide.is-vertical {
+  width: var(--ob-guide-px);
+  margin-left: calc(var(--ob-guide-px) / -2);
+}
+
+.ob-plan-guide.is-horizontal {
+  height: var(--ob-guide-px);
+  margin-top: calc(var(--ob-guide-px) / -2);
+}
+
+.ob-plan-guide-gap::before,
+.ob-plan-guide-gap::after {
+  position: absolute;
+  content: "";
+  background: var(--ob-guide);
+}
+
+.ob-plan-guide-gap.is-horizontal::before,
+.ob-plan-guide-gap.is-horizontal::after {
+  top: calc(var(--ob-guide-tick) / -2);
+  width: var(--ob-guide-px);
+  height: var(--ob-guide-tick);
+}
+
+.ob-plan-guide-gap.is-vertical::before,
+.ob-plan-guide-gap.is-vertical::after {
+  left: calc(var(--ob-guide-tick) / -2);
+  width: var(--ob-guide-tick);
+  height: var(--ob-guide-px);
+}
+
+.ob-plan-guide-gap.is-horizontal::before {
+  left: 0;
+}
+
+.ob-plan-guide-gap.is-vertical::before {
+  top: 0;
+}
+
+.ob-plan-guide-gap.is-horizontal::after {
+  right: 0;
+}
+
+.ob-plan-guide-gap.is-vertical::after {
+  bottom: 0;
+}
+
 .ob-plan-area {
   position: absolute;
   border: 2px dashed color-mix(in srgb, var(--ob-primary) 55%, transparent);

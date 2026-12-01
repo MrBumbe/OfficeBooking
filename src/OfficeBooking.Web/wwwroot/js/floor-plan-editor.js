@@ -19,6 +19,9 @@
 // square grid (size chosen in the toolbar, % of the plan width): the nearer edge of the dragged desk – or of the whole
 // selection's bounding box – lands on a grid line, a dot's centre does. Alt drags freely; desks that are not at
 // 0/90/180/270° are never snapped. The grid is shown while dragging. Align/Distribute buttons line up a multi-selection.
+// T17l: "Objects" (separate toggle, on by default) snaps a moved desk/selection to nearby desks (edges/centres in line,
+// edge to edge, equal spacing in the row/column) and to the inside edges of its area rectangle, within a few screen
+// pixels; it wins over the grid per axis. Pink guide lines/gap markers show what it snaps to.
 (function () {
     'use strict';
 
@@ -82,6 +85,7 @@
     var redoButton = editor.querySelector('[data-ob-redo]');
     var snapToggle = editor.querySelector('[data-ob-snap]');
     var gridSelect = editor.querySelector('[data-ob-grid-size]');
+    var objectsToggle = editor.querySelector('[data-ob-snap-objects]');
     var alignPanel = editor.querySelector('[data-ob-align-panel]');
 
     var data = JSON.parse(dataElement.textContent || '{}');
@@ -141,11 +145,11 @@
     var SNAP_KEY = 'ob.planEditor.snap';
     var GRID_KEY = 'ob.planEditor.grid';
     var GRID_MIN_PX = 8; // grid lines closer than this on screen are thinned out (every 2nd, 4th, … line is drawn)
-    var snapOn = true;
+    var gridOn = true;
     var gridStep = 0.005;
 
-    /** Snapping applies unless it is switched off or Alt is held during the drag. */
-    var snapping = function (event) { return snapOn && !(event && event.altKey); };
+    /** Grid snapping applies unless it is switched off or Alt is held during the drag. */
+    var snapping = function (event) { return gridOn && !(event && event.altKey); };
     var toGrid = function (value) { return Math.round(value / gridStep) * gridStep; };
 
     /** The shift that puts the nearer of two edges (lo, hi) on a grid line. */
@@ -185,6 +189,192 @@
                 : b;
         });
         return box;
+    }
+
+    // ---- snapping to other desks and area edges (T17l) ----------------------------------------------------------------
+    // A dragged desk (or the selection's bounding box) snaps per axis to the best target within OBJECT_SNAP_PX screen
+    // pixels: edges/centres lined up with another desk, edge to edge with a desk beside it, the same gap as between the
+    // two nearest neighbours in the row/column (or centred between two), and the inside edges of the area rectangle it
+    // is in. An object snap wins over the grid on that axis; the grid applies when nothing is in reach. Guide lines show
+    // what it lines up with. Boxes use width units; per axis they are read as { a0, a1 } (that axis) and { b0, b1 }.
+
+    var OBJECTS_KEY = 'ob.planEditor.snapObjects';
+    var OBJECT_SNAP_PX = 6;
+    var SAME = 1e-5; // width units – "the same line" when collecting guides
+    var objectsOn = true;
+
+    /** Object snapping applies unless it is switched off or Alt is held during the drag. */
+    var objectSnapping = function (event) { return objectsOn && !(event && event.altKey); };
+
+    function boxRecord(x0, x1, y0, y1) {
+        return { x0: x0, x1: x1, y0: y0, y1: y1, dot: x1 - x0 < 1e-9 && y1 - y0 < 1e-9 };
+    }
+
+    /** Snap targets for a desk drag: the other placed desks at right angles, and the area rectangles. */
+    function snapTargets(movingDesks, k) {
+        var moving = new Set(movingDesks);
+        var list = [];
+        desks.forEach(function (d) {
+            if (moving.has(d) || !isPlaced(d) || d.pending === 'delete' || !isSquare(d)) {
+                return;
+            }
+            var b = boxOf([d], k);
+            list.push(boxRecord(b.x0, b.x1, b.y0, b.y1));
+        });
+        var rects = [];
+        areas.forEach(function (a) {
+            if (hasShape(a)) {
+                rects.push(boxRecord(a.x, a.x + a.w, a.y * k, (a.y + a.h) * k));
+            }
+        });
+        return { desks: list, areas: rects };
+    }
+
+    /** A box seen along one axis: a0/a1/ac on the snapping axis, b0/b1/bc across it. */
+    function onAxis(box, axis) {
+        return axis === 'x'
+            ? { a0: box.x0, a1: box.x1, ac: (box.x0 + box.x1) / 2, b0: box.y0, b1: box.y1, bc: (box.y0 + box.y1) / 2, dot: box.dot }
+            : { a0: box.y0, a1: box.y1, ac: (box.y0 + box.y1) / 2, b0: box.x0, b1: box.x1, bc: (box.x0 + box.x1) / 2, dot: box.dot };
+    }
+
+    /** Whether two boxes share a row (axis x) / column (axis y): their cross ranges overlap, within the tolerance. */
+    var sameRow = function (m, t, tol) { return m.b0 - tol <= t.b1 && t.b0 <= m.b1 + tol; };
+
+    /** Distance between two boxes across the axis (0 when they overlap) – the nearer target wins a tie. */
+    var crossGap = function (m, t) { return Math.max(0, t.b0 - m.b1, m.b0 - t.b1); };
+
+    /**
+     * The best snap along one axis for the moving box m (already moved by the raw drag), or null: { shift, spacing }
+     * where spacing describes an equal-gap snap for its guides.
+     */
+    function bestAxisSnap(m, targets, areaRects, tol) {
+        var best = null;
+        function offer(shift, dist, spacing) {
+            if (Math.abs(shift) > tol) {
+                return;
+            }
+            if (!best || Math.abs(shift) < Math.abs(best.shift) - 1e-9
+                || (Math.abs(shift) <= Math.abs(best.shift) + 1e-9 && dist < best.dist)) {
+                best = { shift: shift, dist: dist, spacing: spacing || null };
+            }
+        }
+
+        var before = [];
+        var after = [];
+        targets.forEach(function (t) {
+            var d = crossGap(m, t);
+            offer(t.a0 - m.a0, d);
+            offer(t.a1 - m.a1, d);
+            offer(t.ac - m.ac, d);
+            if (sameRow(m, t, tol)) {
+                if (!m.dot && !t.dot) {
+                    offer(t.a1 - m.a0, 0); // edge to edge, right/below of t
+                    offer(t.a0 - m.a1, 0); // edge to edge, left/above of t
+                }
+                if (t.ac < m.ac) {
+                    before.push(t);
+                } else if (t.ac > m.ac) {
+                    after.push(t);
+                }
+            }
+        });
+
+        // Equal spacing in the row: the gap between the two nearest neighbours on one side, or centred between the
+        // nearest neighbour on each side.
+        before.sort(function (p, q) { return q.ac - p.ac; });
+        after.sort(function (p, q) { return p.ac - q.ac; });
+        var l1 = before[0];
+        var r1 = after[0];
+        var l2 = l1 && before.find(function (t) { return t.a1 <= l1.a0 + SAME; });
+        var r2 = r1 && after.find(function (t) { return t.a0 >= r1.a1 - SAME; });
+        if (l1 && l2 && l1.a1 <= m.a0 + tol) {
+            var gapL = l1.a0 - l2.a1;
+            offer(l1.a1 + gapL - m.a0, 0, { gap: gapL, pairs: [[l2, l1], [l1, null]] });
+        }
+        if (r1 && r2 && r1.a0 >= m.a1 - tol) {
+            var gapR = r2.a0 - r1.a1;
+            offer(r1.a0 - gapR - m.a1, 0, { gap: gapR, pairs: [[null, r1], [r1, r2]] });
+        }
+        if (l1 && r1) {
+            var free = r1.a0 - l1.a1 - (m.a1 - m.a0);
+            if (free > 0) {
+                offer(l1.a1 + free / 2 - m.a0, 0, { gap: free / 2, pairs: [[l1, null], [null, r1]] });
+            }
+        }
+
+        // The inside edges of the area rectangle the box's centre is in (not for a lone dot).
+        if (!m.dot) {
+            areaRects.forEach(function (r) {
+                if (m.ac >= r.a0 && m.ac <= r.a1 && m.bc >= r.b0 && m.bc <= r.b1) {
+                    offer(r.a0 - m.a0, 0);
+                    offer(r.a1 - m.a1, 0);
+                }
+            });
+        }
+        return best;
+    }
+
+    /** Guide lines for a snapped axis: every target and area edge that lines up with the moved box, or the equal gaps. */
+    function axisGuides(axis, m, snap, targets, areaRects, tol) {
+        var guides = [];
+        if (snap.spacing) {
+            snap.spacing.pairs.forEach(function (pair) {
+                var p = pair[0] || m;
+                var q = pair[1] || m;
+                // Just outside the row (below it / right of a column), clear of the lined-up edges' guide lines.
+                guides.push({ kind: 'gap', axis: axis, from: p.a1, to: q.a0, at: Math.max(p.b1, q.b1) + tol });
+            });
+            return guides;
+        }
+        [m.a0, m.ac, m.a1].forEach(function (v, i) {
+            if (i === 1 && m.dot) {
+                return; // a dot's edges and centre are the same line
+            }
+            var from = m.b0;
+            var to = m.b1;
+            var hit = false;
+            targets.forEach(function (t) {
+                var lined = i === 1 ? Math.abs(t.ac - v) < SAME
+                    : Math.abs((i === 0 ? t.a0 : t.a1) - v) < SAME
+                        || (!m.dot && !t.dot && sameRow(m, t, tol) && Math.abs((i === 0 ? t.a1 : t.a0) - v) < SAME);
+                if (lined) {
+                    hit = true;
+                    from = Math.min(from, t.b0);
+                    to = Math.max(to, t.b1);
+                }
+            });
+            if (!m.dot && i !== 1) {
+                areaRects.forEach(function (r) {
+                    var inside = m.ac >= r.a0 && m.ac <= r.a1 && m.bc >= r.b0 && m.bc <= r.b1;
+                    if (inside && Math.abs((i === 0 ? r.a0 : r.a1) - v) < SAME) {
+                        hit = true;
+                        from = Math.min(from, r.b0);
+                        to = Math.max(to, r.b1);
+                    }
+                });
+            }
+            if (hit) {
+                guides.push({ kind: 'line', axis: axis, at: v, from: from, to: to });
+            }
+        });
+        return guides;
+    }
+
+    /** Snaps one axis of the moving box: objects first, else the grid. Returns { shift, guides }. */
+    function snapAxis(axis, box, event, tol, targets) {
+        var m = onAxis(box, axis);
+        if (objectSnapping(event)) {
+            var list = targets.desks.map(function (t) { return onAxis(t, axis); });
+            var rects = targets.areas.map(function (r) { return onAxis(r, axis); });
+            var snap = bestAxisSnap(m, list, rects, tol);
+            if (snap) {
+                var moved = onAxis(axis === 'x'
+                    ? boxRecord(box.x0 + snap.shift, box.x1 + snap.shift, box.y0, box.y1)
+                    : boxRecord(box.x0, box.x1, box.y0 + snap.shift, box.y1 + snap.shift), axis);
+                return { shift: snap.shift, guides: axisGuides(axis, moved, snap, list, rects, tol) };
+            }
+        }
+        return { shift: snapping(event) ? edgeShift(m.a0, m.a1) : 0, guides: [] };
     }
 
     // Existing shapes give the default size of the next "Draw as shape".
@@ -1216,6 +1406,39 @@
     gridLayer.setAttribute('data-testid', 'plan-grid');
     stage.insertBefore(gridLayer, stage.querySelector('.ob-plan-image').nextSibling);
 
+    var guideLayer = document.createElement('div');
+    guideLayer.className = 'ob-plan-guides';
+    guideLayer.setAttribute('aria-hidden', 'true');
+    guideLayer.setAttribute('data-testid', 'plan-guides');
+    stage.appendChild(guideLayer);
+
+    /**
+     * Draws the snap guides of a desk drag (T17l): 'line' = lined-up edges/centres or an area edge, 'gap' = an equal gap.
+     * Guides are in width units; k converts y to fractions of the image height.
+     */
+    function drawGuides(guides, k) {
+        guideLayer.textContent = '';
+        guides.forEach(function (g) {
+            var el = document.createElement('span');
+            var vertical = (g.kind === 'line') === (g.axis === 'x'); // a line across x is vertical, a gap along x horizontal
+            el.className = 'ob-plan-guide ' + (g.kind === 'gap' ? 'ob-plan-guide-gap ' : '') + (vertical ? 'is-vertical' : 'is-horizontal');
+            el.setAttribute('data-testid', 'plan-guide-' + g.kind);
+            var lo = Math.min(g.from, g.to);
+            var len = Math.abs(g.to - g.from);
+            if (g.axis === 'x') {
+                // line: x = at, from/to along y – gap: from/to along x, at y
+                el.style.left = pct(g.kind === 'line' ? g.at : lo);
+                el.style.top = pct((g.kind === 'line' ? lo : g.at) / k);
+                el.style[g.kind === 'line' ? 'height' : 'width'] = pct(g.kind === 'line' ? len / k : len);
+            } else {
+                el.style.top = pct((g.kind === 'line' ? g.at : lo) / k);
+                el.style.left = pct(g.kind === 'line' ? lo : g.at);
+                el.style[g.kind === 'line' ? 'width' : 'height'] = pct(g.kind === 'line' ? len : len / k);
+            }
+            guideLayer.appendChild(el);
+        });
+    }
+
     /** Sizes the drawn grid to the current zoom; too dense lines are thinned out to every 2nd, 4th, … line. */
     function updateGrid() {
         var rect = stage.getBoundingClientRect();
@@ -1249,11 +1472,19 @@
     }
 
     function setSnap(on, store) {
-        snapOn = on;
+        gridOn = on;
         snapToggle.checked = on;
         gridSelect.disabled = !on;
         if (store) {
             remember(SNAP_KEY, on ? '1' : '0');
+        }
+    }
+
+    function setObjects(on, store) {
+        objectsOn = on;
+        objectsToggle.checked = on;
+        if (store) {
+            remember(OBJECTS_KEY, on ? '1' : '0');
         }
     }
 
@@ -1424,6 +1655,7 @@
     });
     saveShortcut.addEventListener('click', function () { submitLayout(); });
     snapToggle.addEventListener('change', function () { setSnap(snapToggle.checked, true); });
+    objectsToggle.addEventListener('change', function () { setObjects(objectsToggle.checked, true); });
     gridSelect.addEventListener('change', function () { setGridStep(parseFloat(gridSelect.value), true); });
     alignPanel.addEventListener('click', function (event) {
         var button = event.target instanceof Element ? event.target.closest('[data-ob-align]') : null;
@@ -1651,7 +1883,8 @@
             var k = planRatio();
             // The selection snaps by its bounding box – only when no desk in it is rotated off the right angles.
             var box = movingDesks.every(isSquare) ? boxOf(movingDesks, k) : null;
-            drag = { kind: 'desk', item: desk, start: p, moving: moving, box: box, k: k, moved: false, id: event.pointerId };
+            var targets = box ? snapTargets(movingDesks, k) : null;
+            drag = { kind: 'desk', item: desk, start: p, moving: moving, box: box, targets: targets, k: k, moved: false, id: event.pointerId };
             marker.setPointerCapture(event.pointerId);
             event.preventDefault();
             return;
@@ -1716,12 +1949,20 @@
         if (drag.kind === 'desk') {
             var dx = p.x - drag.start.x;
             var dy = p.y - drag.start.y;
-            if (drag.box && snapping(event)) {
-                dx += edgeShift(drag.box.x0 + dx, drag.box.x1 + dx);
+            var guides = [];
+            if (drag.box) {
+                // Per axis: a nearby desk or area edge first, else the grid (T17l). Tolerance in screen pixels.
                 var du = dy * drag.k;
-                du += edgeShift(drag.box.y0 + du, drag.box.y1 + du);
+                var tol = OBJECT_SNAP_PX / Math.max(1, stage.getBoundingClientRect().width);
+                var moved = boxRecord(drag.box.x0 + dx, drag.box.x1 + dx, drag.box.y0 + du, drag.box.y1 + du);
+                var sx = snapAxis('x', moved, event, tol, drag.targets);
+                var sy = snapAxis('y', moved, event, tol, drag.targets);
+                dx += sx.shift;
+                du += sy.shift;
                 dy = du / drag.k;
+                guides = sx.guides.concat(sy.guides);
             }
+            drawGuides(guides, drag.k);
             drag.moving.forEach(function (m) {
                 m.desk.x = round(clamp(m.x + dx, 0, 1));
                 m.desk.y = round(clamp(m.y + dy, 0, 1));
@@ -1785,6 +2026,7 @@
         var finished = drag;
         drag = null;
         showGrid(event, false);
+        drawGuides([], 1);
         if (finished.kind === 'add') {
             finished.draft.remove();
             lastDragEnd = Date.now();
@@ -2128,13 +2370,16 @@
     }
     var storedSnap = null;
     var storedGrid = null;
+    var storedObjects = null;
     try {
         storedSnap = window.localStorage.getItem(SNAP_KEY);
         storedGrid = window.localStorage.getItem(GRID_KEY);
+        storedObjects = window.localStorage.getItem(OBJECTS_KEY);
     } catch (e) {
         // storage blocked – snapping on with the default grid
     }
     setSnap(storedSnap !== '0', false);
+    setObjects(storedObjects !== '0', false);
     setGridStep(storedGrid ? parseFloat(storedGrid) : parseFloat(gridSelect.value), false);
     renderAreaOptions();
     renderSaveShortcut();
