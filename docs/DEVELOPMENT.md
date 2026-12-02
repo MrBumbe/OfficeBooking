@@ -91,7 +91,10 @@ in other environments the friendly `/Error` page with the correlation id that is
   Against a deployed server with a real AD account: `./scripts/screenshot.ps1 -BaseUrl https://<host>
   -Credential (Get-Credential) [-HostMap '<host>=127.0.0.1:<tunnel port>']`.
 - README images live in [`docs/images/`](images/) (committed). They must show **fictional data only** – never a real
-  name, username, domain or server. They were taken from a copy of the dev database (`officebooking_demo`, created with
+  name, username, domain or server. They are taken from a copy of the dev database (`officebooking_demo`, created with
   `CREATE DATABASE ... TEMPLATE officebooking`) with fictional people and bookings added, a 1280×860 viewport at 1.5×
   scale (mobile: 390×844 at 2×), and the development-only impersonation banner and environment badge hidden.
   Retake an image when the page it shows changes noticeably; keep the file names so the README links stay valid.
+- The maintainer's helper for this lives in the git-ignored `.local/readme-screenshots/` (`take.ps1` recreates the
+  demo database, starts the app, writes all images to `docs/images/` and stops the app;
+  `-Only <name>,<name>` retakes single images, `-OutDir` writes elsewhere for a dry run).

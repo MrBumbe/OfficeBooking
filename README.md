@@ -91,3 +91,7 @@ dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 – with 
 
 Developed with AI assistance (Claude Code); the working agreement for those sessions is in [CLAUDE.md](CLAUDE.md).
 All names, sites and accounts in the screenshots and docs are fictional.
+
+## License
+
+[MIT](LICENSE). Bundled front-end libraries keep their own licenses (see `src/OfficeBooking.Web/wwwroot/lib`).

@@ -30,7 +30,7 @@ extended over time.
    `docs/DEVELOPMENT.md` for run instructions, `docs/DATABASE.md` for schema changes).
    **Keep `README.md` current**: it is the public front page – add/adjust a highlight for a new user-visible
    feature, and retake a screenshot in `docs/images/` when its page changes noticeably (fictional data only –
-   see `docs/DEVELOPMENT.md` → Screenshots). Keep it short and scannable; details belong in `docs/`, linked
+   `./.local/readme-screenshots/take.ps1 [-Only <name>]`, see `docs/DEVELOPMENT.md` → Screenshots). Keep it short and scannable; details belong in `docs/`, linked
    from the README.
 6. Tick the task `[x]` in `TODO.md` (add follow-up tasks discovered on the way).
 7. Update `.local/SESSION.md` handover notes (what was done, anything the next task needs, local state
