@@ -6,11 +6,17 @@ namespace OfficeBooking.Infrastructure.Security.Directory;
 internal sealed class FakeDirectoryService : IDirectoryService
 {
     private readonly Dictionary<string, FakeDirectoryAccount> _accounts;
+    private readonly TimeSpan _groupMemberLookupDelay;
 
     public FakeDirectoryService()
         : this(FakeDirectoryAccounts.All)
     {
     }
+
+    /// <summary>The fictional accounts plus <paramref name="generatedUsers"/> generated scale accounts (T25).</summary>
+    public FakeDirectoryService(int generatedUsers, TimeSpan groupMemberLookupDelay)
+        : this(FakeDirectoryAccounts.All.Concat(FakeDirectoryAccounts.Generated(generatedUsers))) =>
+        _groupMemberLookupDelay = groupMemberLookupDelay;
 
     public FakeDirectoryService(IEnumerable<FakeDirectoryAccount> accounts) =>
         _accounts = accounts.ToDictionary(a => a.ObjectSid, StringComparer.OrdinalIgnoreCase);
@@ -32,19 +38,24 @@ internal sealed class FakeDirectoryService : IDirectoryService
     }
 
     /// <summary>Accounts listing the group; <c>Domain Users</c> = every account. <c>null</c> for an unknown group.</summary>
-    public Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>?> GetGroupMemberSidsAsync(string groupName, CancellationToken cancellationToken = default)
     {
+        if (_groupMemberLookupDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(_groupMemberLookupDelay, cancellationToken).ConfigureAwait(false);
+        }
+
         var name = Domain.Users.RoleGroupMapping.NormalizeGroupName(groupName);
         if (!FakeDirectoryAccounts.Groups.Concat(_accounts.Values.SelectMany(a => a.Groups))
                 .Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
         {
-            return Task.FromResult<IReadOnlyList<string>?>(null);
+            return null;
         }
 
         var everyone = string.Equals(name, FakeDirectoryAccounts.DomainUsersGroup, StringComparison.OrdinalIgnoreCase);
-        return Task.FromResult<IReadOnlyList<string>?>(
+        return
             [.. _accounts.Values
                 .Where(a => everyone || a.Groups.Any(g => string.Equals(g, name, StringComparison.OrdinalIgnoreCase)))
-                .Select(a => a.ObjectSid.ToUpperInvariant())]);
+                .Select(a => a.ObjectSid.ToUpperInvariant())];
     }
 }

@@ -191,6 +191,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `objectSid`; returns nothing and backs off 5 min when the machine is not domain-joined or no DC answers) and
   `FakeDirectoryService` (fictional `FakeDirectoryAccounts`, shared with the dev seeder). Selected by `Directory:Provider`
   (`ActiveDirectory` default, `Fake` only in Development/Testing – startup guard); optional `Directory:Domain`.
+  Every provider is wrapped in `CachingDirectoryService` (T25, ADR-060): group members cached per server for
+  `Directory:GroupMemberCacheDuration` (5 min), one shared call per group. The Fake provider can add the generated
+  scale accounts of `scripts/perf-db.ps1` (`Directory:FakeGeneratedUsers`, ADR-060).
 - `Logging/` (T08, ADR-026): `SystemLogSink` (Serilog `IBatchedLogEventSink`) + `SystemLogEventMapper` (provider-neutral:
   `LogProperties` → columns, rest → JSON) + `ISystemLogWriter`, implemented by `Persistence/PostgreSql/PostgreSqlSystemLogWriter`
   (binary `COPY`, own data source without logging). `WriteTo.SystemLogDatabase(configuration)` wires it up from

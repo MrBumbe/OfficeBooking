@@ -692,11 +692,19 @@
   - Follow-ups found: lab redeploy to exercise the installer changes (owner's go-ahead); gMSA path not exercised in the
     lab yet; shared Data Protection key store before running several servers (backlog).
 
-- [ ] **T25 – Scale & performance check** *(deps: T17, T21)*
+- [x] **T25 – Scale & performance check** *(deps: T17, T21)*
   - Seed generator (5 sites, 2,000 desks, 5,000 users, 1 year bookings); check slow queries, add indexes,
     paging everywhere; document results.
   - Include the site people page (T17n): AD group member lookup per page view for large groups (Domain Users) – add a
     short cache if slow.
+  - Done 2026-12-02 (ADR-060, docs/PERFORMANCE.md): `scripts/perf-db.ps1` + `scripts/perf/seed-large.sql` (separate DB,
+    ~338k bookings, 355k audit, 1M logs), `scripts/perf/measure.ps1` (34 pages). Fixes: attendance per-person table and
+    team page people paged (100), "only few or no days" filter; AD group members cached 5 min (`CachingDirectoryService`,
+    `Directory:GroupMemberCacheDuration`). No new indexes needed; slowest page = dashboard all sites/366 days 0.3 s.
+    Fake directory: `Directory:FakeGeneratedUsers`, `FakeGroupMemberLookupDelay`. Screenshot tool: URLs with `=` in the
+    query string fixed.
+  - Follow-ups: load test with concurrent users + real AD latency in the lab; SQL aggregation for the dashboard only if
+    data grows ~10x.
 
 ## Backlog (future – not scheduled)
 

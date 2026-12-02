@@ -82,6 +82,19 @@ Needs Node.js; the first run installs `playwright-core` from `scripts/screenshot
 page logs a console error or a sub-resource (CSS/JS/font) fails; a page's own intended 404/403 status is ignored.
 `/Dev/StyleGuide` shows every shared component and can post a demo status message (toast).
 
+## Scale & performance check (T25)
+
+```powershell
+./scripts/perf-db.ps1 reset                         # separate DB officebooking_perf: 5 sites, 2,000 desks, 5,000 users, ~1 year of bookings
+./scripts/perf-db.ps1 env | Invoke-Expression        # point the app at it (no dev seed, generated fake AD accounts)
+dotnet run -c Release --project src/OfficeBooking.Web
+./scripts/perf/measure.ps1 [-Filter dashboard] [-Runs 10] [-CsvPath screenshots/perf.csv]
+./scripts/perf-db.ps1 drop
+```
+
+Method, results and findings: [PERFORMANCE.md](PERFORMANCE.md). `$env:Directory__FakeGroupMemberLookupDelay = '00:00:01.5'`
+simulates a slow AD group query.
+
 ## Running
 
 ```powershell

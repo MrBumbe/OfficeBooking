@@ -15,6 +15,7 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, rules, per-task security checklist |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema, ERD, constraints, migrations, seed data |
 | [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run tests |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Scale & performance check: large fictional data set, measured page times, findings |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | IIS deployment guide: requirements, AD/gMSA, database roles, install, updates, protecting the configuration, admin recovery, feature settings |
 | [TODO.md](TODO.md) | Task plan |
 | [CLAUDE.md](CLAUDE.md) | Working agreement for AI-assisted development sessions |

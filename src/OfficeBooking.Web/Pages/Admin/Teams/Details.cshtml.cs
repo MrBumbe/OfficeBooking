@@ -17,6 +17,19 @@ public class DetailsModel(ITeamAdminService service) : PageModel
 {
     public TeamDetails Team { get; private set; } = null!;
 
+    /// <summary>Page of the people list (T25: a team with a large AD group can resolve to thousands of people).</summary>
+    [BindProperty(SupportsGet = true, Name = "p")]
+    public int PageNumber { get; set; } = 1;
+
+    /// <summary>People per page.</summary>
+    public const int PageSize = 100;
+
+    public int PageCount => Team is null || Team.People.Count == 0 ? 1 : (Team.People.Count + PageSize - 1) / PageSize;
+
+    /// <summary>The people of the current page.</summary>
+    public IEnumerable<TeamPerson> ShownPeople =>
+        Team.People.Skip((Math.Clamp(PageNumber, 1, PageCount) - 1) * PageSize).Take(PageSize);
+
     public RenameInput Rename { get; set; } = new();
 
     public ManagerInput Manager { get; set; } = new();

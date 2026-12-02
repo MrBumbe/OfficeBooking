@@ -75,7 +75,7 @@
             else
             {
                 <ul class="list-group list-group-flush" data-testid="team-people">
-                    @foreach (var person in t.People)
+                    @foreach (var person in Model.ShownPeople)
                     {
                         var teams = person.OtherTeams.Prepend(t.DisplayName).ToList();
                         <li class="list-group-item" data-testid="team-person" data-user-id="@person.UserId">
@@ -99,6 +99,21 @@
                         </li>
                     }
                 </ul>
+                @if (Model.PageCount > 1)
+                {
+                    var current = Math.Clamp(Model.PageNumber, 1, Model.PageCount);
+                    <nav aria-label="People pages" class="card-footer py-2" data-testid="team-people-pager">
+                        <ul class="pagination pagination-sm justify-content-center mb-0">
+                            <li class="page-item@(current <= 1 ? " disabled" : "")">
+                                <a class="page-link" asp-page="Details" asp-route-id="@t.Id" asp-route-p="@(current - 1)">Previous</a>
+                            </li>
+                            <li class="page-item active" aria-current="page"><span class="page-link" data-testid="team-people-page">@current / @Model.PageCount</span></li>
+                            <li class="page-item@(current >= Model.PageCount ? " disabled" : "")">
+                                <a class="page-link" asp-page="Details" asp-route-id="@t.Id" asp-route-p="@(current + 1)" data-testid="next-page">Next</a>
+                            </li>
+                        </ul>
+                    </nav>
+                }
             }
         </div>
     </div>
@@ -169,7 +184,7 @@
                         <button type="submit" class="btn btn-primary" data-testid="team-add-group-submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add</button>
                     </div>
                     <span asp-validation-for="AddGroup.GroupName" class="invalid-feedback d-block"></span>
-                    <p class="small text-body-secondary mt-2 mb-0">Members who have opened the app once count. Changes in AD reach the group manager within 10 minutes.</p>
+                    <p class="small text-body-secondary mt-2 mb-0">Members who have opened the app once count. Changes in AD reach the group manager within 15 minutes.</p>
                 </form>
             }
         </div>

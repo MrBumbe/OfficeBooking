@@ -17,7 +17,9 @@ const baseUrl = (args['base-url'] ?? 'http://localhost:5094').replace(/\/$/, '')
 const outDir = path.resolve(args.out ?? 'screenshots');
 const channel = args.channel ?? 'msedge';
 const pages = (args.pages ?? 'home=/').split(',').map(p => {
-  const [name, url] = p.includes('=') ? p.split('=') : [p.replace(/\W+/g, '_') || 'home', p];
+  // Split on the first '=' only: the URL may carry a query string with more of them.
+  const eq = p.indexOf('=');
+  const [name, url] = eq > 0 && !p.startsWith('/') ? [p.slice(0, eq), p.slice(eq + 1)] : [p.replace(/\W+/g, '_') || 'home', p];
   return { name: name.trim(), url: url.trim() };
 });
 

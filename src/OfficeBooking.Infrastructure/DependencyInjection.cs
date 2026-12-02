@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -118,13 +119,15 @@ public static class DependencyInjection
                     $"Development or {TestingEnvironment} (current environment: '{environment.EnvironmentName}').");
             }
 
-            services.AddSingleton<IDirectoryService>(_ => new FakeDirectoryService());
+            AddCached(_ => new FakeDirectoryService(options.FakeGeneratedUsers, options.FakeGroupMemberLookupDelay));
         }
         else if (string.Equals(options.Provider, DirectoryProviders.ActiveDirectory, StringComparison.OrdinalIgnoreCase))
         {
             if (OperatingSystem.IsWindows())
             {
-                services.AddSingleton<IDirectoryService, ActiveDirectoryDirectoryService>();
+                AddCached(sp => OperatingSystem.IsWindows()
+                    ? ActivatorUtilities.CreateInstance<ActiveDirectoryDirectoryService>(sp)
+                    : new UnavailableDirectoryService());
             }
             else
             {
@@ -136,6 +139,14 @@ public static class DependencyInjection
             throw new InvalidOperationException(
                 $"Directory provider '{options.Provider}' is not supported (setting '{DirectoryOptions.SectionName}:Provider'). " +
                 $"Supported: '{DirectoryProviders.ActiveDirectory}', '{DirectoryProviders.Fake}' (Development/{TestingEnvironment} only).");
+        }
+
+        // Group members are cached (T25); the other calls are cached with the signed-in user or are rare.
+        void AddCached(Func<IServiceProvider, IDirectoryService> directory)
+        {
+            services.AddMemoryCache();
+            services.AddSingleton<IDirectoryService>(sp => new CachingDirectoryService(
+                directory(sp), sp.GetRequiredService<IMemoryCache>(), options.GroupMemberCacheDuration));
         }
     }
 

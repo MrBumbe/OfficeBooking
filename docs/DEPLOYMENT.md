@@ -287,6 +287,7 @@ Without access to the server, nobody can become Global Admin – by design.
 | Kerberos not used (NTLM in event 4624) | SPN missing or duplicate (`setspn -Q HTTP/booking.company.example`), gMSA without `useAppPoolCredentials` (re-run installer), clock skew. `klist` on the client shows the `HTTP/` ticket. |
 | 403 "Access denied" for a user | No booking access to any site (Admin → Site bookings → who can book) or the page needs an admin role. Role changes need up to 10 minutes. |
 | No Admin menu for a member of the Global Admin group | Group name in the configuration (start-up log), nested group membership via LDAP, `Directory:Domain`, 10-minute cache. |
+| A new AD group member is missing on the people / team / attendance pages | Group members are cached per server for `Directory:GroupMemberCacheDuration` (default 5 minutes; Group Managers' rights up to 15 minutes). |
 | Log says `Reference data check failed …` | The database was not reachable at start-up; the app retries. Built-in policy defaults apply meanwhile. |
 
 ## 11. HTTP headers (IIS)

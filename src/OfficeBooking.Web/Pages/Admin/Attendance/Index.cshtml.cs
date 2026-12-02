@@ -31,6 +31,28 @@ public class IndexModel(IAttendanceQueries queries, IProfileService profile) : P
     [BindProperty(SupportsGet = true, Name = "to")]
     public DateOnly? To { get; set; }
 
+    /// <summary>Page of the per-person table (T25: a site-wide report can list thousands of people).</summary>
+    [BindProperty(SupportsGet = true, Name = "p")]
+    public int PageNumber { get; set; } = 1;
+
+    /// <summary>Show only people with few or no booked days in the per-person table.</summary>
+    [BindProperty(SupportsGet = true, Name = "low")]
+    public bool LowOnly { get; set; }
+
+    /// <summary>People per page of the per-person table.</summary>
+    public const int PageSize = 100;
+
+    /// <summary>People listed in the "few or no booked days" card; the rest are reached through <see cref="LowOnly"/>.</summary>
+    public const int LowPreviewCount = 10;
+
+    /// <summary>The people of the per-person table on this page (after the <see cref="LowOnly"/> filter).</summary>
+    public IReadOnlyList<AttendancePerson> ShownPeople { get; private set; } = [];
+
+    /// <summary>People in the per-person table over all pages (after the <see cref="LowOnly"/> filter).</summary>
+    public int ShownPeopleCount { get; private set; }
+
+    public int PageCount => ShownPeopleCount == 0 ? 1 : (ShownPeopleCount + PageSize - 1) / PageSize;
+
     /// <summary>Sites the user may see attendance for (site picker).</summary>
     public IReadOnlyList<AttendanceSite> Sites { get; private set; } = [];
 
@@ -68,7 +90,24 @@ public class IndexModel(IAttendanceQueries queries, IProfileService profile) : P
         }
 
         Report = result.Value!;
+        var people = LowOnly ? Report.People.Where(p => p.Level != AttendanceLevel.Normal).ToList() : Report.People;
+        ShownPeopleCount = people.Count;
+        PageNumber = Math.Clamp(PageNumber, 1, PageCount);
+        ShownPeople = [.. people.Skip((PageNumber - 1) * PageSize).Take(PageSize)];
         return Page();
+    }
+
+    /// <summary>Route values of the current report for another page of the per-person table.</summary>
+    public Dictionary<string, string> RouteForPage(int page, bool? lowOnly = null)
+    {
+        var values = Report is null ? [] : RouteFor(Report.From, Report.To);
+        values["p"] = page.ToString(CultureInfo.InvariantCulture);
+        if (lowOnly ?? LowOnly)
+        {
+            values["low"] = "true";
+        }
+
+        return values;
     }
 
     /// <summary>Period shortcuts in whole months, relative to the site's today.</summary>

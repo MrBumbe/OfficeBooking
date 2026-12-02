@@ -202,12 +202,14 @@
     </div>
 }
 
-@if (report.LowAttendance.Count > 0)
+@{ var low = report.LowAttendance; }
+@if (low.Count > 0)
 {
     <div class="card mb-4 border-warning-subtle" data-testid="attendance-low">
-        <div class="card-header fw-semibold"><i class="bi bi-person-dash" aria-hidden="true"></i> Few or no booked days</div>
+        <div class="card-header fw-semibold"><i class="bi bi-person-dash" aria-hidden="true"></i> Few or no booked days
+            <span class="badge text-bg-warning ms-1" data-testid="attendance-low-count">@low.Count.ToString("N0", inv)</span></div>
         <ul class="list-group list-group-flush">
-            @foreach (var person in report.LowAttendance)
+            @foreach (var person in low.Take(IndexModel.LowPreviewCount))
             {
                 <li class="list-group-item d-flex flex-wrap justify-content-between gap-2" data-testid="low-person">
                     <span class="min-w-0">
@@ -230,11 +232,35 @@
                 </li>
             }
         </ul>
+        @if (low.Count > IndexModel.LowPreviewCount)
+        {
+            <div class="card-footer small">
+                <a asp-all-route-data="@Model.RouteForPage(1, lowOnly: true)" data-testid="attendance-low-all">
+                    Show all @low.Count.ToString("N0", inv) in the table <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                </a>
+            </div>
+        }
     </div>
 }
 
 <div class="card mb-4" data-testid="attendance-people">
-    <div class="card-header fw-semibold"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Per person and month</div>
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2" id="people">
+        <span class="fw-semibold"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Per person and month</span>
+        @if (report.People.Count > 0)
+        {
+            <span class="small">
+                @if (Model.LowOnly)
+                {
+                    <span class="badge text-bg-warning" data-testid="attendance-low-filter">Only few or no days</span>
+                    <a asp-all-route-data="@Model.RouteForPage(1, lowOnly: false)" data-testid="attendance-low-clear">Show everyone</a>
+                }
+                else if (low.Count > 0)
+                {
+                    <a asp-all-route-data="@Model.RouteForPage(1, lowOnly: true)" data-testid="attendance-low-only">Only few or no days</a>
+                }
+            </span>
+        }
+    </div>
     @if (report.People.Count == 0)
     {
         <div class="card-body small text-body-secondary" data-testid="attendance-empty">
@@ -262,7 +288,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var person in report.People)
+                    @foreach (var person in Model.ShownPeople)
                     {
                         <tr data-testid="person-row" data-user-id="@person.UserId">
                             <td class="ob-attendance-person">
@@ -306,6 +332,21 @@
                 </tfoot>
             </table>
         </div>
+    }
+    @if (Model.PageCount > 1)
+    {
+        <nav aria-label="People pages" class="card-body border-top py-2" data-testid="attendance-pager">
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                <li class="page-item@(Model.PageNumber <= 1 ? " disabled" : "")">
+                    <a class="page-link" asp-all-route-data="@Model.RouteForPage(Model.PageNumber - 1)" asp-fragment="people">Previous</a>
+                </li>
+                <li class="page-item active" aria-current="page"><span class="page-link" data-testid="attendance-page">@Model.PageNumber / @Model.PageCount</span></li>
+                <li class="page-item@(Model.PageNumber >= Model.PageCount ? " disabled" : "")">
+                    <a class="page-link" asp-all-route-data="@Model.RouteForPage(Model.PageNumber + 1)" asp-fragment="people" data-testid="next-page">Next</a>
+                </li>
+            </ul>
+            <p class="small text-body-secondary text-center mb-0 mt-1">@Model.ShownPeopleCount.ToString("N0", inv) people, @IndexModel.PageSize per page</p>
+        </nav>
     }
     <div class="card-footer small text-body-secondary">
         A booked day is a day with an own booking on this site that is not cancelled, on a day the site's booking policy

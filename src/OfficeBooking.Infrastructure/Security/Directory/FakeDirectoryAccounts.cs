@@ -66,4 +66,23 @@ internal static class FakeDirectoryAccounts
     ];
 
     public static IEnumerable<FakeDirectoryAccount> Seeded => All.Where(a => a.HomeSiteCode is not null);
+
+    /// <summary>
+    /// Generated accounts of the scale data set (T25, <c>scripts/perf/seed-large.sql</c>): <c>perf.user0001</c>… with SID
+    /// suffix 200000 + n, home site <c>PERF1</c>…<c>PERF5</c> round robin and the site's group <c>OB-Perf-PERFn-Staff</c>.
+    /// Not seeded by the dev seeder – the perf script inserts the matching users.
+    /// </summary>
+    public static IEnumerable<FakeDirectoryAccount> Generated(int count) =>
+        Enumerable.Range(1, Math.Max(0, count)).Select(i =>
+        {
+            var site = "PERF" + (((i - 1) % 5) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var number = i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+            return new FakeDirectoryAccount(
+                SidPrefix + (200000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "perf.user" + number,
+                "Perf User " + number,
+                "Perf Site " + site[4..],
+                null,
+                ["OB-Perf-" + site + "-Staff"]);
+        });
 }

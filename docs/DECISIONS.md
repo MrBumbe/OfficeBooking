@@ -1368,6 +1368,32 @@ a full guide, and the reference data a fresh production database needs. The dev 
 it. Running several servers needs a shared Data Protection key store first (follow-up). The gMSA path is implemented
 and documented but not yet exercised in the lab (lab uses ApplicationPoolIdentity).
 
+## ADR-060 – Scale check: paged people lists, AD group member cache (T25)
+
+**Context.** T25 checks the app with 5 sites, 2,000 desks, 5,000 users and a year of bookings (~338,000), 355,000 audit
+rows and 1,000,000 log rows. Results and method: [PERFORMANCE.md](PERFORMANCE.md).
+
+**Decision.**
+- **Scale data set** in a separate database (`scripts/perf-db.ps1`, `scripts/perf/seed-large.sql` – raw SQL, fictional,
+  never against the dev or a production database) and a page timer (`scripts/perf/measure.ps1`). The fake directory
+  can add matching generated accounts (`Directory:FakeGeneratedUsers`) and simulate a slow group query
+  (`Directory:FakeGroupMemberLookupDelay`) – both Fake provider only (Development/Testing).
+- **Paging of lists that grow with people:** attendance per-person table 100 per page (`p`) plus the filter "only few or
+  no days" (`low=true`); the warning card shows the 10 lowest. Team page people 100 per page. The figures (totals, teams,
+  months) are still computed over everyone; paging is presentation only (the report is computed in memory anyway).
+  The printable monthly report stays unpaged (it is meant for print / PDF).
+- **AD group member cache:** `CachingDirectoryService` decorates every directory provider and caches
+  `GetGroupMemberSidsAsync` per server for `Directory:GroupMemberCacheDuration` (default **5 minutes**, 0 = off).
+  Concurrent lookups of the same group share one directory call; `null` (unknown group / directory unavailable) is not
+  cached. Other directory calls are not cached here (the signed-in user's groups are cached with the user, ADR-024).
+- **No new indexes:** every measured query is served by existing indexes or is a retention-bounded scan (logs text
+  search, audit user filter, guest anonymisation) under 0.2 s. The year-long all-sites dashboard (0.3 s) keeps its
+  portable in-memory aggregation (ADR-052).
+
+**Consequences.** A change of AD group membership reaches the people page, team pages and attendance within 5 minutes
+and a Group Manager's rights within 15 minutes (group cache + `Identity:UserCacheDuration`). Several servers each keep
+their own cache. Load tests (many concurrent users) and real AD latency remain to be checked in the lab.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
