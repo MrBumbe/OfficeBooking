@@ -726,6 +726,14 @@
 - Outbox dispatcher → Microsoft Graph (Outlook calendar events), Teams notifications.
 - QR-code check-in + auto-release of no-shows.
 - Meeting room booking (ResourceType = MeetingRoom, capacity).
+- **Investigate:** show availability of the domain's conference rooms (Exchange room mailboxes). AD/LDAP only lists
+  rooms + capacity (`msExchRecipientDisplayType` = 7, `msExchResourceCapacity`); free/busy must come from Exchange –
+  Microsoft Graph `getSchedule` + `/places/microsoft.graph.room` (Exchange Online; app registration + certificate,
+  `Calendars.ReadBasic`, scoped to room mailboxes via an application access policy) or EWS `GetUserAvailability`
+  (on-prem; EWS in Exchange Online is being retired from Oct 2026). Sketch: `IRoomAvailabilityProvider` in Application,
+  adapter in Infrastructure, read-only free/busy (no subjects/attendees), short cache. Open questions for the owner:
+  Exchange Online / on-prem / hybrid? rooms exist as room mailboxes? view only or also book? link rooms to
+  sites/buildings/floor plans?
 - `reporting` schema views + read-only role for Power BI.
 - Localization (UI language per user).
 - Favourite desks / recurring bookings (booking for a colleague/guest: T17m).
