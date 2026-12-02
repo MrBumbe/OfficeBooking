@@ -15,7 +15,7 @@ integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreS
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, rules, per-task security checklist |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema, ERD, constraints, migrations, seed data |
 | [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run tests |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Server settings per feature (full IIS guide: T24) |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | IIS deployment guide: requirements, AD/gMSA, database roles, install, updates, protecting the configuration, admin recovery, feature settings |
 | [TODO.md](TODO.md) | Task plan |
 | [CLAUDE.md](CLAUDE.md) | Working agreement for AI-assisted development sessions |
 
@@ -85,7 +85,7 @@ Retention (T20): a daily cleanup (section `Retention`) deletes old `system_logs`
 anonymises old guest names; Global Admins edit the periods under Administration → System settings.
 Monthly report e-mail (T30): off by default. Users opt in on Administration → Monthly report; the server needs an SMTP
 server. How to configure it (server file `appsettings.Email.json`, settings, typical setups, trying it locally):
-[docs/DEPLOYMENT.md → Monthly report e-mail (SMTP)](docs/DEPLOYMENT.md#monthly-report-e-mail-smtp).
+[docs/DEPLOYMENT.md → Monthly report e-mail (SMTP)](docs/DEPLOYMENT.md#12-monthly-report-e-mail-smtp).
 `GET /Dev/Throw` (Development/Testing) throws a test exception; in Development the developer exception page is shown,
 in other environments the friendly `/Error` page with the correlation id that is stored with the log entry:
 
@@ -96,6 +96,8 @@ in other environments the friendly `/Error` page with the correlation id that is
 ## Deployment (IIS)
 
 ```powershell
+# once, by the DBA (psql as superuser): database, migration owner role, DML-only app role
+psql -h db01.company.example -U postgres -d postgres -f deploy/New-OfficeBookingDatabase.sql
 ./deploy/New-OfficeBookingPackage.ps1   # -> artifacts/package.zip (app + efbundle.exe + installer)
 # on the server, as administrator, from the unzipped package:
 .\Install-OfficeBooking.ps1 -HostName officebooking.company.example -PfxPath .\officebooking.pfx `
@@ -105,7 +107,9 @@ in other environments the friendly `/Error` page with the correlation id that is
 The installer is idempotent (re-run it to update the app or change settings), asks for the passwords and the Global
 Admin AD group(s), and writes `C:\inetpub\OfficeBooking\config\appsettings.Server.json` - see
 [ADR-028](docs/DECISIONS.md) and the script's help (`Get-Help .\Install-OfficeBooking.ps1 -Full`). Requirements: IIS with
-Windows Authentication, ASP.NET Core 10 Hosting Bundle, an `HTTP/<host>` SPN for Kerberos. Full guide: T24.
+Windows Authentication, ASP.NET Core 10 Hosting Bundle, an `HTTP/<host>` SPN for Kerberos; optionally a gMSA as app pool
+identity (`-AppPoolIdentity 'DOMAIN\svc-officebook$'`). The global default booking policy is created automatically on
+the first start. Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 Optional features need their own settings on the server, e.g. the monthly report e-mail (SMTP) – see
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 Screenshots against a deployed server with a real AD account: `./scripts/screenshot.ps1 -BaseUrl https://<host>

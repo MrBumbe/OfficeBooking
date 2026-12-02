@@ -111,8 +111,11 @@
 - Dev: `dotnet user-secrets` (Web project) and `.local/dev.env` (Docker Compose).
 - Prod: server settings file `config\appsettings.Server.json` outside the app folder (ADR-028), written by
   `deploy/Install-OfficeBooking.ps1`; ACL administrators/SYSTEM full, app pool identity read only. The migration (DDL)
-  password is used once by the installer and never stored on the server. Prefer Windows-integrated auth (gMSA) to PostgreSQL where possible
-  (SSPI/GSS), otherwise a dedicated DB login.
+  password is used once by the installer and never stored on the server. The app pool runs as
+  ApplicationPoolIdentity or a gMSA (`-AppPoolIdentity`, T24); PostgreSQL is reached with a dedicated DML-only login
+  (password in the ACL-protected settings file). Integrated auth to PostgreSQL (GSSAPI with the gMSA) is possible but
+  not set up by the installer.
+- How to protect and check the configuration and how to recover admin access: [DEPLOYMENT.md](DEPLOYMENT.md#8-protecting-the-configuration).
 - Example/placeholder values only in committed files (`DOMAIN\jdoe`, `company.example`).
 - The git-ignored `.local/` folder holds session notes and dev credentials needed between
   development sessions (see `.local/README.md`, which is itself not committed).
@@ -137,6 +140,9 @@
 
 - App runtime account: DML only (SELECT/INSERT/UPDATE/DELETE) on app schema; no DDL.
 - Migration account: DDL, used only by deployment.
+- Both created by `deploy/New-OfficeBookingDatabase.sql` (T24): `PUBLIC` has no access to the database or the `public`
+  schema; default privileges give the app role DML on every object the owner creates later; passwords are set with
+  psql `\password` (encrypted on the client, never in the server log).
 - Reporting account (Power BI, future): SELECT on `reporting` views only.
 - Optimistic concurrency (`xmin` row version) on bookings and admin-edited entities.
 

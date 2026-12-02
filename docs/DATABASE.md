@@ -193,6 +193,13 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   1 floor, 16 desks, own policy override), 6 test users `DOMAIN\test.*` with fake SIDs (incl. `test.siteadmin.alpha`,
   `test.siteadmin.beta`, `test.globaladmin`), the global default policy, default app settings and three bookings on the
   next workday.
+- **Reference data (all environments, T24, ADR-059):** shortly after startup `ReferenceDataJob` inserts the global
+  default booking policy (`booking_policies` row with `site_id NULL`, built-in defaults) if it is missing – through EF,
+  so it is audited as `system`. Idempotent; the unique index makes concurrent starts on several servers safe. Default
+  `app_settings` rows are not needed (missing key = default in code, ADR-051).
+- **Production database setup:** `deploy/New-OfficeBookingDatabase.sql` (psql, run once by a superuser) creates the
+  owner/migration role, the DML-only app role, the database and the default privileges – see
+  [DEPLOYMENT.md](DEPLOYMENT.md#3-database).
 - Hand-edited parts of migrations (raw SQL) must be reviewed – migration files are treated as generated code by the
   analyzers (`.editorconfig`).
 - Migrations: `InitialCreate` (T04), `LocationUniqueNames` (T10: unique site name, unique building name per site),

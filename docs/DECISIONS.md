@@ -1321,7 +1321,7 @@ reach; the app needs HTTPS outside Development (Secure antiforgery cookie, ADR-0
   ignores certificate errors), `Testing` environment, own Testcontainers PostgreSQL, migrate + seed like the integration
   fixture. `UseStaticWebAssets()` is required – outside Development `MapStaticAssets` only knows published files, so
   CSS/JS would be 404 in the build output.
-- Users per browser context through the DevImpersonation **header** (`ExtraHTTPHeaders`), seeded `DOMAIN	est.*`
+- Users per browser context through the DevImpersonation **header** (`ExtraHTTPHeaders`), seeded `DOMAIN\test.*`
   accounts or `TestData.AddUser` (file linked from the integration tests – one source of fictional data).
 - Browser: the **installed Edge** (`msedge` channel) on Windows by default – no browser download; elsewhere Playwright's
   Chromium. Override with `E2E_BROWSER_CHANNEL`, `E2E_HEADED=1`, `E2E_SLOWMO`.
@@ -1332,6 +1332,41 @@ reach; the app needs HTTPS outside Development (Secure antiforgery cookie, ADR-0
 
 **Consequences.** UI changes that break a covered flow fail `dotnet test`. Keep `data-testid` attributes stable. The
 E2E suite covers the main journeys only; rules and edge cases stay in integration tests.
+
+## ADR-059 – IIS deployment package, first-run reference data, gMSA option (T24)
+
+**Context.** T24 completes the production installation started in T08b (ADR-028): a publish profile, database setup,
+a full guide, and the reference data a fresh production database needs. The dev seed only runs in Development/Testing.
+
+**Decision.**
+- **Reference data** (`ReferenceDataJob` + `ReferenceDataSeeder`, Infrastructure): in **every** environment, a hosted
+  service creates the global default booking policy with the built-in defaults when no global row exists. Runs in the
+  background, so an unreachable database never delays or fails the start-up (Warning, retry every minute, at most 10
+  attempts; `Database:EnsureReferenceData`, `ReferenceDataRetryDelay`, `ReferenceDataMaxAttempts`). Inserted through the
+  tracked DbContext → stamped and audited as `system`. Idempotent; concurrent starts on several servers are safe via the
+  unique index (NULLS NOT DISTINCT) – the losing insert's `UniqueConstraintViolationException` is ignored. Only the
+  DML-only app account is needed. Not in a migration: migrations stay schema-only and the row gets a normal audit entry.
+  Default `app_settings` rows are not created (defaults in code, ADR-051).
+- **Publish profile** `Properties/PublishProfiles/IIS.pubxml` (Release, win-x64, framework-dependent, in-process),
+  used by `New-OfficeBookingPackage.ps1`; `AspNetCoreHostingModel=InProcess` also in the project.
+- **`web.config`** stays limited to headers; Windows/anonymous authentication is set per site by the installer in
+  `applicationHost.config` (sections locked at server level → 500.19 in `web.config`). The TODO's "anonymous off" is
+  superseded by ADR-028: anonymous stays **on** for `/health` and error-page assets; the app's fallback policy protects
+  everything else.
+- **gMSA option**: `Install-OfficeBooking.ps1 -AppPoolIdentity 'DOMAIN\name$'` runs the app pool as a group Managed
+  Service Account (checked with `Test-ADServiceAccount` when the AD module exists), sets
+  `windowsAuthentication/useAppPoolCredentials=true` (Kerberos with the SPN on the gMSA; false for
+  ApplicationPoolIdentity), grants the folder ACLs to that identity and removes the previous identity's access.
+- **Database setup script** `deploy/New-OfficeBookingDatabase.sql` (psql): owner role (DDL, migrations only), DML-only
+  app role, database, `PUBLIC` revoked on database and schema, default privileges for tables/sequences/functions created
+  by the owner; passwords via `\password` (client-side encrypted, not logged). Shipped in the package.
+- **Data Protection keys** stay in the app pool profile (DPAPI, `loadUserProfile`) – single server only.
+- Guide: `docs/DEPLOYMENT.md` (requirements, AD/SPN/gMSA, database, package, install, first run, updates/rollback,
+  protecting the configuration, admin recovery, troubleshooting, feature settings).
+
+**Consequences.** A fresh installation has a saved global policy within seconds of the first start; admins only review
+it. Running several servers needs a shared Data Protection key store first (follow-up). The gMSA path is implemented
+and documented but not yet exercised in the lab (lab uses ApplicationPoolIdentity).
 
 ## Open questions (to clarify with product owner)
 

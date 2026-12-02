@@ -79,7 +79,8 @@ public class DatabaseStartupGuardTests
     [Fact]
     public void Startup_InProductionWithDefaults_DoesNotTouchDatabase()
     {
-        // Unreachable DB: startup must still succeed because Production neither migrates nor seeds.
+        // Unreachable DB: startup must still succeed because Production neither migrates nor seeds (the reference data
+        // job runs in the background and only logs a Warning when the database cannot be reached).
         using var factory = CreateFactory("Production");
 
         using var client = factory.CreateClient();

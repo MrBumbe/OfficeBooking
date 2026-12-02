@@ -50,6 +50,9 @@ public static class DependencyInjection
         services.AddScoped<AuditSaveChangesInterceptor>();
         AddDirectory(services, configuration, environment);
 
+        // First-run reference data in every environment (T24, ADR-059) – background, never blocks the startup.
+        services.AddHostedService<ReferenceDataJob>();
+
         // Retention (T20, ADR-051): daily cleanup job + old rolling log files.
         services.AddOptions<RetentionCleanupOptions>().Bind(configuration.GetSection(RetentionCleanupOptions.SectionName));
         services.AddOptions<RetentionJobOptions>().Bind(configuration.GetSection(RetentionJobOptions.SectionName));

@@ -1,16 +1,302 @@
-# Deployment
+# Deployment (IIS)
 
-The full IIS deployment guide is task T24. Until then, the install script and its help are described in the README
-("Deployment (IIS)") and ADR-028. This file collects the settings that features need on a server.
+How to install OfficeBooking on a Windows server with IIS, Windows authentication and PostgreSQL, how to update it,
+how to protect its configuration and how to get admin access back. All names below are placeholders
+(`booking.company.example`, `DOMAIN\jdoe`, `db01.company.example`) – use your own.
 
-## HTTP headers (IIS)
+```
+ Browser (domain user) ──HTTPS + Kerberos/NTLM──▶ IIS site "OfficeBooking" ──▶ app pool "OfficeBooking"
+                                                  (Windows + anonymous auth)     in-process ASP.NET Core 10
+                                                                                 │  identity: ApplicationPoolIdentity or gMSA
+                       Active Directory ◀──LDAP (users, groups)─────────────────┤
+                       PostgreSQL ◀──TLS, DML-only login──────────────────────────┘
+```
+
+Scripts (in `deploy/` and in the installation package):
+
+| File | Run by / where | Does |
+|------|----------------|------|
+| `New-OfficeBookingDatabase.sql` | DBA, once, `psql` as superuser | Database, owner (migration) role, DML-only app role, privileges |
+| `New-OfficeBookingPackage.ps1` | Build machine (repository) | `artifacts/package.zip`: published app (publish profile `IIS`), migration bundle `efbundle.exe`, scripts |
+| `Install-OfficeBooking.ps1` | IIS server, administrator, Windows PowerShell 5.1 | Install **and** update: certificate, folders, app pool, settings file, ACLs, files, migrations, site, health check |
+| `appsettings.Email.example.json` | Optional | Template for the monthly report e-mail ([below](#12-monthly-report-e-mail-smtp)) |
+
+The installer is idempotent – run it again for every update or setting change. Its full help:
+`Get-Help .\Install-OfficeBooking.ps1 -Full`. Design decisions: ADR-014, ADR-025, ADR-028, ADR-059 in
+[DECISIONS.md](DECISIONS.md).
+
+## 1. Requirements
+
+**IIS server**
+
+- Windows Server 2019 or later, joined to the domain, reachable by users on the internal network only.
+- IIS with Windows authentication and the PowerShell module `WebAdministration`:
+
+  ```powershell
+  Install-WindowsFeature Web-Server, Web-Windows-Auth, Web-Scripting-Tools, Web-Mgmt-Console
+  ```
+
+- **ASP.NET Core 10 Runtime – Windows Hosting Bundle** (from dotnet.microsoft.com), installed **after** IIS. If IIS
+  was added later, run the bundle's installer again (Repair). Then `net stop was /y; net start w3svc`.
+  The app is framework-dependent (win-x64), so security updates of the runtime come with Windows Update / the bundle.
+- A TLS certificate for the host name (SAN must contain it), as PFX file or already in `LocalMachine\My`.
+  The installer refuses a certificate that does not cover the host name.
+- A DNS record `booking.company.example` → the IIS server.
+- Outbound: TCP to PostgreSQL (5432), LDAP to the domain controllers, optionally SMTP.
+
+**PostgreSQL**
+
+- PostgreSQL 15 or later with the `btree_gist` extension available (part of the standard `contrib` package; it is a
+  trusted extension, the database owner creates it in the first migration).
+- TLS recommended: the installer's default is `-DatabaseSslMode VerifyFull`, which requires that the IIS server trusts
+  the PostgreSQL server's certificate (its CA in `LocalMachine\Root`) and that the host name matches.
+
+**Browsers** must send Windows credentials automatically: put `https://booking.company.example` in the **Local
+intranet** zone (GPO "Site to Zone Assignment List"; Edge and Chrome follow it), otherwise users get a sign-in prompt.
+
+## 2. Active Directory
+
+1. **Global Admin group** – an AD group (for example `OB-GlobalAdmins`) whose members administer the whole application.
+   The installer writes it into the server configuration (root of trust, ADR-025). More Global Admin groups, Site
+   Admins and other roles are managed in the application afterwards.
+2. **App pool identity** – choose one:
+
+   | Identity | When | Kerberos SPN on | Installer |
+   |----------|------|-----------------|-----------|
+   | `ApplicationPoolIdentity` (default) | One server, nothing else needed | the server's computer account `DOMAIN\WEB01$` | (no parameter) |
+   | **gMSA** (group Managed Service Account) | Company policy wants a named service account; several servers later | the gMSA `DOMAIN\svc-officebook$` | `-AppPoolIdentity 'DOMAIN\svc-officebook$'` |
+
+   Either way the app reaches AD (user details, group membership) and PostgreSQL as that identity; reading users and
+   groups needs no extra AD rights. A gMSA is created by a domain admin and installed on the server:
+
+   ```powershell
+   # Domain admin (once; KDS root key must exist in the domain):
+   New-ADServiceAccount -Name svc-officebook -DNSHostName svc-officebook.company.example `
+       -PrincipalsAllowedToRetrieveManagedPassword 'WEB01$'
+   # On the IIS server (RSAT-AD-PowerShell):
+   Install-ADServiceAccount svc-officebook
+   Test-ADServiceAccount svc-officebook     # must return True
+   ```
+
+   With a gMSA the installer sets `useAppPoolCredentials=true` on Windows authentication, so Kerberos tickets for the
+   SPN are decrypted with the gMSA's key.
+3. **SPN** for Kerberos – on exactly **one** account (a duplicate SPN breaks Kerberos; NTLM still works as fallback):
+
+   ```powershell
+   setspn -S HTTP/booking.company.example DOMAIN\WEB01$            # ApplicationPoolIdentity
+   setspn -S HTTP/booking.company.example DOMAIN\svc-officebook$   # or: gMSA
+   ```
+
+   Not needed when the host name is the server's own name (`HOST/` covers it).
+
+## 3. Database
+
+Run the script once as a PostgreSQL superuser (or a role with `CREATEROLE` and `CREATEDB`). It asks for both passwords
+interactively (`\password` – encrypted on the client, never in the server log or a file):
+
+```powershell
+psql -h db01.company.example -U postgres -d postgres -f New-OfficeBookingDatabase.sql -v db=officebooking -v owner=officebooking -v app=officebooking_app
+```
+
+| Role | Used by | Rights |
+|------|---------|--------|
+| `officebooking` (owner) | The migration bundle, at deployment only. Its password is typed into the installer and never stored. | Owns the database and schema `public` (DDL). |
+| `officebooking_app` | The running application (password in the server settings file) | `CONNECT`; `SELECT/INSERT/UPDATE/DELETE` on all tables, sequences, functions the owner creates (default privileges). No DDL. |
+
+`PUBLIC` gets no access to the database or the schema. Then allow the IIS server in `pg_hba.conf` (both roles, TLS
+only) and reload (`SELECT pg_reload_conf();`):
+
+```
+hostssl  officebooking  officebooking,officebooking_app  192.0.2.10/32  scram-sha-256
+```
+
+Backups: the database is the only state (bookings, settings, floor plan images, audit, logs). Use your normal
+PostgreSQL backup (`pg_dump -Fc` daily plus before each update, or continuous archiving).
+
+## 4. Build the installation package
+
+On a machine with the repository and the .NET 10 SDK:
+
+```powershell
+./deploy/New-OfficeBookingPackage.ps1      # -> artifacts/package.zip
+```
+
+It publishes with the profile `src/OfficeBooking.Web/Properties/PublishProfiles/IIS.pubxml` (Release, win-x64,
+framework-dependent, in-process hosting), builds `migrations/efbundle.exe`, removes `appsettings.Development.json` and
+writes `version.txt` (commit + build time). The package contains no settings or secrets.
+
+## 5. Install
+
+Copy `package.zip` to the server, then in an **elevated Windows PowerShell 5.1** (not PowerShell 7 – the IIS module):
+
+```powershell
+Unblock-File .\package.zip; Expand-Archive .\package.zip C:\OfficeBookingStage\2026-12-01
+cd C:\OfficeBookingStage\2026-12-01
+.\Install-OfficeBooking.ps1 -HostName booking.company.example -PfxPath C:\certs\booking.pfx `
+    -DatabaseHost db01.company.example -AppDatabaseUser officebooking_app -MigrationDatabaseUser officebooking `
+    -GlobalAdminGroups 'OB-GlobalAdmins'
+    # optional: -AppPoolIdentity 'DOMAIN\svc-officebook$'  -BootstrapGlobalAdmins 'DOMAIN\jdoe'  -DirectoryDomain company.example
+```
+
+It asks for the PFX password and both database passwords, then:
+
+| Step | Result |
+|------|--------|
+| Certificate | PFX imported into `LocalMachine\My` (or `-CertificateThumbprint`), SAN checked |
+| Folders | `C:\inetpub\OfficeBooking\app` (binaries), `\config` (settings), `\data\logs` (log files) – `-InstallRoot` to change |
+| App pool | `OfficeBooking`: No Managed Code, identity (above), user profile loaded, environment variable `OFFICEBOOKING_SETTINGS_FILE` |
+| Settings | `config\appsettings.Server.json`: app connection string, `Authorization:GlobalAdminGroups` / `BootstrapGlobalAdmins`, `Directory:*`, log path. Values you do not give are kept from the existing file. |
+| ACLs | See [§8](#8-protecting-the-configuration) |
+| Files | App pool stopped, `app` mirrored from the package (`robocopy /MIR`) |
+| Migrations | `efbundle.exe` with the owner role (skip with `-SkipMigrations`) |
+| Site | `OfficeBooking`, `https` binding `booking.company.example:443` with SNI and its own certificate binding (other sites and IP bindings are never touched), Windows **and** anonymous authentication |
+| Check | App pool + site started, `GET https://booking.company.example/health` must return 200 |
+
+**Why anonymous authentication is on:** only `/health` and the static files of the error pages are anonymous; every
+other request is challenged by the application's fallback policy, and IIS then negotiates Windows authentication
+(Kerberos, or NTLM as fallback). The authentication sections are locked at server level, so the installer sets them
+per site in `applicationHost.config` – not in the app's `web.config` (ADR-028).
+
+**Hosting:** in-process in `w3wp.exe` (ASP.NET Core Module V2); `stdoutLogEnabled` stays off – the app writes its own
+log files to `data\logs` and to the database.
+
+## 6. First run
+
+1. **Reference data** is created automatically shortly after the first start: the **global default booking policy**
+   with the built-in defaults (full and half day, 08:00–17:00, half-day split 12:00, book up to 14 days ahead, at most
+   10 upcoming bookings per user). The log shows `Created the global default booking policy with the built-in
+   defaults (first run)` (module `Database`, action `EnsureReferenceData`). If the database is not reachable yet, the
+   app retries every minute and uses the same built-in defaults meanwhile. No other reference data is needed –
+   system settings without a saved value use their defaults (ADR-051).
+2. **Sign in as a Global Admin**: a member of the configured AD group opens `https://booking.company.example/`. The
+   **Admin** menu appears. Group changes in AD take effect within 10 minutes (role cache) or after an app pool recycle.
+   No AD group yet? Install with `-BootstrapGlobalAdmins 'DOMAIN\jdoe'` – that user is Global Admin only **as long as no
+   user holds a Global Admin assignment in the database**; assign a permanent admin in **Admin → Users & roles**, then
+   remove the bootstrap entry (`-BootstrapGlobalAdmins @()` when re-running the installer). A Warning is logged at every
+   start while the entry exists.
+3. **Set up the application** in this order:
+   1. **Admin → Locations**: sites (time zone!), buildings, floors, areas, desks; floor plans.
+   2. **Who may book** on each site (AD groups or users – **Admin → Site bookings**), **Site Admins** / Site Managers
+      per site (**Admin → Users & roles**).
+   3. **Booking policies**: review the global default; per-site overrides if needed.
+   4. **System settings**: retention of logs, audit and guest data.
+   5. Optional: monthly report e-mail ([below](#12-monthly-report-e-mail-smtp)).
+4. **Check**: **Admin → System logs** has no Errors; the start-up entries of module `Security` list the configured Global Admin
+   groups.
+
+## 7. Updates
+
+1. Back up the database (`pg_dump -Fc -f officebooking-before-<version>.dump …`).
+2. Build a new package, copy and unzip it into a new staging folder on the server.
+3. Run the installer again with the host name, the database host and both database users (it asks only for the
+   migration password; the app connection string and admin settings are kept unless you give new values):
+
+   ```powershell
+   .\Install-OfficeBooking.ps1 -HostName booking.company.example -CertificateThumbprint <thumbprint> `
+       -DatabaseHost db01.company.example -MigrationDatabaseUser officebooking
+   ```
+
+   The site is down while the app pool is stopped (file copy + migrations, usually under a minute). Users see IIS's
+   503 page meanwhile.
+4. Check `/health`, sign in, look at **Admin → System logs**.
+
+**Rollback:** migrations are not reversed automatically. Restore the database dump taken in step 1 and run the
+installer from the previous package with `-SkipMigrations`.
+
+**Changing a setting** (admin groups, database password, log path, gMSA): run the installer with only the changed
+parameter (plus `-HostName` and `-CertificateThumbprint`, and `-SkipMigrations` if you do not want to migrate).
+Rotating the app's database password: `ALTER ROLE officebooking_app PASSWORD …` (or `\password`) on the database,
+then re-run the installer with `-DatabaseHost` and `-AppDatabaseUser` – it asks for the new password.
+
+## 8. Protecting the configuration
+
+`config\appsettings.Server.json` decides who is Global Admin and holds the app's database password, so only
+administrators may change it (ADR-025). The installer removes inherited permissions and sets:
+
+| Path | Administrators, SYSTEM | App pool identity | Everyone else |
+|------|------------------------|-------------------|---------------|
+| `C:\inetpub\OfficeBooking` | Full control | Read (this folder only) | none |
+| `…\app` | Full control | Read & execute | none |
+| `…\config`, `appsettings.Server.json`, `appsettings.Email.json` | Full control | **Read** | none |
+| `…\data` | Full control | Read (this folder only) | none |
+| `…\data\logs` | Full control | Modify | none (log files contain user names) |
+
+Check after changes and from time to time:
+
+```powershell
+icacls C:\inetpub\OfficeBooking\config\appsettings.Server.json
+icacls C:\inetpub\OfficeBooking\config
+```
+
+Expected: `BUILTIN\Administrators:(F)`, `NT AUTHORITY\SYSTEM:(F)`, `IIS AppPool\OfficeBooking:(R)` (or the gMSA), and
+nothing else. If somebody changed it, re-run the installer – it resets the ACLs. When the app pool identity changes,
+the installer removes the previous identity's access.
+
+**What is logged at every start** (log file, **Admin → System logs**, module `Security`, action `Startup`):
+
+- `Global Admin AD groups from server configuration: …` (Information) or `No Global Admin AD groups in server
+  configuration`.
+- `Bootstrap Global Admins configured: … – effective only while no user holds a Global Admin assignment` (**Warning**).
+
+An unexpected group or bootstrap entry there means the file was changed – find out who (Windows Security log with
+file auditing, change management). Consider alerting on that Warning. Whoever can write the file already
+controls the server (binaries, connection string), so the file adds no new attack path; the ACLs, the start-up log and
+running on the internal network only are the mitigations (ADR-025).
+
+Other secrets on the server:
+
+- The **migration password** is used once by the installer and not stored.
+- **Data Protection keys** (antiforgery tokens, cookies) live in the app pool identity's user profile, encrypted with
+  DPAPI (the installer sets `loadUserProfile`). Fine for one server; several servers behind a load balancer would need
+  a shared key store (not supported yet).
+- SMTP password, if any: see the e-mail section (settings file or app pool environment variable).
+
+## 9. Recovering admin access
+
+Global Admin always comes from **three** sources: the AD groups in the server configuration, Global Admin groups and
+users assigned in the application (database), and – only while no user holds a database assignment – bootstrap users
+in the configuration. The application refuses to remove the last way to Global Admin, but access can still be lost
+(the AD group was deleted or emptied, the only admins left the company).
+
+As an administrator on the IIS server:
+
+1. Point the configuration at a group you are a member of (or create one):
+
+   ```powershell
+   .\Install-OfficeBooking.ps1 -HostName booking.company.example -CertificateThumbprint <thumbprint> `
+       -SkipMigrations -GlobalAdminGroups 'OB-GlobalAdmins'
+   ```
+
+   The installer restarts the app pool, so the change applies immediately (no 10-minute cache).
+   Without a usable group: `-BootstrapGlobalAdmins 'DOMAIN\jdoe'` – works only if **no active user** has a Global Admin
+   assignment in the database; otherwise use the group route.
+2. Sign in, fix the roles in **Admin → Users & roles** (the change is audited).
+3. Remove temporary entries: re-run with the intended `-GlobalAdminGroups` and `-BootstrapGlobalAdmins @()`.
+
+Without access to the server, nobody can become Global Admin – by design.
+
+## 10. Troubleshooting
+
+| Symptom | Cause / what to check |
+|---------|-----------------------|
+| HTTP 500.19, "configuration data is invalid" | Hosting Bundle missing or installed before IIS (repair it), or someone added `<authentication>` to `web.config` (locked section – remove it). |
+| HTTP 500.30 / 500.31, "failed to start" | Start-up error: Windows **Application** event log (source *IIS AspNetCore Module V2*) and `data\logs`. Typical: no connection string / settings file not readable by the app pool, a required e-mail setting missing, wrong `Directory:Provider`. |
+| HTTP 503 from IIS | App pool stopped (crashed repeatedly → rapid-fail protection). Event log, then `Start-WebAppPool OfficeBooking`. |
+| `/health` returns 503 | The database is unreachable: `pg_hba.conf`, firewall, password, `SSL Mode` (certificate trust / name). |
+| Users get a sign-in prompt | Site not in the Local intranet zone, or Kerberos fails and NTLM is blocked. |
+| Kerberos not used (NTLM in event 4624) | SPN missing or duplicate (`setspn -Q HTTP/booking.company.example`), gMSA without `useAppPoolCredentials` (re-run installer), clock skew. `klist` on the client shows the `HTTP/` ticket. |
+| 403 "Access denied" for a user | No booking access to any site (Admin → Site bookings → who can book) or the page needs an admin role. Role changes need up to 10 minutes. |
+| No Admin menu for a member of the Global Admin group | Group name in the configuration (start-up log), nested group membership via LDAP, `Directory:Domain`, 10-minute cache. |
+| Log says `Reference data check failed …` | The database was not reachable at start-up; the app retries. Built-in policy defaults apply meanwhile. |
+
+## 11. HTTP headers (IIS)
 
 The app's `web.config` removes IIS's `Server` and `X-Powered-By` headers (IIS 10+, `removeServerHeader`); the app itself
 sends the security headers (CSP, HSTS, nosniff, …, ADR-057). Do not add these headers again in the IIS site's
 "HTTP Response Headers" – duplicate CSP headers are combined by browsers and only get stricter. The site must be
 reached over HTTPS: forms refuse plain HTTP (Secure antiforgery cookie).
 
-## Monthly report e-mail (SMTP)
+## 12. Monthly report e-mail (SMTP)
 
 Users opt in per site on **Administration → Monthly report** (card "Monthly e-mail"). On the first open day of each
 month at 07:00 (site time) the server e-mails each subscriber **one link per site** to last month's report. The e-mail

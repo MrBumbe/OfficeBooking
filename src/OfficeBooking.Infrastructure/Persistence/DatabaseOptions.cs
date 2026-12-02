@@ -13,6 +13,17 @@ public sealed class DatabaseOptions
 
     /// <summary>Insert fictional sites, desks and test users into an empty database. Development/Testing only.</summary>
     public bool SeedDevData { get; set; }
+
+    /// <summary>
+    /// Create missing first-run reference data (global default booking policy) in the background after startup, in
+    /// every environment (<see cref="ReferenceDataJob"/>, T24).
+    /// </summary>
+    public bool EnsureReferenceData { get; set; } = true;
+
+    /// <summary>Wait between attempts when the database cannot be reached.</summary>
+    public TimeSpan ReferenceDataRetryDelay { get; set; } = TimeSpan.FromMinutes(1);
+
+    public int ReferenceDataMaxAttempts { get; set; } = 10;
 }
 
 /// <summary>Supported values of <see cref="DatabaseOptions.Provider"/>.</summary>

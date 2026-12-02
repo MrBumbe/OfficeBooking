@@ -9,6 +9,7 @@
         Install-OfficeBooking.ps1  installer (run on the IIS server as administrator)
         Set-DemoLogin.ps1, DemoTunnel.ps1, New-DemoLoginAccount.ps1   temporary PoC demo login + tunnel (ADR-044)
         appsettings.Email.example.json   template for the report e-mail / SMTP settings (docs/DEPLOYMENT.md)
+        New-OfficeBookingDatabase.sql    creates the database roles + database (run once by the DBA, docs/DEPLOYMENT.md)
         version.txt                git commit + build time
     and a zip of that folder next to it.
 
@@ -33,8 +34,9 @@ if (Test-Path $OutputDirectory) { Remove-Item -Recurse -Force $OutputDirectory }
 New-Item -ItemType Directory -Force (Join-Path $OutputDirectory 'migrations') | Out-Null
 $OutputDirectory = (Resolve-Path $OutputDirectory).Path
 
-Write-Host "Publishing web app ($Configuration, $Runtime)..."
-dotnet publish $web -c $Configuration -r $Runtime --self-contained false -o (Join-Path $OutputDirectory 'app') -p:UseAppHost=true --nologo
+Write-Host "Publishing web app (profile IIS, $Configuration, $Runtime)..."
+# Properties/PublishProfiles/IIS.pubxml: framework-dependent, in-process hosting; -o overrides its PublishDir.
+dotnet publish $web -p:PublishProfile=IIS -c $Configuration -r $Runtime --self-contained false -o (Join-Path $OutputDirectory 'app') --nologo
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 Write-Host 'Building migration bundle...'
@@ -53,7 +55,7 @@ finally { Pop-Location }
 Remove-Item (Join-Path $OutputDirectory 'app\appsettings.Development.json') -ErrorAction SilentlyContinue
 
 Copy-Item (Join-Path $PSScriptRoot 'Install-OfficeBooking.ps1') $OutputDirectory
-foreach ($script in 'Set-DemoLogin.ps1', 'DemoTunnel.ps1', 'New-DemoLoginAccount.ps1', 'appsettings.Email.example.json') { Copy-Item (Join-Path $PSScriptRoot $script) $OutputDirectory }
+foreach ($script in 'Set-DemoLogin.ps1', 'DemoTunnel.ps1', 'New-DemoLoginAccount.ps1', 'appsettings.Email.example.json', 'New-OfficeBookingDatabase.sql') { Copy-Item (Join-Path $PSScriptRoot $script) $OutputDirectory }
 "commit=$commit$dirty`nbuilt=$((Get-Date).ToUniversalTime().ToString('o'))" | Set-Content (Join-Path $OutputDirectory 'version.txt') -Encoding utf8
 
 $zip = "$OutputDirectory.zip"

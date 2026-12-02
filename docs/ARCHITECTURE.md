@@ -170,6 +170,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   transaction-scoped, keys sorted).
 - `Persistence/DatabaseInitializer` (startup: migrate if `Database:MigrateAtStartup`, seed if `Database:SeedDevData`) and
   `Persistence/Seeding/DevDataSeeder` (fictional data, Development/Testing only – startup guard).
+  `Persistence/ReferenceDataJob` + `Seeding/ReferenceDataSeeder` (T24, ADR-059): every environment, in the background
+  after startup – creates the global default booking policy with the built-in defaults when missing (audited as
+  `system`; retried while the database is unreachable; `Database:EnsureReferenceData`).
   Schema details: [DATABASE.md](DATABASE.md).
 - **Provider portability (ADR-019):** only PostgreSQL is implemented, but provider-specific code (naming,
   column types, concurrency token, exclusion constraints, raw SQL, DB error translation, log writer) lives
@@ -193,7 +196,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   (binary `COPY`, own data source without logging). `WriteTo.SystemLogDatabase(configuration)` wires it up from
   `SystemLogs:*` and `Database:Provider`. `Persistence/DbContextLogging` downgrades EF's command/save/query failure events
   to Debug (the exception is logged where it is handled).
-- Hosted services: `RetentionCleanupJob` (logs/audit), `ReportMailJob` (monthly report e-mail, T30), `OutboxDispatcher` *(planned, no-op initially)*.
+- Hosted services: `ReferenceDataJob` (first-run reference data, T24), `RetentionCleanupJob` (logs/audit), `ReportMailJob`
+  (monthly report e-mail, T30), `OutboxDispatcher` *(planned, no-op initially)*.
 
 ### Web
 - Startup: `AddInfrastructure(configuration, environment)` validates `Database:*` (unknown provider or dev seed outside

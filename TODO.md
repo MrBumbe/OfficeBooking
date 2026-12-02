@@ -679,13 +679,18 @@
   - Follow-up (optional): run the E2E suite in CI on Linux (Playwright Chromium install step) once a pipeline exists;
     extend with more journeys (reschedule, team booking, floor plan editor) when those flows change.
 
-- [ ] **T24 – IIS deployment package & guide** *(deps: T22, T08b – reuse its scripts)*
+- [x] **T24 – IIS deployment package & guide** *(deps: T22, T08b – reuse its scripts)*
   - Publish profile, `web.config` (Windows Auth on, anonymous off, hosting model), migration bundle script,
     `docs/DEPLOYMENT.md` (Hosting Bundle, app pool, gMSA, DB roles, AD group config, HTTPS, first-run admin).
   - DEPLOYMENT.md: protect the configuration (NTFS ACLs: admins write, app pool read), log of config-sourced admin
     groups at startup, how to recover admin access via config/bootstrap (ADR-025).
   - First-run reference data in non-dev environments: global default booking policy (default `app_settings` are not needed – defaults in code, ADR-051)
     (idempotent; dev seed currently covers Development/Testing only – found in T04).
+  - Done (ADR-059): `ReferenceDataJob` (background, all environments), publish profile `IIS.pubxml`, installer
+    `-AppPoolIdentity` (gMSA), `deploy/New-OfficeBookingDatabase.sql`, full `docs/DEPLOYMENT.md`. Verified locally: DB
+    script + migration bundle + published app in Production with the DML-only account and a server settings file.
+  - Follow-ups found: lab redeploy to exercise the installer changes (owner's go-ahead); gMSA path not exercised in the
+    lab yet; shared Data Protection key store before running several servers (backlog).
 
 - [ ] **T25 – Scale & performance check** *(deps: T17, T21)*
   - Seed generator (5 sites, 2,000 desks, 5,000 users, 1 year bookings); check slow queries, add indexes,
@@ -696,6 +701,8 @@
 ## Backlog (future – not scheduled)
 
 - Filter desks by equipment tag on the booking page (tags themselves: T17f).
+- Web farm (several IIS servers): shared Data Protection key store (file share + certificate or DB), one server for
+  background e-mail (ADR-059).
 - REST API `/api/v1` (read endpoints + booking) with API docs.
 - Outbox dispatcher → Microsoft Graph (Outlook calendar events), Teams notifications.
 - QR-code check-in + auto-release of no-shows.

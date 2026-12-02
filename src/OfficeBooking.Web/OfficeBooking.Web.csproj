@@ -3,6 +3,8 @@
   <PropertyGroup>
     <!-- Development only: dotnet user-secrets (ConnectionStrings:OfficeBooking is set by scripts/dev-db.ps1). -->
     <UserSecretsId>a077f972-9653-4680-a031-85e2fd8950ea</UserSecretsId>
+    <!-- IIS: run inside w3wp.exe (ASP.NET Core Module V2). Publish profile: Properties/PublishProfiles/IIS.pubxml (T24). -->
+    <AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>
   </PropertyGroup>
 
   <ItemGroup>

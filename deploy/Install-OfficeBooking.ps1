@@ -8,7 +8,8 @@
 
       1. Certificate     imports -PfxPath into LocalMachine\My (or uses -CertificateThumbprint)
       2. Folders         <InstallRoot>\app (binaries), \config (server settings), \data\logs (log files)
-      3. App pool        No Managed Code, ApplicationPoolIdentity, OFFICEBOOKING_SETTINGS_FILE environment variable
+      3. App pool        No Managed Code, ApplicationPoolIdentity or a gMSA (-AppPoolIdentity),
+                         OFFICEBOOKING_SETTINGS_FILE environment variable
       4. Settings        <InstallRoot>\config\appsettings.Server.json - connection string, Global Admin AD groups,
                          bootstrap admins, log path (ADR-025, ADR-028). Asks for the Global Admin group(s) when they
                          are neither given nor already configured. Values not given are kept from the existing file.
@@ -18,7 +19,8 @@
       7. Migrations      <package>\migrations\efbundle.exe with the migration (DDL) account - ADR-014
       8. IIS site        https binding <HostName>:<Port> with SNI (own hostname:port certificate binding, the
                          server's IP-based 0.0.0.0:443 binding is left alone), Windows + anonymous authentication
-                         (anonymous is needed for /health; every other endpoint requires Windows sign-in in the app)
+                         (anonymous is needed for /health; every other endpoint requires Windows sign-in in the app);
+                         with a gMSA, Kerberos tickets are decrypted with the gMSA (useAppPoolCredentials)
       9. Start + check   starts app pool and site, GET https://<HostName>/health must return 200
 
     The migration password is only used for step 7 and is not stored. The app connects with the DML-only account.
@@ -29,6 +31,12 @@
         -AppDatabaseUser officebooking_app -MigrationDatabaseUser officebooking `
         -GlobalAdminGroups 'OB-GlobalAdmins'
     Prompts for the PFX password and both database passwords.
+
+.EXAMPLE
+    .\Install-OfficeBooking.ps1 -HostName officebooking.company.example -CertificateThumbprint <thumbprint> `
+        -AppPoolIdentity 'DOMAIN\svc-officebook$' -SkipMigrations
+    Update with a group Managed Service Account as app pool identity (installed on this server beforehand with
+    Install-ADServiceAccount; the HTTP/<host> SPN belongs on the gMSA). Keeps the existing database settings.
 #>
 [CmdletBinding()]
 param(
@@ -37,6 +45,9 @@ param(
     [string] $AppPoolName,
     [string] $InstallRoot,
     [int] $Port = 443,
+    # Empty = ApplicationPoolIdentity (IIS AppPool\<pool>, computer account on the network). Or a gMSA 'DOMAIN\name$'.
+    [ValidatePattern('^$|^[^\\]+\\[^\\]+\$$')]
+    [string] $AppPoolIdentity,
     [string] $PackagePath = $PSScriptRoot,
 
     # Certificate: either an existing certificate in LocalMachine\My or a PFX file to import.
@@ -78,7 +89,7 @@ $AppDirectory = Join-Path $InstallRoot 'app'
 $ConfigDirectory = Join-Path $InstallRoot 'config'
 $DataDirectory = Join-Path $InstallRoot 'data'
 $SettingsFile = Join-Path $ConfigDirectory 'appsettings.Server.json'
-$PoolIdentity = "IIS AppPool\$AppPoolName"
+$PoolIdentity = if ($AppPoolIdentity) { $AppPoolIdentity } else { "IIS AppPool\$AppPoolName" }
 $Administrators = '*S-1-5-32-544'
 $System = '*S-1-5-18'
 
@@ -171,8 +182,23 @@ if (-not (Test-Path "IIS:\AppPools\$AppPoolName")) {
     New-WebAppPool -Name $AppPoolName | Out-Null
 }
 $poolPath = "IIS:\AppPools\$AppPoolName"
+$previousModel = Get-ItemProperty $poolPath -Name processModel
+$previousIdentity = if ($previousModel.identityType -eq 'SpecificUser') { $previousModel.userName } else { "IIS AppPool\$AppPoolName" }
 Set-ItemProperty $poolPath -Name managedRuntimeVersion -Value ''
-Set-ItemProperty $poolPath -Name processModel.identityType -Value ApplicationPoolIdentity
+if ($AppPoolIdentity) {
+    # gMSA: no password is stored; Windows fetches it from AD. The account must be installed on this server.
+    if (Get-Command Test-ADServiceAccount -ErrorAction SilentlyContinue) {
+        if (-not (Test-ADServiceAccount -Identity ($AppPoolIdentity.Split('\')[1].TrimEnd('$')))) {
+            throw "gMSA $AppPoolIdentity is not usable on this server (Test-ADServiceAccount failed) - run Install-ADServiceAccount first."
+        }
+    }
+    else { Write-Warning 'ActiveDirectory PowerShell module not found - cannot check the gMSA with Test-ADServiceAccount.' }
+    Set-ItemProperty $poolPath -Name processModel -Value @{ identityType = 'SpecificUser'; userName = $AppPoolIdentity; password = '' }
+}
+else {
+    Set-ItemProperty $poolPath -Name processModel.identityType -Value ApplicationPoolIdentity
+}
+Write-Host "    Identity: $PoolIdentity"
 Set-ItemProperty $poolPath -Name processModel.loadUserProfile -Value $true
 & $appcmd set config -section:system.applicationHost/applicationPools "/-[name='$AppPoolName'].environmentVariables.[name='OFFICEBOOKING_SETTINGS_FILE']" /commit:apphost 2>&1 | Out-Null
 & $appcmd set config -section:system.applicationHost/applicationPools "/+[name='$AppPoolName'].environmentVariables.[name='OFFICEBOOKING_SETTINGS_FILE',value='$SettingsFile']" /commit:apphost | Out-Null
@@ -232,6 +258,13 @@ Invoke-Icacls $ConfigDirectory @('/inheritance:r', '/grant:r', "${Administrators
 Invoke-Icacls $SettingsFile @('/inheritance:r', '/grant:r', "${Administrators}:F", "${System}:F", "${PoolIdentity}:R")
 Invoke-Icacls $DataDirectory @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(RX)")
 Invoke-Icacls $LogDirectory @('/inheritance:r', '/grant:r', "${Administrators}:(OI)(CI)F", "${System}:(OI)(CI)F", "${PoolIdentity}:(OI)(CI)M")
+if ($previousIdentity -ne $PoolIdentity) {
+    # Identity changed: the old one must not keep its access (best effort - the account may no longer resolve).
+    Write-Host "    Removing access of the previous identity $previousIdentity"
+    foreach ($path in $InstallRoot, $AppDirectory, $ConfigDirectory, $SettingsFile, $DataDirectory, $LogDirectory) {
+        & icacls.exe $path /remove:g $previousIdentity 2>&1 | Out-Null
+    }
+}
 
 # --- 6. Deploy binaries -------------------------------------------------------------------------------------------
 Write-Step "Deploy app to $AppDirectory"
@@ -307,6 +340,9 @@ foreach ($section in 'windowsAuthentication', 'anonymousAuthentication') {
     Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteName `
         -Filter "system.webServer/security/authentication/$section" -Name enabled -Value $true
 }
+# Kernel-mode Kerberos decrypts tickets with the computer account unless told to use the app pool's (gMSA + its SPN).
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteName `
+    -Filter 'system.webServer/security/authentication/windowsAuthentication' -Name useAppPoolCredentials -Value ([bool]$AppPoolIdentity)
 
 # --- 9. Start + smoke test ----------------------------------------------------------------------------------------
 Write-Step 'Start'
