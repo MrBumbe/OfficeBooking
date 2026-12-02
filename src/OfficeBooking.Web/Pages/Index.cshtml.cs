@@ -204,7 +204,8 @@ public class IndexModel(
             request = request with { Date = days[0] };
         }
 
-        var result = await bookings.CreateAsync(new CreateBookingInput(form.DeskId, request, forUserId, guest), cancellationToken);
+        var result = await bookings.CreateAsync(
+            new CreateBookingInput(form.DeskId, request, forUserId, guest, form.ConfirmHoliday), cancellationToken);
         if (result.Succeeded)
         {
             var booking = result.Booking!;
@@ -230,7 +231,7 @@ public class IndexModel(
         foreach (var day in days)
         {
             var result = await bookings.CreateAsync(
-                new CreateBookingInput(form.DeskId, request with { Date = day }, forUserId, guest), cancellationToken);
+                new CreateBookingInput(form.DeskId, request with { Date = day }, forUserId, guest, form.ConfirmHoliday), cancellationToken);
             if (result.Succeeded)
             {
                 booked.Add(result.Booking!);
@@ -265,6 +266,19 @@ public class IndexModel(
     /// </summary>
     public Dictionary<string, string>? DayRoute(int days)
     {
+        if (Availability is not { } a || DayTarget(days) is not { } date)
+        {
+            return null;
+        }
+
+        var values = new Dictionary<string, string> { ["floor"] = a.FloorId.ToString() };
+        AddSlot(values, date, a.Request.Slot, a.Request.Start, a.Request.End);
+        return values;
+    }
+
+    /// <summary>The day a day arrow leads to (weekends skipped unless allowed), or <c>null</c> outside the bookable range.</summary>
+    public DateOnly? DayTarget(int days)
+    {
         if (Availability is not { } a)
         {
             return null;
@@ -278,15 +292,12 @@ public class IndexModel(
             date = date.AddDays(step);
         }
 
-        if (date < o.Today || date > o.LastDate)
-        {
-            return null;
-        }
-
-        var values = new Dictionary<string, string> { ["floor"] = a.FloorId.ToString() };
-        AddSlot(values, date, a.Request.Slot, a.Request.Start, a.Request.End);
-        return values;
+        return date < o.Today || date > o.LastDate ? null : date;
     }
+
+    /// <summary>Name of the holiday a day arrow leads to (T33), or <c>null</c>.</summary>
+    public string? DayHoliday(int days) =>
+        Availability is { } a && DayTarget(days) is { } date ? a.Holidays.GetValueOrDefault(date) : null;
 
     /// <summary>Query values that reproduce the current selection (for links and redirects).</summary>
     public Dictionary<string, string> RouteFor(Guid? deskId = null)
@@ -434,4 +445,10 @@ public sealed class BookDeskForm
     public TimeOnly? Start { get; set; }
 
     public TimeOnly? End { get; set; }
+
+    /// <summary>
+    /// The user confirmed booking a public holiday or closure day of the site (T33, ADR-063); without it such days are not
+    /// booked and the toast asks for the confirmation.
+    /// </summary>
+    public bool ConfirmHoliday { get; set; }
 }

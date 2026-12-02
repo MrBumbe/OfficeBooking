@@ -90,6 +90,31 @@ public class DeskDayCalendarTests
     }
 
     [Fact]
+    public void Holidays_HaveTheirOwnLook_StaySelectable_AndAreNamedOnOtherStatuses()
+    {
+        var days = new List<DeskDay>
+        {
+            new(new DateOnly(2026, 12, 23), DeskDayStatus.Free),
+            new(new DateOnly(2026, 12, 24), DeskDayStatus.Free, Holiday: "Christmas Eve"),
+            new(new DateOnly(2026, 12, 25), DeskDayStatus.Booked, Holiday: "Christmas Day"),
+            new(new DateOnly(2026, 12, 28), DeskDayStatus.Closed, "Too far ahead", Holiday: "Bridge day"),
+        };
+
+        var calendar = DeskDayCalendar.Build(Days(new DateOnly(2026, 12, 23), days));
+        var cells = calendar.Weeks.SelectMany(w => w.Cells).Where(c => c.IsDay).ToList();
+
+        Assert.Equal([DeskDayKind.Free, DeskDayKind.Holiday, DeskDayKind.Booked, DeskDayKind.Closed], cells.Select(c => c.Kind));
+        Assert.True(cells[1].IsFree);
+        Assert.False(cells[1].Selected); // only the dialog's own day is picked from the start
+        Assert.Equal(("bi-flag-fill", "holiday", "Christmas Eve"), (cells[1].Icon, cells[1].Css, cells[1].Holiday));
+        Assert.Equal("Thu 24 Dec – Christmas Eve (holiday)", cells[1].Label);
+        Assert.Equal("Christmas Day (holiday) – Booked", cells[2].Note);
+        Assert.Equal("Bridge day (holiday) – Too far ahead", cells[3].Note);
+        Assert.Equal("holiday", calendar.Legend[0].Css);
+        Assert.NotEqual(DeskDayCalendar.Icon(DeskDayKind.Closed), DeskDayCalendar.Icon(DeskDayKind.Holiday));
+    }
+
+    [Fact]
     public void NoDays_GiveAnEmptyCalendar()
     {
         var calendar = DeskDayCalendar.Build(Days(Wed2Dec, []));

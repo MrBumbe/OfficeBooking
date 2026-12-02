@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Domain.Auditing;
 using OfficeBooking.Domain.Bookings;
+using OfficeBooking.Domain.Holidays;
 using OfficeBooking.Domain.Integration;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Logging;
@@ -76,6 +77,18 @@ public interface IAppDbContext
     DbSet<ReportSubscription> ReportSubscriptions { get; }
 
     DbSet<ReportMailDelivery> ReportMailDeliveries { get; }
+
+    DbSet<HolidayCalendar> HolidayCalendars { get; }
+
+    DbSet<Holiday> Holidays { get; }
+
+    DbSet<SiteHolidayOptOut> SiteHolidayOptOuts { get; }
+
+    DbSet<SiteClosureDay> SiteClosureDays { get; }
+
+    DbSet<HolidayReminderSubscription> HolidayReminderSubscriptions { get; }
+
+    DbSet<HolidayReminderDelivery> HolidayReminderDeliveries { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

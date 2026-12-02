@@ -1,0 +1,167 @@
+@page "/Admin/Sites/{siteId:guid}/Holidays"
+@model OfficeBooking.Web.Pages.Admin.Sites.HolidaysModel
+@using System.Globalization
+@using OfficeBooking.Domain.Holidays
+@using OfficeBooking.Application.Common.Security
+@inject IAccessScope Scope
+@{
+    var s = Model.Settings;
+    ViewData["Title"] = "Holidays – " + s.SiteName;
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Index">Locations</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Sites/Details" asp-route-id="@s.SiteId">@s.SiteName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Holidays</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Holidays</h1>
+        <p class="ob-lead">Public holidays and closure days of <strong>@s.SiteName</strong>. People can still book them, but they see the day greyed with its name and must confirm. Dashboard and attendance count them as closed days.</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <form method="post" asp-page-handler="Calendar" asp-route-siteId="@s.SiteId" asp-route-year="@s.Year" class="card-body" data-testid="site-calendar-form">
+                <h2 class="ob-fieldset-title">Holiday calendar</h2>
+                <div class="d-flex flex-wrap gap-2">
+                    <select class="form-select flex-grow-1 w-auto" name="calendarId" aria-label="Holiday calendar" data-testid="site-calendar-select">
+                        <option value="">None</option>
+                        @foreach (var option in s.Calendars)
+                        {
+                            <option value="@option.Id" selected="@(option.Id == s.CalendarId)">@option.Name</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-outline-primary">Save</button>
+                </div>
+                <div class="form-text">
+                    @if (s.Calendars.Count == 0)
+                    {
+                        <span>No holiday calendars exist yet – a Global Admin creates them under <em>Public holidays</em>.</span>
+                    }
+                    else
+                    {
+                        <span>Calendars are maintained by Global Admins@(Scope.IsGlobalAdmin ? "" : " – ask one if yours is missing").</span>
+                        @if (Scope.IsGlobalAdmin)
+                        {
+                            <a asp-page="/Admin/Holidays/Index">Manage calendars</a>
+                        }
+                    }
+                </div>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-semibold me-auto"><i class="bi bi-calendar-heart" aria-hidden="true"></i> @(s.CalendarName ?? "No calendar") · @s.Year</span>
+                <nav aria-label="Year">
+                    <ul class="pagination pagination-sm mb-0 flex-wrap">
+                        @foreach (var year in s.Years)
+                        {
+                            <li class="page-item @(year == s.Year ? "active" : "")">
+                                <a class="page-link" asp-route-siteId="@s.SiteId" asp-route-year="@year" aria-current="@(year == s.Year ? "page" : null)">@year</a>
+                            </li>
+                        }
+                    </ul>
+                </nav>
+            </div>
+            @if (s.CalendarId is null)
+            {
+                <div class="card-body small text-body-secondary">Pick a calendar above to get its public holidays.</div>
+            }
+            else if (s.Holidays.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="site-holidays-empty">The calendar has no holidays for @s.Year yet.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="site-holidays">
+                    @foreach (var h in s.Holidays)
+                    {
+                        var iso = h.Date.ToString("yyyy-MM-dd", inv);
+                        <li class="list-group-item d-flex align-items-center gap-2 @(h.IsOff ? "ob-holiday-off" : "")" data-testid="site-holiday" data-date="@iso">
+                            <span class="ob-holiday-date">@h.Date.ToString("ddd d MMM", inv)</span>
+                            <span class="flex-grow-1 min-w-0 text-break">
+                                @if (h.IsOff)
+                                {
+                                    <s>@h.Name</s> <span class="badge text-bg-secondary">Working day here</span>
+                                }
+                                else
+                                {
+                                    @h.Name
+                                }
+                            </span>
+                            <form method="post" asp-page-handler="@(h.IsOff ? "SwitchOn" : "SwitchOff")" asp-route-siteId="@s.SiteId" asp-route-year="@s.Year">
+                                <input type="hidden" name="date" value="@iso" />
+                                @if (h.IsOff)
+                                {
+                                    <button type="submit" class="btn btn-sm btn-outline-success text-nowrap" data-testid="holiday-switch-on"
+                                            title="Make this day a holiday at this site again" aria-label="Holiday again: @h.Name">
+                                        <i class="bi bi-calendar-check" aria-hidden="true"></i><span class="d-none d-sm-inline"> Holiday again</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap" data-testid="holiday-switch-off"
+                                            title="This day is an ordinary working day at this site" aria-label="Not a holiday here: @h.Name">
+                                        <i class="bi bi-calendar-x" aria-hidden="true"></i><span class="d-none d-sm-inline"> Not a holiday here</span>
+                                    </button>
+                                }
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-door-closed" aria-hidden="true"></i> Closure days @s.Year</div>
+            @if (s.ClosureDays.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="closure-days-empty">No closure days in @s.Year.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="closure-days">
+                    @foreach (var day in s.ClosureDays)
+                    {
+                        <li class="list-group-item d-flex align-items-center gap-2" data-testid="closure-day">
+                            <span class="ob-holiday-date">@day.Date.ToString("ddd d MMM", inv)</span>
+                            <span class="flex-grow-1 min-w-0 text-break">@day.Name</span>
+                            <form method="post" asp-page-handler="DeleteClosure" asp-route-siteId="@s.SiteId" asp-route-year="@s.Year" asp-route-closureId="@day.Id"
+                                  data-confirm="Remove the closure day @day.Name (@day.Date.ToString("d MMM yyyy", inv))?">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove @day.Name" title="Remove">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+            <form method="post" asp-page-handler="AddClosure" asp-route-siteId="@s.SiteId" asp-route-year="@s.Year" class="card-body border-top" data-testid="add-closure-form">
+                <h2 class="ob-fieldset-title">Add a closure day</h2>
+                <div class="row g-2">
+                    <div class="col-sm-5">
+                        <label class="form-label small" for="closure-date">Date</label>
+                        <input class="form-control" id="closure-date" name="date" type="date" required
+                               min="@HolidayRules.MinYear-01-01" max="@HolidayRules.MaxYear-12-31" />
+                    </div>
+                    <div class="col-sm-7">
+                        <label class="form-label small" for="closure-name">Reason</label>
+                        <input class="form-control" id="closure-name" name="name" required maxlength="@SiteClosureDay.NameMaxLength" autocomplete="off" placeholder="e.g. Bridge day, office move" />
+                    </div>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-2">Only for this site. Works like a holiday: shown with the reason, booking needs a confirmation.</p>
+                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add</button>
+            </form>
+        </div>
+    </div>
+</div>

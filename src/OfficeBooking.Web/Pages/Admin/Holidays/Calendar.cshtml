@@ -1,0 +1,149 @@
+@page "{id:guid}"
+@model OfficeBooking.Web.Pages.Admin.Holidays.CalendarModel
+@using System.Globalization
+@using OfficeBooking.Domain.Holidays
+@{
+    var c = Model.Calendar;
+    ViewData["Title"] = c.Name + " – holidays";
+    var inv = CultureInfo.InvariantCulture;
+    // Years to jump to: those with entries plus the shown one and its neighbours, within the supported range.
+    var years = c.Years.Append(c.Year).Append(c.Year - 1).Append(c.Year + 1)
+        .Where(y => y is >= HolidayRules.MinYear and <= HolidayRules.MaxYear).Distinct().Order().ToList();
+    var nextMissing = Enumerable.Range(c.Year, 3).FirstOrDefault(y => !c.Years.Contains(y), c.Year + 1);
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item"><a asp-page="Index">Public holidays</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@c.Name</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1 data-testid="calendar-name">@c.Name</h1>
+        <p class="ob-lead">
+            @(c.RuleSetName is { } rules ? $"Built-in rules: {rules}" : "Imported or entered by hand")
+            · @(c.SiteNames.Count == 0 ? "no site uses it yet" : "used by " + string.Join(", ", c.SiteNames))
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(nameof(HolidayCalendar), c.Id, Guid.Empty)" />
+        @if (c.SiteNames.Count == 0)
+        {
+            <form method="post" asp-page-handler="Delete" asp-route-id="@c.Id"
+                  data-confirm="Delete @c.Name and all its holidays? This cannot be undone.">
+                <button type="submit" class="btn btn-outline-danger" data-testid="calendar-delete">
+                    <i class="bi bi-trash" aria-hidden="true"></i> Delete
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-semibold me-auto"><i class="bi bi-calendar-heart" aria-hidden="true"></i> Holidays @c.Year</span>
+                <nav aria-label="Year">
+                    <ul class="pagination pagination-sm mb-0 flex-wrap">
+                        @foreach (var year in years)
+                        {
+                            <li class="page-item @(year == c.Year ? "active" : "")">
+                                <a class="page-link" asp-route-id="@c.Id" asp-route-year="@year" aria-current="@(year == c.Year ? "page" : null)">@year</a>
+                            </li>
+                        }
+                    </ul>
+                </nav>
+            </div>
+            @if (c.Entries.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="holidays-empty">
+                    No holidays for @c.Year yet.
+                    @(c.RuleSet is null ? "Import a file or add them one by one." : $"Generate {c.Year} from the built-in rules.")
+                </div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="holiday-entries">
+                    @foreach (var entry in c.Entries)
+                    {
+                        var weekend = entry.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                        <li class="list-group-item d-flex align-items-center gap-2" data-testid="holiday-entry" data-date="@entry.Date.ToString("yyyy-MM-dd", inv)">
+                            <span class="ob-holiday-date @(weekend ? "text-body-secondary" : "")">@entry.Date.ToString("ddd d MMM", inv)</span>
+                            <span class="flex-grow-1 min-w-0 text-break">@entry.Name</span>
+                            <form method="post" asp-page-handler="DeleteEntry" asp-route-id="@c.Id" asp-route-year="@c.Year" asp-route-entryId="@entry.Id"
+                                  data-confirm="Remove @entry.Name (@entry.Date.ToString("d MMM yyyy", inv)) from @c.Name?">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove @entry.Name" title="Remove">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5 d-flex flex-column gap-4">
+        @if (c.RuleSet is not null)
+        {
+            <div class="card">
+                <form method="post" asp-page-handler="Generate" asp-route-id="@c.Id" class="card-body" data-testid="generate-form">
+                    <h2 class="ob-fieldset-title">Generate a year</h2>
+                    <div class="d-flex flex-wrap align-items-end gap-2">
+                        <div>
+                            <label class="form-label small" for="generate-year">Year</label>
+                            <input class="form-control ob-year-input" id="generate-year" name="generateYear" type="number" required
+                                   min="@HolidayRules.MinYear" max="@HolidayRules.MaxYear" value="@nextMissing" />
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm mb-1"><i class="bi bi-magic" aria-hidden="true"></i> Generate</button>
+                    </div>
+                    <p class="small text-body-secondary mt-2 mb-0">Adds the holidays of <strong>@c.RuleSetName</strong> that are missing. Dates already in the calendar are kept as they are.</p>
+                </form>
+            </div>
+        }
+
+        <div class="card">
+            <form method="post" asp-page-handler="Import" asp-route-id="@c.Id" asp-route-year="@c.Year" enctype="multipart/form-data" class="card-body" data-testid="import-form">
+                <h2 class="ob-fieldset-title">Import a file</h2>
+                <input class="form-control" type="file" name="file" accept=".ics,.csv,.txt,text/calendar,text/csv" required aria-label="iCal or CSV file" />
+                <p class="small text-body-secondary mt-2 mb-2">
+                    iCal (<code>.ics</code>) with all-day events, or CSV with one holiday per line: <code>2027-05-01,Labour Day</code>.
+                    Only missing dates are added. Max @(OfficeBooking.Application.Holidays.HolidayImportParser.MaxFileBytes / 1024) KB.
+                </p>
+                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-upload" aria-hidden="true"></i> Import</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <form method="post" asp-page-handler="Add" asp-route-id="@c.Id" asp-route-year="@c.Year" class="card-body" data-testid="add-holiday-form">
+                <h2 class="ob-fieldset-title">Add a holiday</h2>
+                <div class="row g-2">
+                    <div class="col-sm-5">
+                        <label class="form-label small" for="add-date">Date</label>
+                        <input class="form-control" id="add-date" name="date" type="date" required
+                               min="@HolidayRules.MinYear-01-01" max="@HolidayRules.MaxYear-12-31" />
+                    </div>
+                    <div class="col-sm-7">
+                        <label class="form-label small" for="add-name">Name</label>
+                        <input class="form-control" id="add-name" name="name" required maxlength="@Holiday.NameMaxLength" autocomplete="off" placeholder="e.g. Christmas Eve" />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-outline-primary btn-sm mt-2"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <form method="post" asp-page-handler="Rename" asp-route-id="@c.Id" asp-route-year="@c.Year" class="card-body" data-testid="rename-form">
+                <h2 class="ob-fieldset-title">Rename</h2>
+                <input type="hidden" name="rowVersion" value="@c.RowVersion" />
+                <div class="d-flex gap-2">
+                    <input class="form-control" name="name" value="@c.Name" required maxlength="@HolidayCalendar.NameMaxLength" aria-label="Calendar name" autocomplete="off" />
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

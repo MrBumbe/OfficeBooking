@@ -53,13 +53,14 @@ public sealed record DeskDayCalendar(
     }
 
     private static readonly DeskDayKind[] LegendOrder =
-        [DeskDayKind.Booked, DeskDayKind.Mine, DeskDayKind.OwnElsewhere, DeskDayKind.Closed];
+        [DeskDayKind.Holiday, DeskDayKind.Booked, DeskDayKind.Mine, DeskDayKind.OwnElsewhere, DeskDayKind.Closed];
 
     private static string LegendText(DeskDayKind kind) => kind switch
     {
         DeskDayKind.Booked => "Booked",
         DeskDayKind.Mine => "Already yours",
         DeskDayKind.OwnElsewhere => "You have another desk",
+        DeskDayKind.Holiday => "Holiday – confirm to book",
         _ => "Closed",
     };
 
@@ -79,27 +80,40 @@ public sealed record DeskDayCalendar(
             return new DeskDayCalendarCell(iso, text, BookingDisplay.FormatDay(date), DeskDayKind.Outside, null, null, false, false);
         }
 
+        // A holiday (T33) on a free day gets its own look but stays selectable; on other days the status wins and the
+        // holiday is named in the note.
         var kind = day.Status switch
         {
             DeskDayStatus.Booked => DeskDayKind.Booked,
             DeskDayStatus.Mine => DeskDayKind.Mine,
             DeskDayStatus.Closed => DeskDayKind.Closed,
+            _ when day.Holiday is not null => DeskDayKind.Holiday,
             _ => day.OwnDeskCode is not null ? DeskDayKind.OwnElsewhere : DeskDayKind.Free,
         };
         var note = DayNote(day);
         var label = note is null ? BookingDisplay.FormatDay(date) : $"{BookingDisplay.FormatDay(date)} – {note}";
         return new DeskDayCalendarCell(iso, text, label, kind, Icon(kind), note, day.OwnDeskCode is not null,
-            day.IsFree && date == requested);
+            day.IsFree && date == requested)
+        {
+            Holiday = day.Holiday,
+        };
     }
 
-    /// <summary>Why a day cannot be picked, or a hint about the user's own booking that day.</summary>
-    public static string? DayNote(DeskDay day) => day.Status switch
+    /// <summary>Why a day cannot be picked, or a hint about the user's own booking that day; the holiday name first (T33).</summary>
+    public static string? DayNote(DeskDay day)
     {
-        DeskDayStatus.Booked => "Booked",
-        DeskDayStatus.Mine => "Already yours",
-        DeskDayStatus.Closed => day.Note,
-        _ => day.OwnDeskCode is { } code ? $"You have desk {code} then" : null,
-    };
+        ArgumentNullException.ThrowIfNull(day);
+        var status = day.Status switch
+        {
+            DeskDayStatus.Booked => "Booked",
+            DeskDayStatus.Mine => "Already yours",
+            DeskDayStatus.Closed => day.Note,
+            _ => day.OwnDeskCode is { } code ? $"You have desk {code} then" : null,
+        };
+        return day.Holiday is { } holiday
+            ? status is null ? $"{holiday} (holiday)" : $"{holiday} (holiday) – {status}"
+            : status;
+    }
 
     /// <summary>Bootstrap Icons class per status – every status has its own shape, not only its own colour.</summary>
     public static string? Icon(DeskDayKind kind) => kind switch
@@ -108,6 +122,7 @@ public sealed record DeskDayCalendar(
         DeskDayKind.Mine => "bi-person-fill-check",
         DeskDayKind.Closed => "bi-lock-fill",
         DeskDayKind.OwnElsewhere => "bi-person",
+        DeskDayKind.Holiday => "bi-flag-fill",
         _ => null,
     };
 
@@ -119,6 +134,7 @@ public sealed record DeskDayCalendar(
         DeskDayKind.Closed => "closed",
         DeskDayKind.OwnElsewhere => "own",
         DeskDayKind.Outside => "outside",
+        DeskDayKind.Holiday => "holiday",
         _ => "free",
     };
 
@@ -146,7 +162,11 @@ public sealed record DeskDayCalendarCell(
     /// <summary>CSS modifier (<c>ob-day-{css}</c>).</summary>
     public string Css => DeskDayCalendar.CssName(Kind);
 
-    public bool IsFree => Kind is DeskDayKind.Free or DeskDayKind.OwnElsewhere;
+    /// <summary>The day can be picked: free, also on a holiday (which then needs a confirmation, T33).</summary>
+    public bool IsFree => Kind is DeskDayKind.Free or DeskDayKind.OwnElsewhere or DeskDayKind.Holiday;
+
+    /// <summary>Name of the public holiday or closure day (T33), or <c>null</c>.</summary>
+    public string? Holiday { get; init; }
 }
 
 /// <summary>How a calendar cell looks: <c>Outside</c> = not in the bookable window (placeholder).</summary>
@@ -154,6 +174,9 @@ public enum DeskDayKind
 {
     Free,
     OwnElsewhere,
+
+    /// <summary>A free day that is a public holiday or closure day of the site (T33): selectable after a confirmation.</summary>
+    Holiday,
     Booked,
     Mine,
     Closed,

@@ -52,14 +52,16 @@ public static class BookingDisplay
     };
 
     /// <summary>
-    /// Toast for a failed booking command: overlaps are warnings ("Desk already booked …"), everything else is an error
-    /// with the service's message.
+    /// Toast for a failed booking command: overlaps and a missing holiday confirmation (T33) are warnings ("Desk already
+    /// booked …"), everything else is an error with the service's message.
     /// </summary>
     public static void AddFailure(this ITempDataDictionary tempData, BookingResult result)
     {
         ArgumentNullException.ThrowIfNull(tempData);
         ArgumentNullException.ThrowIfNull(result);
-        tempData.AddStatusMessage(result.Outcome == BookingOutcome.Conflict ? StatusLevel.Warning : StatusLevel.Danger, result.Message!);
+        tempData.AddStatusMessage(
+            result.Outcome is BookingOutcome.Conflict or BookingOutcome.HolidayNotConfirmed ? StatusLevel.Warning : StatusLevel.Danger,
+            result.Message!);
     }
 
     /// <summary>

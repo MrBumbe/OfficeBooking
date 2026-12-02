@@ -4,6 +4,7 @@ using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Domain.Bookings;
 using OfficeBooking.Domain.Common;
@@ -30,6 +31,7 @@ public interface IDashboardQueries
 public sealed partial class DashboardQueries(
     IAppDbContext db,
     IAccessScope scope,
+    ISiteHolidays holidays,
     IClock clock,
     ILogger<DashboardQueries> logger) : IDashboardQueries
 {
@@ -189,8 +191,12 @@ public sealed partial class DashboardQueries(
             .ConfigureAwait(false);
         var global = policies.FirstOrDefault(p => p.SiteId == null);
 
+        // Public holidays and closure days count as closed days (T33, ADR-063).
+        var closed = await holidays.GetForSitesAsync(siteIds, from, from.AddDays(dayCount - 1), cancellationToken).ConfigureAwait(false);
+
         return sites.ToDictionary(s => s.Id, s =>
         {
+            var siteHolidays = closed.GetValueOrDefault(s.Id);
             var zone = TimeZoneInfo.FindSystemTimeZoneById(s.TimeZoneId);
             var policy = EffectivePolicy.Choose(policies.FirstOrDefault(p => p.SiteId == s.Id), global).Policy;
             var starts = new DateTimeOffset[dayCount + 1];
@@ -199,7 +205,8 @@ public sealed partial class DashboardQueries(
             {
                 var date = from.AddDays(i);
                 starts[i] = Occupancy.DayUtc(date, zone).StartUtc;
-                open[i] = policy.AllowWeekends || date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+                open[i] = (policy.AllowWeekends || date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                          && siteHolidays?.ContainsKey(date) != true;
             }
 
             starts[dayCount] = Occupancy.DayUtc(from.AddDays(dayCount - 1), zone).EndUtc;

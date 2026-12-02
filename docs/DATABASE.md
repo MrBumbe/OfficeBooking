@@ -122,6 +122,30 @@ erDiagram
         uuid site_id FK
         date month
         text status }
+    holiday_calendars ||--o{ holidays : "has"
+    holiday_calendars |o--o{ sites : "followed by"
+    sites ||--o{ site_holiday_opt_outs : "switches off"
+    sites ||--o{ site_closure_days : "closes"
+    holiday_calendars { uuid id PK
+        text name
+        text rule_set }
+    holidays { uuid id PK
+        uuid calendar_id FK
+        date date
+        text name }
+    site_holiday_opt_outs { uuid id PK
+        uuid site_id FK
+        date date }
+    site_closure_days { uuid id PK
+        uuid site_id FK
+        date date
+        text name }
+    holiday_reminder_subscriptions { uuid id PK
+        uuid user_id FK }
+    holiday_reminder_deliveries { uuid id PK
+        uuid user_id FK
+        int year
+        text status }
 ```
 
 Stand-alone tables (no FKs on purpose – history must survive and retention deletes freely):
@@ -131,7 +155,7 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 
 | Table | Purpose | Notable columns / indexes |
 |-------|---------|---------------------------|
-| `sites` | Location root, own IANA time zone; `show_booked_by` = privacy setting (T17, default true); `show_desk_labels_on_plan` = desk codes as text on plan markers (T17e, default false); `plan_desk_fill` = `Translucent`/`Solid` fill of desk shapes on plans (T17g, default Translucent) | `ix_sites_code` unique, `ix_sites_name` unique (T10) |
+| `sites` | Location root, own IANA time zone; `show_booked_by` = privacy setting (T17, default true); `show_desk_labels_on_plan` = desk codes as text on plan markers (T17e, default false); `plan_desk_fill` = `Translucent`/`Solid` fill of desk shapes on plans (T17g, default Translucent); `holiday_calendar_id` = public holiday calendar the site follows (T33, NULL = none, FK `RESTRICT`) | `ix_sites_code` unique, `ix_sites_name` unique (T10), `ix_sites_holiday_calendar_id` |
 | `buildings` | Hierarchy, `sort_order`, soft delete | `ix_buildings_site_id_name` unique (T10) |
 | `floors`, `areas` | Hierarchy, `sort_order`, soft delete | `ix_floors_building_id_name`, `ix_areas_floor_id_name` unique (T11; also serve as FK index) |
 | `desks` | Bookable resource; `note` = optional plain-text note for the booking dialog (T17f, max 500) | `ix_desks_site_id_code` unique, `ix_desks_qr_token` unique (NULLs allowed), `ix_desks_area_id` |
@@ -155,6 +179,12 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `desk_equipment` | Desk ↔ tag (T17f); hard-deleted (audited) when unticked or the desk is deleted; FKs `RESTRICT` | `ix_desk_equipment_desk_id_equipment_tag_id` unique, `ix_desk_equipment_equipment_tag_id` |
 | `report_subscriptions` | Opt-in of a user to the monthly report e-mail of a site (T30, ADR-056). Audited, hard-deleted on unsubscribe; FKs `RESTRICT` | `ix_report_subscriptions_user_id_site_id` unique, `ix_report_subscriptions_site_id` |
 | `report_mail_deliveries` | Send log of the report e-mail: one row per user, site and report `month` (first day); `status` `Sent`/`Failed`/`Skipped`, `attempts`, `last_attempt_at`, `sent_at`, `last_error` (max 1000, never the address). Not audited | `ix_report_mail_deliveries_user_id_site_id_month` unique (idempotency key), `ix_report_mail_deliveries_site_id_month` |
+| `holiday_calendars` | Public holiday calendar (T33, ADR-063): `name` (unique, max 100), `rule_set` = built-in rules it is generated from (`SE`, `DE`, `DE-BY` …; NULL = imported/by hand). Audited, deleted (with its entries) only when no site links it | `ix_holiday_calendars_name` unique (case-insensitive duplicates rejected by the service) |
+| `holidays` | One whole-day holiday of a calendar: `date` (site-local calendar date), `name` (max 100). Audited, hard-deleted | `ix_holidays_calendar_id_date` unique (also the lookup index) |
+| `site_holiday_opt_outs` | A calendar holiday switched off for one site (`site_id`, `date` – keyed by date so it survives a regenerated year). Audited, hard-deleted when switched on again | `ix_site_holiday_opt_outs_site_id_date` unique |
+| `site_closure_days` | Site-specific closure day (bridge day, move): `date`, `name`; behaves like a holiday and wins over the calendar's name. Audited, hard-deleted | `ix_site_closure_days_site_id_date` unique |
+| `holiday_reminder_subscriptions` | Opt-in of a Global Admin to the missing-holidays e-mail (T33). Audited, hard-deleted | `ix_holiday_reminder_subscriptions_user_id` unique |
+| `holiday_reminder_deliveries` | Send log of that e-mail: one row per user and missing `year`; same status/attempt columns as `report_mail_deliveries`. Not audited | `ix_holiday_reminder_deliveries_user_id_year` unique (idempotency key) |
 | `integration_outbox_messages` | Transactional outbox; T14 writes `BookingCreated`/`BookingCancelled`/`BookingRescheduled` (payload: ADR-033) | `(processed_at, occurred_at)` |
 
 ## 4. Constraints beyond keys and FKs

@@ -126,7 +126,7 @@ public class RescheduleModel(
         }
 
         var request = new BookingRequest(slot, date, form.Start, form.End);
-        var result = await bookings.RescheduleAsync(Id, new RescheduleBookingInput(form.DeskId, request, form.RowVersion), cancellationToken);
+        var result = await bookings.RescheduleAsync(Id, new RescheduleBookingInput(form.DeskId, request, form.RowVersion, form.ConfirmHoliday), cancellationToken);
         if (result.Succeeded)
         {
             var booking = result.Booking!;
@@ -211,4 +211,7 @@ public sealed class MoveBookingForm
     /// <summary>Row version the user saw, so a booking changed meanwhile is not moved blindly.</summary>
     [Required]
     public string? RowVersion { get; set; }
+
+    /// <summary>The user confirmed moving the booking to a public holiday or closure day (T33).</summary>
+    public bool ConfirmHoliday { get; set; }
 }

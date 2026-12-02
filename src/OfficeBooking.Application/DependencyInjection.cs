@@ -16,6 +16,7 @@ using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Branding;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Common.TimeZones;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Maintenance;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Application.Users;
@@ -49,6 +50,10 @@ public static class DependencyInjection
         services.AddScoped<IEmailTestService, EmailTestService>();
         services.AddScoped<ISiteUsersQueries, SiteUsersQueries>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
+        services.AddScoped<ISiteHolidays, SiteHolidays>();
+        services.AddScoped<IHolidayCalendarAdminService, HolidayCalendarAdminService>();
+        services.AddScoped<ISiteHolidayAdminService, SiteHolidayAdminService>();
+        services.AddScoped<IHolidayReminderService, HolidayReminderService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IDeskAvailabilityQueries, DeskAvailabilityQueries>();
         services.AddScoped<IMyBookingsQueries, MyBookingsQueries>();

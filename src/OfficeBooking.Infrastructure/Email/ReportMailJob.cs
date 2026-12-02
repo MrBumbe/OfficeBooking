@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OfficeBooking.Application.Admin.Reports;
 using OfficeBooking.Application.Common.Logging;
+using OfficeBooking.Application.Holidays;
 
 namespace OfficeBooking.Infrastructure.Email;
 
@@ -59,18 +60,37 @@ public sealed partial class ReportMailJob(
 
     private async Task RunOnceAsync(CancellationToken stoppingToken)
     {
-        using var _ = logger.BeginOperation(ReportMailService.Module, ReportMailService.Action);
-        try
+        using (logger.BeginOperation(ReportMailService.Module, ReportMailService.Action))
         {
-            var scope = scopes.CreateAsyncScope();
-            await using (scope.ConfigureAwait(false))
+            try
             {
-                await scope.ServiceProvider.GetRequiredService<IReportMailService>().RunAsync(stoppingToken).ConfigureAwait(false);
+                var scope = scopes.CreateAsyncScope();
+                await using (scope.ConfigureAwait(false))
+                {
+                    await scope.ServiceProvider.GetRequiredService<IReportMailService>().RunAsync(stoppingToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                LogRunFailed(ex);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+
+        // Holiday reminder (T33): same switch, schedule and SMTP server; its own scope, so one failing does not stop the other.
+        using (logger.BeginOperation(HolidayReminderService.Module, HolidayReminderService.Action))
         {
-            LogRunFailed(ex);
+            try
+            {
+                var scope = scopes.CreateAsyncScope();
+                await using (scope.ConfigureAwait(false))
+                {
+                    await scope.ServiceProvider.GetRequiredService<IHolidayReminderService>().RunAsync(stoppingToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                LogReminderRunFailed(ex);
+            }
         }
     }
 
@@ -79,4 +99,7 @@ public sealed partial class ReportMailJob(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Report e-mail run failed")]
     private partial void LogRunFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Holiday reminder run failed")]
+    private partial void LogReminderRunFailed(Exception exception);
 }

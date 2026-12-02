@@ -26,7 +26,7 @@
             var id = $"{Model.Prefix}-day-{cell.Date}";
             var blocked = !cell.IsFree || (cell.Own && !Model.CanBookForOthers);
             <input type="checkbox" class="btn-check" name="Dates" id="@id" value="@cell.Date" autocomplete="off"
-                   checked="@cell.Selected" disabled="@blocked" />
+                   checked="@cell.Selected" disabled="@blocked" data-ob-holiday="@cell.Holiday" />
             <label class="btn btn-sm btn-outline-primary ob-day ob-day-@cell.Css" for="@id" title="@cell.Note">
                 <span class="ob-day-num" aria-hidden="true">@cell.Text</span>
                 @if (cell.Icon is not null)

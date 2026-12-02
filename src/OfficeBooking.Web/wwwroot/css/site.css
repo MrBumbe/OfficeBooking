@@ -22,6 +22,7 @@
   --ob-desk-booked: #c2410c;
   --ob-desk-mine: #1d5fd1;
   --ob-desk-unavailable: #8a94a3;
+  --ob-holiday: #7c3aed; /* flag icon of public holidays / closure days (T33) */
   --ob-highlight: #7c3aed;
 
   --ob-radius: .625rem;
@@ -938,6 +939,65 @@ body {
   color: var(--ob-desk-mine);
   border-color: var(--ob-primary);
 }
+
+/* Public holiday / closure day (T33, ADR-063): greyed like a closed day but solid, with a flag – still selectable
+   (picked = the normal filled look). Told apart from "Closed" by icon and border, not only by colour. */
+.ob-cal .btn-check:not(:checked) + .ob-day.ob-day-holiday,
+.ob-cal-swatch.ob-day-holiday {
+  color: var(--ob-text-muted);
+  border: 1px solid var(--ob-desk-unavailable);
+  background: color-mix(in srgb, var(--ob-desk-unavailable) 18%, var(--ob-surface));
+}
+
+.ob-cal .btn-check:not(:checked) + .ob-day-holiday .bi,
+.ob-cal-swatch.ob-day-holiday .bi,
+.ob-holiday-flag { color: var(--ob-holiday); }
+
+/* Booking page on a holiday (T33): banner, chip in the summary line, plan and grid toned down (still clickable). */
+.ob-holiday-alert {
+  color: var(--ob-text);
+  background: color-mix(in srgb, var(--ob-desk-unavailable) 14%, var(--ob-surface));
+  border: 1px solid var(--ob-desk-unavailable);
+}
+
+.ob-holiday-alert > .bi { color: var(--ob-holiday); }
+
+.ob-holiday-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  margin-left: .25rem;
+  padding: 0 .4rem;
+  border: 1px solid var(--ob-desk-unavailable);
+  border-radius: 1rem;
+  color: var(--ob-text);
+  white-space: nowrap;
+}
+
+.ob-holiday-chip .bi { color: var(--ob-holiday); }
+
+.ob-holiday-day .ob-plan-stage,
+.ob-holiday-day .ob-desk-grid {
+  filter: grayscale(.7);
+  opacity: .8;
+}
+
+.ob-day-arrow-holiday .ob-holiday-flag { margin-left: .15rem; font-size: .75em; }
+
+.ob-holiday-confirm {
+  padding: .5rem .75rem;
+  border: 1px solid var(--ob-desk-unavailable);
+  border-radius: .375rem;
+  background: color-mix(in srgb, var(--ob-desk-unavailable) 10%, var(--ob-surface));
+}
+
+/* Admin lists of holidays (T33). */
+.ob-holiday-date {
+  flex: 0 0 6.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-holiday-off .ob-holiday-date { color: var(--ob-text-muted); }
 
 .ob-cal-swatch.ob-day-selected {
   color: #fff;
@@ -2032,3 +2092,5 @@ button.ob-plan-desk {
 }
 
 .ob-report-brand .ob-brand-logo { max-height: 1.75rem; }
+
+.ob-year-input { width: 7rem; }

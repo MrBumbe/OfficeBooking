@@ -307,6 +307,10 @@ checked then (ADR-055, ADR-056).
 The e-mail is **off** until you enable it. Opting in works either way; the card tells users when the server does not
 send e-mail yet.
 
+The same switch and SMTP settings also send the **public holiday reminder** (T33): Global Admins who tick "E-mail me" on
+**Administration → Public holidays** get one e-mail when a calendar that a site uses has no holidays for next year
+(from 1 October) or the current year.
+
 ### What you need
 
 - An SMTP server that accepts mail from the IIS server – usually an internal relay (for example an Exchange receive

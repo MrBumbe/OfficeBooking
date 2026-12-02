@@ -25,6 +25,10 @@ internal sealed class SiteConfiguration : IEntityTypeConfiguration<Site>
 
         builder.HasIndex(e => e.Code).IsUnique();
 
+        // T33: a calendar linked to a site cannot be deleted (the service checks first, the FK guarantees it).
+        builder.HasOne<OfficeBooking.Domain.Holidays.HolidayCalendar>().WithMany()
+            .HasForeignKey(e => e.HolidayCalendarId).OnDelete(DeleteBehavior.Restrict);
+
         // Case-sensitive in the database; the admin service additionally rejects case-insensitive duplicates (T10).
         builder.HasIndex(e => e.Name).IsUnique();
     }

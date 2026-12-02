@@ -50,6 +50,12 @@ public sealed class Site : SoftDeletableEntity, IAudited
     /// </summary>
     public PlanDeskFill PlanDeskFill { get; private set; } = PlanDeskFill.Translucent;
 
+    /// <summary>
+    /// The public holiday calendar the site follows (T33, ADR-063); <c>null</c> = no holidays (only the site's own closure
+    /// days). Chosen by the site's Site Admin; the calendars are managed by Global Admins.
+    /// </summary>
+    public Guid? HolidayCalendarId { get; private set; }
+
     public static Site Create(string name, string code, string timeZoneId, string? address = null, string? externalId = null)
     {
         var site = new Site();
@@ -76,6 +82,10 @@ public sealed class Site : SoftDeletableEntity, IAudited
     public void SetPlanDeskFill(PlanDeskFill fill) => PlanDeskFill = Enum.IsDefined(fill)
         ? fill
         : throw new DomainValidationException("PlanDeskFill.Invalid", "Choose how desk shapes are filled on floor plans.");
+
+    /// <summary>Links the site to a holiday calendar (<c>null</c> = none).</summary>
+    public void SetHolidayCalendar(Guid? calendarId) =>
+        HolidayCalendarId = calendarId == Guid.Empty ? null : calendarId;
 
     /// <summary>Resolves <see cref="TimeZoneId"/> to a <see cref="TimeZoneInfo"/>.</summary>
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);

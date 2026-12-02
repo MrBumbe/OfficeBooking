@@ -147,6 +147,39 @@
     </div>
 }
 
+@{
+    // A holiday or closure day (T33) needs a confirmation – unless the booking already is on that day.
+    var holidayToConfirm = a.Holiday is { } targetHoliday && DateOnly.FromDateTime(b.StartLocal) != a.Request.Date
+        ? $"{BookingDisplay.FormatDay(a.Request.Date)} ({targetHoliday})"
+        : null;
+
+    void HolidayConfirm(string prefix)
+    {
+        if (holidayToConfirm is null)
+        {
+            return;
+        }
+
+        <div class="ob-holiday-confirm mt-3" data-ob-holiday-confirm data-ob-main-holiday="@holidayToConfirm" data-testid="holiday-confirm">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="ConfirmHoliday" value="true" id="@(prefix)-confirm-holiday" required data-testid="holiday-confirm-check" />
+                <label class="form-check-label" for="@(prefix)-confirm-holiday">
+                    <i class="bi bi-flag-fill ob-holiday-flag" aria-hidden="true"></i>
+                    Move anyway – the office is normally closed on <span data-ob-holiday-names>@holidayToConfirm</span>.
+                </label>
+            </div>
+        </div>
+    }
+}
+
+@if (a.Holiday is { } holiday)
+{
+    <div class="alert ob-holiday-alert d-flex gap-2" role="status" data-testid="holiday-info">
+        <i class="bi bi-flag-fill" aria-hidden="true"></i>
+        <div><strong>@BookingDisplay.FormatDay(a.Request.Date) is @holiday</strong> – the office is normally closed.</div>
+    </div>
+}
+
 @if (a.OwnOverlappingBooking is { } own)
 {
     <div class="alert alert-info" role="status" data-testid="own-booking">
@@ -164,6 +197,7 @@
             <div class="flex-grow-1">
                 <div class="fw-semibold">Move the booking to desk @confirm.Label?</div>
                 <div class="text-body-secondary small">@a.FloorName, @a.BuildingName, @a.SiteName · @BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</div>
+                @{ HolidayConfirm("inline"); }
             </div>
             <div class="d-flex gap-2">
                 <a class="btn btn-outline-secondary" asp-page="/MyBookings/Reschedule" asp-all-route-data="Model.RouteFor()">Cancel</a>
@@ -208,6 +242,10 @@
                     <dt>Where</dt>
                     <dd>@a.FloorName, @a.BuildingName, @a.SiteName <span class="text-body-secondary small">(@a.TimeZoneId)</span></dd>
                 </dl>
+                @if (a.CanBook)
+                {
+                    HolidayConfirm("modal");
+                }
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">

@@ -45,6 +45,9 @@
         <a class="btn btn-outline-secondary" asp-page="Equipment" asp-route-siteId="@site.Id" data-testid="site-equipment">
             <i class="bi bi-tags" aria-hidden="true"></i> Equipment
         </a>
+        <a class="btn btn-outline-secondary" asp-page="Holidays" asp-route-siteId="@site.Id" data-testid="site-holidays-link">
+            <i class="bi bi-calendar-heart" aria-hidden="true"></i> Holidays
+        </a>
         <partial name="_AuditHistoryLink" model="new OfficeBooking.Web.Ui.AuditHistoryLink(nameof(OfficeBooking.Domain.Locations.Site), site.Id, site.Id)" />
         @if (site.IsActive)
         {

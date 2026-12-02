@@ -1,0 +1,143 @@
+@page
+@model OfficeBooking.Web.Pages.Admin.Holidays.IndexModel
+@using OfficeBooking.Domain.Holidays
+@{
+    ViewData["Title"] = "Public holidays";
+    var o = Model.Overview;
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Administration</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Public holidays</li>
+    </ol>
+</nav>
+
+<div class="ob-page-header">
+    <div class="min-w-0">
+        <h1>Public holidays</h1>
+        <p class="ob-lead">Holiday calendars that sites follow. A holiday is shown greyed with its name when people book and needs a confirmation – it does not block booking. Each site picks its calendar on its own <em>Holidays</em> page.</p>
+    </div>
+</div>
+
+<partial name="_MissingHolidays" model="o.Missing" />
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="bi bi-calendar-heart" aria-hidden="true"></i> Calendars</div>
+            @if (o.Calendars.Count == 0)
+            {
+                <div class="card-body small text-body-secondary" data-testid="calendars-empty">No holiday calendars yet. Create the first one.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush" data-testid="holiday-calendars">
+                    @foreach (var c in o.Calendars)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-testid="holiday-calendar-row" data-calendar-name="@c.Name">
+                            <div class="flex-grow-1 min-w-0">
+                                <a class="fw-medium text-break" asp-page="Calendar" asp-route-id="@c.Id">@c.Name</a>
+                                <div class="small text-body-secondary">
+                                    @(c.RuleSetName ?? "Imported / entered by hand")
+                                    · @c.EntryCount @(c.EntryCount == 1 ? "holiday" : "holidays")
+                                    · @(c.SiteCount == 0 ? "no sites" : c.SiteCount == 1 ? "1 site" : $"{c.SiteCount} sites")
+                                </div>
+                                @if (c.Years.Count > 0)
+                                {
+                                    <div class="d-flex flex-wrap gap-1 mt-1" aria-label="Years">
+                                        @foreach (var year in c.Years)
+                                        {
+                                            <a class="badge text-bg-light border text-decoration-none" asp-page="Calendar" asp-route-id="@c.Id" asp-route-year="@year">@year</a>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <a class="btn btn-sm btn-outline-secondary" asp-page="Calendar" asp-route-id="@c.Id" aria-label="Open @c.Name" title="Open">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                                </a>
+                                @if (c.CanDelete)
+                                {
+                                    <form method="post" asp-page-handler="Delete" asp-route-calendarId="@c.Id"
+                                          data-confirm="Delete @c.Name and its @c.EntryCount holidays? This cannot be undone.">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete @c.Name" title="Delete">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="card mt-4" data-testid="holiday-reminder">
+            <form method="post" asp-page-handler="Reminder" class="card-body">
+                <h2 class="ob-fieldset-title">Reminder e-mail</h2>
+                <p class="small text-body-secondary mb-2">
+                    From 1 October, calendars that sites use need next year's holidays. You always see a notice here and on the Administration page;
+                    you can also get one e-mail per missing year.
+                </p>
+                <input type="hidden" name="subscribed" value="@(o.ReminderSubscribed ? "false" : "true")" />
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small">
+                        @if (o.ReminderSubscribed)
+                        {
+                            <i class="bi bi-envelope-check text-success" aria-hidden="true"></i> <span data-testid="reminder-on">You get the reminder e-mail.</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-envelope" aria-hidden="true"></i> <span data-testid="reminder-off">You do not get the reminder e-mail.</span>
+                        }
+                    </span>
+                    <button type="submit" class="btn btn-sm @(o.ReminderSubscribed ? "btn-outline-secondary" : "btn-outline-primary")" data-testid="reminder-toggle">
+                        @(o.ReminderSubscribed ? "Stop the e-mail" : "E-mail me")
+                    </button>
+                </div>
+                @if (o.Email is null)
+                {
+                    <div class="form-text text-warning-emphasis">Your account has no e-mail address in the directory – nothing can be sent to you.</div>
+                }
+                else if (!o.SendingEnabled)
+                {
+                    <div class="form-text">This server does not send e-mail yet (<code>ReportMail:Enabled</code> is off).</div>
+                }
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card">
+            <form method="post" class="card-body" data-testid="create-calendar-form">
+                <h2 class="ob-fieldset-title">New calendar</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                <div class="mb-2">
+                    <label asp-for="Input.Name" class="form-label small"></label>
+                    <input asp-for="Input.Name" class="form-control" placeholder="e.g. Germany – Bavaria" autocomplete="off" />
+                    <span asp-validation-for="Input.Name" class="invalid-feedback d-block"></span>
+                </div>
+                <div class="mb-2">
+                    <label asp-for="Input.RuleSet" class="form-label small"></label>
+                    <select asp-for="Input.RuleSet" class="form-select">
+                        <option value="">None – import a file or enter by hand</option>
+                        @foreach (var rules in HolidayRules.RuleSets)
+                        {
+                            <option value="@rules.Key">@rules.Name</option>
+                        }
+                    </select>
+                    <span asp-validation-for="Input.RuleSet" class="invalid-feedback d-block"></span>
+                </div>
+                <p class="small text-body-secondary mb-2">
+                    With built-in rules, this year's holidays are added right away (from October also next year's). Sweden includes
+                    the de facto closed Midsummer Eve, Christmas Eve and New Year's Eve. Names are in English and can be changed.
+                </p>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Create calendar</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

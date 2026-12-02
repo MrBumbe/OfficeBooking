@@ -12,6 +12,8 @@
     <span class="badge ob-role-badge" data-testid="admin-role">@OfficeBooking.Web.Pages.Admin.IndexModel.RoleLabel(Model.Level)</span>
 </div>
 
+<partial name="_MissingHolidays" model="Model.MissingHolidays" />
+
 <div class="row g-4">
     <div class="col-lg-8">
         @foreach (var group in Model.Sections.GroupBy(s => s.Group))

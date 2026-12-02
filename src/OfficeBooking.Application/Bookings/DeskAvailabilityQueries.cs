@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Domain.Bookings;
 using OfficeBooking.Domain.Common;
@@ -39,6 +40,7 @@ public sealed class DeskAvailabilityQueries(
     ICurrentActor actor,
     IAccessScope scope,
     IBookingPolicyResolver policies,
+    ISiteHolidays siteHolidays,
     IClock clock) : IDeskAvailabilityQueries
 {
     /// <summary>Order in which a default slot is picked from the allowed ones.</summary>
@@ -125,6 +127,13 @@ public sealed class DeskAvailabilityQueries(
         var options = LimitToAccess(OptionsFor(policy, TimeZoneInfo.ConvertTime(now, zone).DateTime), floor.SiteId);
         var request = Normalize(selection, policy, options, TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
+        // Holidays and closure days (T33): the shown date warns, the day arrows mark the ones around it.
+        var holidayFrom = request.Date < options.Today ? request.Date : options.Today;
+        var holidayTo = request.Date > options.LastDate ? request.Date : options.LastDate;
+        var holidays = await siteHolidays.GetAsync(floor.SiteId, holidayFrom, holidayTo, cancellationToken).ConfigureAwait(false);
+        FloorAvailability WithHolidays(FloorAvailability result) =>
+            result with { Holiday = holidays.GetValueOrDefault(request.Date), Holidays = holidays };
+
         var userId = actor.UserId;
 
         // The booking being moved: one's own, or – for a manager of its site (T17n) – someone else's. Quota and overlap
@@ -167,8 +176,8 @@ public sealed class DeskAvailabilityQueries(
         if (evaluation.StartUtc is not { } startUtc || evaluation.EndUtc is not { } endUtc)
         {
             // Times cannot be resolved (e.g. inside a DST gap): show the desks without a status claim.
-            return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
-                options, request, null, null, violations, Group(desks, _ => DeskStatus.Unavailable), null);
+            return WithHolidays(Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
+                options, request, null, null, violations, Group(desks, _ => DeskStatus.Unavailable), null));
         }
 
         var showNames = BookedByVisibility.CanSeeNames(scope, floor.SiteId, floor.ShowBookedBy);
@@ -215,9 +224,9 @@ public sealed class DeskAvailabilityQueries(
                 : DeskStatus.Unavailable,
             d => !mine.Contains(d.Id) && bookedBy.TryGetValue(d.Id, out var name) ? name : null);
 
-        return Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
+        return WithHolidays(Build(floor.SiteId, floor.SiteName, floor.TimeZoneId, floor.BuildingId, floor.BuildingName, floorId, floor.FloorName,
             options, request, TimeZoneInfo.ConvertTime(startUtc, zone).DateTime, TimeZoneInfo.ConvertTime(endUtc, zone).DateTime,
-            violations, areas, own) with { ShowsBookedBy = showNames, CanManage = scope.CanBookForOthers(floor.SiteId) };
+            violations, areas, own) with { ShowsBookedBy = showNames, CanManage = scope.CanBookForOthers(floor.SiteId) });
     }
 
     /// <summary>Most days the multi-day picker offers (T17p), however far ahead the policy allows booking.</summary>
@@ -253,6 +262,7 @@ public sealed class DeskAvailabilityQueries(
         // Each day with the same slot; the quota is left out here (it depends on how many days are picked – the booking
         // reports it), every other policy rule closes the day.
         var last = options.LastDate < options.Today.AddDays(MaxPickerDays - 1) ? options.LastDate : options.Today.AddDays(MaxPickerDays - 1);
+        var holidays = await siteHolidays.GetAsync(desk.SiteId, options.Today, last, cancellationToken).ConfigureAwait(false);
         var days = new List<(DateOnly Date, DateTimeOffset? Start, DateTimeOffset? End, string? Closed)>();
         for (var date = options.Today; date <= last; date = date.AddDays(1))
         {
@@ -276,7 +286,8 @@ public sealed class DeskAvailabilityQueries(
         var open = days.Where(d => d.Start is not null).ToList();
         if (open.Count == 0)
         {
-            return new DeskDays(desk.Id, desk.Code, request, [.. days.Select(d => new DeskDay(d.Date, DeskDayStatus.Closed, d.Closed))]);
+            return new DeskDays(desk.Id, desk.Code, request,
+                [.. days.Select(d => new DeskDay(d.Date, DeskDayStatus.Closed, d.Closed, Holiday: holidays.GetValueOrDefault(d.Date)))]);
         }
 
         var rangeStart = open.Min(d => d.Start!.Value);
@@ -302,7 +313,7 @@ public sealed class DeskAvailabilityQueries(
         {
             if (day.Start is not { } start || day.End is not { } end)
             {
-                return new DeskDay(day.Date, DeskDayStatus.Closed, day.Closed);
+                return new DeskDay(day.Date, DeskDayStatus.Closed, day.Closed, Holiday: holidays.GetValueOrDefault(day.Date));
             }
 
             var taken = deskBookings.Where(b => b.StartUtc < end && start < b.EndUtc).ToList();
@@ -310,7 +321,7 @@ public sealed class DeskAvailabilityQueries(
                 : taken.Any(b => b.Mine) ? DeskDayStatus.Mine
                 : DeskDayStatus.Booked;
             var own = ownBookings.FirstOrDefault(b => b.StartUtc < end && start < b.EndUtc)?.Code;
-            return new DeskDay(day.Date, status, OwnDeskCode: own);
+            return new DeskDay(day.Date, status, OwnDeskCode: own, Holiday: holidays.GetValueOrDefault(day.Date));
         });
         return new DeskDays(desk.Id, desk.Code, request, [.. result]);
     }

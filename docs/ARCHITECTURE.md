@@ -267,6 +267,7 @@ Column-level detail: EF configurations and [DATABASE.md](DATABASE.md) (ERD, inde
 sites ─< buildings ─< floors ─< areas ─< desks ─< bookings >─ users
   │                                        │
   ├─< booking_policies (site_id NULL = global default)
+  ├── holiday_calendars ─< holidays   (sites.holiday_calendar_id; + site_holiday_opt_outs, site_closure_days)
   ├─< user_role_assignments (site_id NULL for GlobalAdmin) >─ users
   └─< role_group_mappings (AD group → role; site_id NULL for GlobalAdmin)
 
@@ -283,6 +284,7 @@ Key entities:
 | `Building`, `Floor`, `Area` | Name, SortOrder, IsActive; a floor has at most one `FloorPlan` (T17b, ADR-038); areas are also created/renamed in the floor plan editor, saved with the layout (T17i – ADR-045) |
 | `Desk` | Code (unique per site), Name, `ResourceType` (Desk; MeetingRoom later), Capacity, IsBookable, IsActive, `QrToken` (future check-in), ExternalId, Note (T17f); plan position (and optional size/rotation, T17g – ADR-042) in `FloorPlanDesk` (T17b); equipment tags via `DeskEquipment` (T17f); created/copied/deleted on the area pages or in the floor plan editor, where the changes are saved with the layout in one transaction (T17h – ADR-043) |
 | `EquipmentTag` | Per-site equipment list (Name unique per site, SortOrder, IsActive) – ADR-041 |
+| `HolidayCalendar`, `Holiday` | Public holiday calendar (Global Admin) with whole-day entries, generated per year from built-in rules (`HolidayRules`: SE, DE + 16 states) or imported (iCal/CSV) – T33, ADR-063. A site follows one calendar (`Site.HolidayCalendarId`), may switch single holidays off (`SiteHolidayOptOut`) and add `SiteClosureDay`s. Read through `ISiteHolidays`; booking a holiday needs a confirmation (`BookingOutcome.HolidayNotConfirmed`), dashboard/attendance count it as closed |
 | `User` | **ObjectSid** (stable AD key), DomainUsername (`DOMAIN\name`), DisplayName, Email, AdOffice, HomeSiteId, LastSeenAt, IsActive |
 | `UserRoleAssignment` | UserId, Role (`SiteAdmin`/`SiteManager`/`PowerUser`/`GlobalAdmin`), SiteId (nullable) – one site role per user and site (`AppRole.GroupManager` exists only as a label – never stored) |
 | `Team`, `TeamMember` | Team on one site with one Group Manager (`ManagerUserId`) and an optional name (T27 – ADR-053); members are users or AD groups (`TeamMember.SiteId` repeats the team's site for audit scoping). Managed on `/Admin/Teams` (`ITeamAdminService`), resolved by `ITeamMembership`; audited, hard-deleted |
@@ -382,6 +384,11 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   retries. Sending goes through `IEmailSender` (Application) → `SmtpEmailSender` (MailKit, section `Smtp`). Module
   `Reports`, action `SendReportMail`; logs name user ids, never addresses. Global Admins check the SMTP status and send a
   test e-mail to themselves on System settings (`IEmailTestService`, action `SendTestEmail`).
+- Holiday reminder (T33, ADR-063): the same job then runs `IHolidayReminderService` (own scope; module `Holidays`,
+  action `SendHolidayReminder`): calendars used by an active site that lack the current year – or, from 1 October, next
+  year (`HolidayCoverage`) – are e-mailed once per year to the Global Admins who opted in
+  (`holiday_reminder_subscriptions`; Global Admin right re-resolved at send time; `holiday_reminder_deliveries` for
+  idempotency/retries). The same list is shown on `/Admin` and `/Admin/Holidays` without e-mail.
 - Branding (T31, ADR-061): app name and logo come from `IBrandingProvider` (Application, singleton; reads
   `app_settings` `Branding:*` + `brand_logos` through its own scope, cached 1 min, cleared by `IBrandingAdminService`
   after a change; a database error falls back to the default name). Used by `_Layout` (header via partial `_Brand`,

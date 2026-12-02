@@ -5,6 +5,7 @@ using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Application.Users;
 using OfficeBooking.Domain.Bookings;
@@ -39,6 +40,7 @@ public sealed partial class AttendanceQueries(
     IAccessScope scope,
     ICurrentActor actor,
     ITeamMembership teams,
+    ISiteHolidays holidays,
     IClock clock,
     ILogger<AttendanceQueries> logger) : IAttendanceQueries
 {
@@ -278,13 +280,17 @@ public sealed partial class AttendanceQueries(
             .ConfigureAwait(false);
         var policy = EffectivePolicy.Choose(policies.FirstOrDefault(p => p.SiteId == siteId), policies.FirstOrDefault(p => p.SiteId == null)).Policy;
 
+        // Public holidays and closure days count as closed days (T33, ADR-063).
+        var closed = await holidays.GetAsync(siteId, from, from.AddDays(dayCount - 1), cancellationToken).ConfigureAwait(false);
+
         var starts = new DateTimeOffset[dayCount + 1];
         var open = new bool[dayCount];
         for (var i = 0; i < dayCount; i++)
         {
             var date = from.AddDays(i);
             starts[i] = Occupancy.DayUtc(date, zone).StartUtc;
-            open[i] = policy.AllowWeekends || date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+            open[i] = (policy.AllowWeekends || date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                      && !closed.ContainsKey(date);
         }
 
         starts[dayCount] = Occupancy.DayUtc(from.AddDays(dayCount - 1), zone).EndUtc;

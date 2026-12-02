@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using OfficeBooking.Domain.Bookings;
+using OfficeBooking.Domain.Holidays;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Policies;
 using OfficeBooking.Domain.Reports;
@@ -101,6 +102,8 @@ internal sealed class AuditSiteResolver
         EquipmentTag tag => tag.SiteId,
         DeskEquipment equipment => SiteOfDesk(equipment.DeskId),
         ReportSubscription subscription => subscription.SiteId,
+        SiteHolidayOptOut optOut => optOut.SiteId,
+        SiteClosureDay closure => closure.SiteId,
         _ => null,
     };
 

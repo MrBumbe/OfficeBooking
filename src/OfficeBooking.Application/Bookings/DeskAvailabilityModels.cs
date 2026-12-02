@@ -120,6 +120,15 @@ public sealed record FloorAvailability(
     /// <summary>Free desks open the booking dialog (for oneself or – managers – for others).</summary>
     public bool CanBookAny => CanBook || CanBookForOthers;
 
+    /// <summary>
+    /// Name of the public holiday or site closure day on the shown date (T33, ADR-063), or <c>null</c>. A warning, not a
+    /// block: booking it needs a confirmation.
+    /// </summary>
+    public string? Holiday { get; init; }
+
+    /// <summary>Holidays and closure days in the bookable window (today … last date) by date – for the day arrows.</summary>
+    public IReadOnlyDictionary<DateOnly, string> Holidays { get; init; } = new Dictionary<DateOnly, string>();
+
     public int DeskCount => Areas.Sum(a => a.Desks.Count);
 
     public int FreeCount => Areas.Sum(a => a.Desks.Count(d => d.Status == DeskStatus.Free));
@@ -163,9 +172,10 @@ public enum DeskDayStatus
 /// <summary>
 /// One day of the multi-day picker. <c>Note</c> says why a day is not free (policy message), <c>OwnDeskCode</c> is set
 /// when the signed-in user already has another desk for an overlapping time that day (booking for oneself fails then;
-/// booking for a colleague or guest does not).
+/// booking for a colleague or guest does not). <c>Holiday</c> names a public holiday or site closure day (T33): the day
+/// can still be picked, but booking it needs a confirmation.
 /// </summary>
-public sealed record DeskDay(DateOnly Date, DeskDayStatus Status, string? Note = null, string? OwnDeskCode = null)
+public sealed record DeskDay(DateOnly Date, DeskDayStatus Status, string? Note = null, string? OwnDeskCode = null, string? Holiday = null)
 {
     public bool IsFree => Status == DeskDayStatus.Free;
 }

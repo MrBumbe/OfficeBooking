@@ -200,6 +200,7 @@
 
             modalElement.setAttribute('data-ob-current-mode', bookable ? 'book' : 'details');
             resetDays();
+            updateHoliday();
             modal.show();
         });
 
@@ -236,6 +237,40 @@
             });
         };
 
+        // Public holidays and closure days (T33, ADR-063): booking one needs the "Book anyway" tick. It is shown and
+        // required only while a picked day is a holiday – the dialog's own day, or a day picked in the calendar.
+        var holidayBox = modalElement.querySelector('[data-ob-holiday-confirm]');
+        var holidayCheck = holidayBox ? holidayBox.querySelector('input[name="ConfirmHoliday"]') : null;
+        var holidayNames = holidayBox ? holidayBox.querySelector('[data-ob-holiday-names]') : null;
+        var mainHoliday = holidayBox ? holidayBox.getAttribute('data-ob-main-holiday') : null;
+
+        function updateHoliday() {
+            if (!holidayBox || !holidayCheck) {
+                return;
+            }
+            var names = [];
+            var picking = moreDays && moreDays.open && dayInputs().length > 0;
+            if (picking) {
+                dayInputs().forEach(function (input) {
+                    if (input.checked && !input.disabled && input.getAttribute('data-ob-holiday')) {
+                        names.push(input.getAttribute('data-ob-holiday-label') || input.getAttribute('data-ob-holiday'));
+                    }
+                });
+            } else if (mainHoliday) {
+                names.push(mainHoliday);
+            }
+            var show = modalElement.getAttribute('data-ob-current-mode') === 'book' && names.length > 0;
+            holidayBox.hidden = !show;
+            holidayCheck.disabled = !show;
+            holidayCheck.required = show;
+            if (!show) {
+                holidayCheck.checked = false;
+            }
+            if (holidayNames && names.length > 0) {
+                holidayNames.textContent = names.join(', ');
+            }
+        }
+
         var updateCount = function () {
             var count = dayInputs().filter(function (input) { return input.checked && !input.disabled; }).length;
             var counter = moreDays ? moreDays.querySelector('[data-ob-days-count]') : null;
@@ -249,6 +284,7 @@
                 daysHelp.textContent = helpText;
                 daysHelp.classList.remove('text-danger');
             }
+            updateHoliday();
         };
 
         var setDaysEnabled = function (on) {
@@ -322,6 +358,10 @@
                     input.checked = !!cell.selected;
                     input.setAttribute('data-ob-free', cell.isFree ? 'true' : 'false');
                     input.setAttribute('data-ob-own', cell.own ? 'true' : 'false');
+                    if (cell.holiday) {
+                        input.setAttribute('data-ob-holiday', cell.holiday);
+                        input.setAttribute('data-ob-holiday-label', cell.label.split(' – ')[0] + ' (' + cell.holiday + ')');
+                    }
 
                     var tag = element('label', 'btn btn-sm btn-outline-primary ob-day ob-day-' + cell.css);
                     tag.htmlFor = id;
@@ -414,9 +454,10 @@
                     updateCount();
                 }
             });
+            // Holidays are never picked in bulk (owner 2026-12-02) – only one by one, with the confirmation.
             moreDays.querySelector('[data-ob-days-all]').addEventListener('click', function () {
                 dayInputs().forEach(function (input) {
-                    if (!input.disabled) {
+                    if (!input.disabled && !input.getAttribute('data-ob-holiday')) {
                         input.checked = true;
                     }
                 });

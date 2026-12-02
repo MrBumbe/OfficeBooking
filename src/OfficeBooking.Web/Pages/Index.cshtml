@@ -70,8 +70,8 @@
         </fieldset>
     }
 
-    // A day arrow (T17p); outside the bookable range it is shown disabled.
-    void DayLink(Dictionary<string, string>? route, string testId, string text, string? icon)
+    // A day arrow (T17p); outside the bookable range it is shown disabled. A holiday target (T33) gets a flag and its name.
+    void DayLink(Dictionary<string, string>? route, string testId, string text, string? icon, string? holiday)
     {
         if (route is null)
         {
@@ -81,9 +81,36 @@
             return;
         }
 
-        <a class="btn btn-outline-secondary" href="@Url.Page("/Index", route)" title="@text" data-testid="@testId">
-            @if (icon is null) { @text } else { <i class="bi @icon" aria-hidden="true"></i><span class="visually-hidden">@text</span> }
+        var title = holiday is null ? text : $"{text}: {holiday} (holiday)";
+        <a class="btn btn-outline-secondary @(holiday is null ? "" : "ob-day-arrow-holiday")" href="@Url.Page("/Index", route)" title="@title" data-testid="@testId">
+            @if (icon is null) { @text } else { <i class="bi @icon" aria-hidden="true"></i> }
+            @if (holiday is not null)
+            {
+                <i class="bi bi-flag-fill ob-holiday-flag" aria-hidden="true"></i>
+            }
+            @if (icon is not null || holiday is not null)
+            {
+                <span class="visually-hidden">@(icon is null ? $" – {holiday} (holiday)" : title)</span>
+            }
         </a>
+    }
+
+    // Confirmation for a public holiday or closure day (T33, ADR-063). The modal's copy is shown and required by
+    // booking.js only when a picked day is a holiday; without JavaScript it is shown whenever one is in sight.
+    void HolidayConfirm(FloorAvailability availability, string prefix, bool anyHoliday)
+    {
+        var shown = availability.Holiday is not null || anyHoliday;
+        var main = availability.Holiday is { } name ? $"{BookingDisplay.FormatDay(availability.Request.Date)} ({name})" : null;
+        <div class="ob-holiday-confirm mt-3" data-ob-holiday-confirm hidden="@(!shown)" data-ob-main-holiday="@main" data-testid="holiday-confirm">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="ConfirmHoliday" value="true" id="@(prefix)-confirm-holiday"
+                       disabled="@(!shown)" data-testid="holiday-confirm-check" />
+                <label class="form-check-label" for="@(prefix)-confirm-holiday">
+                    <i class="bi bi-flag-fill ob-holiday-flag" aria-hidden="true"></i>
+                    Book anyway – the office is normally closed on <span data-ob-holiday-names>@(main ?? "the holidays you pick")</span>.
+                </label>
+            </div>
+        </div>
     }
 }
 
@@ -145,9 +172,9 @@
                 @* Day arrows (T17p): previous / first bookable / next day within the bookable range, same floor and slot. *@
                 <div class="btn-group" role="group" aria-label="Change day">
                     @{
-                        DayLink(Model.DayRoute(-1), "day-prev", "Previous day", "bi-chevron-left");
-                        DayLink(Model.DayRoute(0), "day-today", "Today", null);
-                        DayLink(Model.DayRoute(1), "day-next", "Next day", "bi-chevron-right");
+                        DayLink(Model.DayRoute(-1), "day-prev", "Previous day", "bi-chevron-left", Model.DayHoliday(-1));
+                        DayLink(Model.DayRoute(0), "day-today", "Today", null, Model.DayHoliday(0));
+                        DayLink(Model.DayRoute(1), "day-next", "Next day", "bi-chevron-right", Model.DayHoliday(1));
                     }
                 </div>
             }
@@ -168,6 +195,10 @@
             @if (a.StartLocal is { } startLocal && a.EndLocal is { } endLocal)
             {
                 <span data-testid="booking-slot">@BookingDisplay.FormatSlot(startLocal, endLocal)</span>
+                @if (a.Holiday is { } holidayName)
+                {
+                    <span class="ob-holiday-chip" data-testid="booking-holiday"><i class="bi bi-flag-fill" aria-hidden="true"></i> @holidayName</span>
+                }
                 <span> · times in @a.TimeZoneId · </span>
                 <strong data-testid="free-count">@a.FreeCount</strong><span> of @a.DeskCount desks free</span>
             }
@@ -191,6 +222,17 @@
                 <li>@violation.Message</li>
             }
         </ul>
+    </div>
+}
+
+@if (a.Holiday is { } holiday)
+{
+    <div class="alert ob-holiday-alert d-flex gap-2" role="status" data-testid="holiday-info">
+        <i class="bi bi-flag-fill" aria-hidden="true"></i>
+        <div>
+            <strong>@BookingDisplay.FormatDay(a.Request.Date) is @holiday</strong> – the office is normally closed.
+            You can still book a desk if you work that day; you will be asked to confirm.
+        </div>
     </div>
 }
 
@@ -221,6 +263,7 @@
                 <div class="fw-semibold">Book desk @confirm.Label?</div>
                 <div class="text-body-secondary small">@a.FloorName, @a.BuildingName, @a.SiteName · @BookingDisplay.FormatSlot(a.StartLocal!.Value, a.EndLocal!.Value)</div>
                 @{ BookForFields(a, "inline"); }
+                @{ HolidayConfirm(a, "inline", Model.ConfirmDeskDays?.Days.Any(d => d.Holiday is not null && d.IsFree) == true); }
                 @if (Model.ConfirmDeskDays is { Days.Count: > 1 } confirmDays)
                 {
                     <details class="ob-more-days mt-3" data-testid="more-days-inline">
@@ -239,12 +282,14 @@
     </div>
 }
 
-@if (Model.Plan is { } plan)
-{
-    <partial name="_FloorPlan" model="@FloorPlanView.ForAvailability(plan, a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!, highlightDeskId: Model.HighlightDesk?.Id)" />
-}
+<div class="@(a.Holiday is null ? "" : "ob-holiday-day")" data-testid="booking-desks">
+    @if (Model.Plan is { } plan)
+    {
+        <partial name="_FloorPlan" model="@FloorPlanView.ForAvailability(plan, a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!, highlightDeskId: Model.HighlightDesk?.Id)" />
+    }
 
-<partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!, HighlightDeskId: Model.HighlightDesk?.Id))" />
+    <partial name="_DeskGrid" model="@(new DeskGrid(a, id => Url.Page("/Index", null, Model.RouteFor(id), null, null, "confirm")!, HighlightDeskId: Model.HighlightDesk?.Id))" />
+</div>
 
 @* One dialog for every desk (T17f): free desks can be booked from it, other desks show their details only. *@
 <partial name="_DeskDetailsData" model="a" />
@@ -292,6 +337,7 @@
                                 <div class="form-text" data-ob-days-help>Same desk and time on each day you pick; each day becomes its own booking.</div>
                             </div>
                         </details>
+                        HolidayConfirm(a, "modal", false);
                     }
                 </div>
             </div>

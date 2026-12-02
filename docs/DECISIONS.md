@@ -1451,7 +1451,7 @@ chose the month calendar and asked for clearer markings for colour-blind users (
 rule change – which days can be picked is still decided by `GetDeskDaysAsync` and the booking service.
 
 ## ADR-063 – Public holidays and site closure days (T33, T34)
-- **Date:** 2026-12-02 · **Status:** Proposed (owner answers recorded; details settled when T33 starts)
+- **Date:** 2026-12-02 · **Status:** Accepted (T33 implemented 2026-12-02; T34 pending)
 - **Context:** The app has no notion of public holidays – a day is only "Closed" by policy (weekends, booking window)
   or the end of a site-access grant. The app will be used in several countries, whose public holidays differ (also per
   region, e.g. German federal states), and movable holidays (Easter, Ascension, Midsummer) change every year.
@@ -1465,15 +1465,39 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
      public holidays.
   4. Start with **Europe: Sweden and Germany**.
   5. Responsibility: **Global Admin** manages holiday calendars; **Site Admin** handles the site's details.
-- **Direction (to confirm in T33):**
-  - Holiday calendars in the database (no hardcoded dates): name + dated entries; Global Admin generates a year from
-    built-in rules for SE and DE (incl. per-state DE calendars) or imports iCal/CSV for other countries; a reminder when
-    next year is missing. Generated dates are stored, not computed at booking time.
-  - Each site links to one calendar; the Site Admin may switch off single holidays for the site and add site-specific
-    closure days (bridge days, moves) – same "warn" behaviour.
-  - Booking (picker, plan/grid, day arrows, book command) treats a holiday as a warning that needs confirmation;
-    dashboard/attendance count holidays as closed days. Policy "Closed" (lock icon) stays a hard block – holidays get
-    their own icon so the two are told apart.
+- **Owner answers when T33 started (2026-12-02):** Germany = **one calendar per federal state** (national holidays +
+  the state's), plus "Germany (national holidays only)"; generated names in **English**; in the multi-day picker a
+  holiday is **selectable but needs a confirmation** (never picked in bulk); the reminder is shown on the admin pages
+  **and** sent by e-mail.
+- **Decision (T33):**
+  - **Data** (migration `Holidays`): `holiday_calendars` (name unique, optional `rule_set` key), `holidays` (calendar +
+    date unique, name), `sites.holiday_calendar_id` (FK, restrict), `site_holiday_opt_outs` (site + date: holiday
+    switched off for the site, keyed by date so it survives a regenerated year), `site_closure_days` (site + date unique,
+    name). All audited (opt-outs/closures with their site). Whole days only; dates are site-local calendar dates.
+  - **Built-in rules** (`Domain/Holidays/HolidayRules`, pure): `SE` – official holidays incl. the weekend ones plus the de
+    facto closed Midsummer Eve, Christmas Eve, New Year's Eve; `DE` – the 9 national holidays; `DE-xx` – national + the
+    state's (Epiphany, Women's Day BE ≥ 2019 / MV ≥ 2023, Easter/Whit Sunday BB, Corpus Christi, Assumption BY/SL,
+    Children's Day TH ≥ 2019, Reformation Day, All Saints', Repentance Day SN; Reformation Day 2017 everywhere; Berlin's
+    one-off Liberation Day 2020/2025). Bavaria's Assumption Day only applies in Catholic-majority municipalities – a site
+    elsewhere switches it off. German Christmas Eve/New Year's Eve are not legal holidays and are not generated (add
+    them to the calendar or as closure days if wanted). Years 2000–2100.
+  - **Global Admin** (`/Admin/Holidays`, `HolidayCalendarAdminService`): create (with rules: current year, from 1 October
+    also next year, generated at once), rename, delete only when no site links it, generate a year, import iCal/CSV
+    (`HolidayImportParser`: all-day `VEVENT`s, multi-day events expanded, `RRULE` skipped; CSV `YYYY-MM-DD,name`; max
+    256 KB), add/remove single entries. Generating and importing only **add missing dates** – edited entries are kept.
+  - **Site Admin** (`/Admin/Sites/{id}/Holidays`, `SiteHolidayAdminService`, `CanAdministerSite`): pick the calendar,
+    switch single holidays off/on, add/remove closure days (a closure day's name wins over the calendar's).
+  - **Booking**: `ISiteHolidays` gives the names per date. Grid/plan: banner + name in the summary, plan and grid toned
+    down; day arrows get a flag and the name in the tooltip; multi-day calendar: own cell kind `holiday` (`bi-flag-fill`,
+    solid grey cell) that stays selectable but "Select all free days" skips it. `BookingService` returns
+    `HolidayNotConfirmed` unless `ConfirmHoliday` is set (create, and move to another day); the dialog shows a
+    "Book anyway" tick that is required only while a picked day is a holiday. Policy "Closed" stays a hard block.
+  - **Dashboard / attendance / monthly report**: holidays and closure days are closed days (not in the open-day count).
+  - **Reminder**: from 1 October, calendars used by an active site without entries for next year (the current year
+    always) are listed for Global Admins on the Administration and Public holidays pages. E-mail: **opt-in per Global
+    Admin** on the Public holidays page (like the report e-mail – there is no list of Global Admins, they come from AD
+    groups), one e-mail per missing year, sent by the report e-mail job (`ReportMail:Enabled`, same SMTP), right
+    re-checked at send time, retries like ADR-056 (`holiday_reminder_deliveries`).
 
 ## Open questions (to clarify with product owner)
 
@@ -1507,4 +1531,5 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 - If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?
 - ~~Public holidays per country~~ → answered 2026-12-02: warn (greyed, bookable after confirmation), flag existing
   bookings for admins, whole days, Sweden + Germany first, Global Admin calendars / Site Admin details – ADR-063,
-  TODO T33/T34.
+  TODO T33/T34. Details (DE per state, English names, selectable + confirmation, reminder also by e-mail) settled and
+  implemented in T33.

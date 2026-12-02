@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Domain.Users;
 using OfficeBooking.Web.Security;
 
@@ -19,7 +20,7 @@ public sealed record AdminSection(string Group, string Icon, string Title, strin
 }
 
 /// <summary>Admin start page: what the user administers and the available admin sections. Requires any admin role (folder policy).</summary>
-public class IndexModel(IAdminOverviewQueries queries) : PageModel
+public class IndexModel(IAdminOverviewQueries queries, IHolidayCalendarAdminService holidays) : PageModel
 {
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
@@ -30,6 +31,7 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
         new("Bookings", "bi-graph-up", "Dashboard", "Bookings, occupancy, most used desks and most active users.", AdminLevel.PowerUser, Page: "/Admin/Dashboard/Index"),
         new("Bookings", "bi-file-earmark-arrow-down", "Monthly report", "A month of one site to print or save as PDF, or as CSV – overview and attendance, as your role allows.", AdminLevel.PowerUser, Page: "/Admin/Reports/Index", ForGroupManagers: true),
         new("Locations", "bi-buildings", "Locations", "Sites, buildings, floors, areas, desks and floor plans.", AdminLevel.SiteAdmin, Page: "/Admin/Sites/Index"),
+        new("Locations", "bi-calendar-heart", "Public holidays", "Holiday calendars that sites follow: generate years, import files.", AdminLevel.GlobalAdmin, Page: "/Admin/Holidays/Index"),
         new("Locations", "bi-sliders", "Booking policies", "Booking modes, limits and cancellation rules per site.", AdminLevel.SiteAdmin, Page: "/Admin/Policies/Index"),
         new("People & operations", "bi-people", "Users & roles", "Find users, assign site roles, AD groups.", AdminLevel.SiteAdmin, Page: "/Admin/Users/Index"),
         new("People & operations", "bi-journal-text", "System logs", "Errors and warnings with correlation ids.", AdminLevel.SiteAdmin, Page: "/Admin/Logs/Index"),
@@ -42,6 +44,9 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
     public IReadOnlyList<AdministeredSite> Sites { get; private set; } = [];
 
     public IReadOnlyList<AdminSection> Sections { get; private set; } = [];
+
+    /// <summary>Holiday years missing from calendars in use (T33) – Global Admins only, empty for everyone else.</summary>
+    public IReadOnlyList<MissingHolidayYear> MissingHolidays { get; private set; } = [];
 
     /// <summary>Sections visible to a user with the given admin level (and Group Manager ownership).</summary>
     public static IReadOnlyList<AdminSection> VisibleSections(AdminLevel level, bool isGroupManager = false) =>
@@ -79,5 +84,6 @@ public class IndexModel(IAdminOverviewQueries queries) : PageModel
         Level = User.GetAdminLevel();
         Sites = await queries.ListAdministeredSitesAsync(cancellationToken);
         Sections = VisibleSections(User);
+        MissingHolidays = await holidays.GetMissingAsync(cancellationToken);
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Domain.Bookings;
 using OfficeBooking.Domain.Common;
@@ -43,6 +44,7 @@ public sealed partial class BookingService(
     ICurrentActor actor,
     IBookingPolicyResolver policies,
     IBookingWriteLock writeLock,
+    ISiteHolidays holidays,
     IClock clock,
     ILogger<BookingService> logger) : IBookingService
 {
@@ -145,6 +147,12 @@ public sealed partial class BookingService(
         if (forSelf && AccessEnded(desk, startUtc, action) is { } ended)
         {
             return ended;
+        }
+
+        if (!input.ConfirmHoliday
+            && await UnconfirmedHolidayAsync(desk, input.Request.Date, action, cancellationToken).ConfigureAwait(false) is { } holiday)
+        {
+            return holiday;
         }
 
         var overlap = await FindOverlapAsync(desk.Id, quotaUser, startUtc, endUtc, null, cancellationToken).ConfigureAwait(false);
@@ -324,6 +332,15 @@ public sealed partial class BookingService(
             return ended;
         }
 
+        // A booking that already is on the holiday (at the same site) was confirmed when it was made.
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(desk.TimeZoneId);
+        var sameDay = currentDesk.SiteId == desk.SiteId && SiteReach.DayOf(booking.StartUtc, zone) == input.Request.Date;
+        if (!input.ConfirmHoliday && !sameDay
+            && await UnconfirmedHolidayAsync(desk, input.Request.Date, action, cancellationToken).ConfigureAwait(false) is { } holiday)
+        {
+            return holiday;
+        }
+
         var overlap = await FindOverlapAsync(desk.Id, quotaUser, startUtc, endUtc, booking.Id, cancellationToken).ConfigureAwait(false);
         if (overlap is { } kind)
         {
@@ -366,6 +383,22 @@ public sealed partial class BookingService(
 
         LogPolicyRejected(action, violation.Code.ToString());
         return BookingResult.PolicyViolation([violation]);
+    }
+
+    /// <summary>
+    /// A failure when <paramref name="date"/> is a public holiday or closure day of the desk's site (T33, ADR-063) – the
+    /// caller asks the user and repeats with the confirmation.
+    /// </summary>
+    private async Task<BookingResult?> UnconfirmedHolidayAsync(DeskInfo desk, DateOnly date, string action, CancellationToken cancellationToken)
+    {
+        var found = await holidays.GetAsync(desk.SiteId, date, date, cancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(date, out var name))
+        {
+            return null;
+        }
+
+        LogHolidayNotConfirmed(action, date);
+        return BookingResult.HolidayNotConfirmed(date, name);
     }
 
     /// <summary>
@@ -556,6 +589,9 @@ public sealed partial class BookingService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Booking action {BookingAction} rejected by the booking policy: {ViolationCodes}")]
     private partial void LogPolicyRejected(string bookingAction, string violationCodes);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Booking action {BookingAction} needs a confirmation: {Date} is a holiday of the site")]
+    private partial void LogHolidayNotConfirmed(string bookingAction, DateOnly date);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Booking action {BookingAction} rejected: {ConflictKind} already booked (detected by {DetectedBy})")]
     private partial void LogConflict(string bookingAction, BookingConflictKind conflictKind, string detectedBy);

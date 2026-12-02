@@ -1,0 +1,19 @@
+@model IReadOnlyList<OfficeBooking.Application.Holidays.MissingHolidayYear>
+@* Reminder for Global Admins (T33): holiday calendars that active sites use but that have no entries for a year that
+   should be covered (current year; from 1 October also next year). Shown on the Administration and Holidays pages. *@
+@if (Model.Count > 0)
+{
+    <div class="alert alert-warning" role="status" data-testid="missing-holidays">
+        <div class="fw-semibold mb-1"><i class="bi bi-calendar-x me-1" aria-hidden="true"></i> Public holidays missing</div>
+        <ul class="mb-0 ps-3">
+            @foreach (var m in Model)
+            {
+                <li>
+                    <a asp-page="/Admin/Holidays/Calendar" asp-route-id="@m.CalendarId" asp-route-year="@m.Year">@m.CalendarName</a>
+                    has no holidays for <strong>@m.Year</strong>
+                    <span class="text-body-secondary small">(used by @string.Join(", ", m.SiteNames))</span>
+                </li>
+            }
+        </ul>
+    </div>
+}

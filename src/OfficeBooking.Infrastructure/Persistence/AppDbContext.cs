@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Domain.Auditing;
 using OfficeBooking.Domain.Bookings;
+using OfficeBooking.Domain.Holidays;
 using OfficeBooking.Domain.Integration;
 using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Logging;
@@ -70,6 +71,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
     public DbSet<ReportSubscription> ReportSubscriptions => Set<ReportSubscription>();
 
     public DbSet<ReportMailDelivery> ReportMailDeliveries => Set<ReportMailDelivery>();
+
+    public DbSet<HolidayCalendar> HolidayCalendars => Set<HolidayCalendar>();
+
+    public DbSet<Holiday> Holidays => Set<Holiday>();
+
+    public DbSet<SiteHolidayOptOut> SiteHolidayOptOuts => Set<SiteHolidayOptOut>();
+
+    public DbSet<SiteClosureDay> SiteClosureDays => Set<SiteClosureDay>();
+
+    public DbSet<HolidayReminderSubscription> HolidayReminderSubscriptions => Set<HolidayReminderSubscription>();
+
+    public DbSet<HolidayReminderDelivery> HolidayReminderDeliveries => Set<HolidayReminderDelivery>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
