@@ -264,54 +264,95 @@
             return input ? input.value : '';
         };
 
-        var renderDays = function (days) {
+        // Same markup as Pages/Shared/_DeskDays.cshtml (T32) – keep the two in step.
+        var element = function (tag, className, text) {
+            var node = document.createElement(tag);
+            if (className) {
+                node.className = className;
+            }
+            if (text !== undefined && text !== null) {
+                node.textContent = text;
+            }
+            return node;
+        };
+
+        var icon = function (name, extra) {
+            var node = element('i', 'bi ' + name + (extra ? ' ' + extra : ''));
+            node.setAttribute('aria-hidden', 'true');
+            return node;
+        };
+
+        var renderDays = function (calendar) {
             daysBox.replaceChildren();
-            var week = null;
-            var list = null;
-            days.forEach(function (day) {
-                if (day.week !== week) {
-                    week = day.week;
-                    var group = document.createElement('div');
-                    group.className = 'ob-days-week';
-                    var label = document.createElement('div');
-                    label.className = 'ob-days-week-label';
-                    label.textContent = 'Week ' + day.week;
-                    list = document.createElement('div');
-                    list.className = 'ob-days-list';
-                    group.appendChild(label);
-                    group.appendChild(list);
-                    daysBox.appendChild(group);
+            var weeks = calendar && Array.isArray(calendar.weeks) ? calendar.weeks : [];
+            if (weeks.length === 0) {
+                if (daysTools) {
+                    daysTools.hidden = true;
                 }
+                return;
+            }
 
-                var free = day.status === 'Free';
-                var id = 'modal-day-' + day.date;
-                var input = document.createElement('input');
-                input.type = 'checkbox';
-                input.className = 'btn-check';
-                input.name = 'Dates';
-                input.id = id;
-                input.value = day.date;
-                input.autocomplete = 'off';
-                input.checked = !!day.selected;
-                input.setAttribute('data-ob-free', free ? 'true' : 'false');
-                input.setAttribute('data-ob-own', day.own ? 'true' : 'false');
-
-                var tag = document.createElement('label');
-                tag.className = 'btn btn-sm btn-outline-primary ob-day' + (free ? '' : ' is-taken');
-                tag.htmlFor = id;
-                tag.appendChild(document.createTextNode(day.label));
-                if (day.note) {
-                    tag.title = day.note;
-                    var note = document.createElement('span');
-                    note.className = 'ob-day-note';
-                    note.textContent = day.note;
-                    tag.appendChild(note);
-                }
-                list.appendChild(input);
-                list.appendChild(tag);
+            daysBox.appendChild(element('div', 'ob-cal-title', calendar.title));
+            var grid = element('div', 'ob-cal ob-cal-cols-' + calendar.weekdays.length);
+            grid.setAttribute('role', 'group');
+            grid.setAttribute('aria-label', 'Days to book');
+            var hidden = function (node) {
+                node.setAttribute('aria-hidden', 'true');
+                return node;
+            };
+            grid.appendChild(hidden(element('div', 'ob-cal-corner')));
+            calendar.weekdays.forEach(function (name) {
+                grid.appendChild(hidden(element('div', 'ob-cal-head', name)));
             });
+            weeks.forEach(function (week) {
+                grid.appendChild(hidden(element('div', 'ob-cal-week', 'W' + week.number)));
+                week.cells.forEach(function (cell) {
+                    if (!cell.isDay) {
+                        grid.appendChild(hidden(element('div', 'ob-cal-outside', cell.text)));
+                        return;
+                    }
+
+                    var id = 'modal-day-' + cell.date;
+                    var input = element('input', 'btn-check');
+                    input.type = 'checkbox';
+                    input.name = 'Dates';
+                    input.id = id;
+                    input.value = cell.date;
+                    input.autocomplete = 'off';
+                    input.checked = !!cell.selected;
+                    input.setAttribute('data-ob-free', cell.isFree ? 'true' : 'false');
+                    input.setAttribute('data-ob-own', cell.own ? 'true' : 'false');
+
+                    var tag = element('label', 'btn btn-sm btn-outline-primary ob-day ob-day-' + cell.css);
+                    tag.htmlFor = id;
+                    if (cell.note) {
+                        tag.title = cell.note;
+                    }
+                    tag.appendChild(hidden(element('span', 'ob-day-num', cell.text)));
+                    if (cell.icon) {
+                        tag.appendChild(icon(cell.icon, 'ob-day-icon'));
+                    }
+                    tag.appendChild(icon('bi-check-lg', 'ob-day-check'));
+                    tag.appendChild(element('span', 'visually-hidden', cell.label));
+                    grid.appendChild(input);
+                    grid.appendChild(tag);
+                });
+            });
+            daysBox.appendChild(grid);
+
+            var legend = element('ul', 'ob-cal-legend');
+            (calendar.legend || []).forEach(function (item) {
+                var entry = element('li');
+                var swatch = hidden(element('span', 'ob-cal-swatch ob-day-' + item.css));
+                swatch.appendChild(icon(item.icon));
+                entry.appendChild(swatch);
+                entry.appendChild(document.createTextNode(item.text));
+                legend.appendChild(entry);
+            });
+            daysBox.appendChild(legend);
+
             if (daysTools) {
-                daysTools.hidden = days.length === 0;
+                daysTools.hidden = false;
             }
             setDaysEnabled(moreDays.open);
         };
@@ -335,9 +376,9 @@
                     }
                     return response.json();
                 })
-                .then(function (days) {
+                .then(function (calendar) {
                     if (loadedFor === desk) {
-                        renderDays(Array.isArray(days) ? days : []);
+                        renderDays(calendar);
                     }
                 })
                 .catch(function () {

@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Bookings;
@@ -108,8 +110,8 @@ public class IndexModel(
     }
 
     /// <summary>
-    /// Multi-day picker of the booking dialog (T17p): <c>?handler=DeskDays&amp;desk=…&amp;date=…&amp;slot=…</c> → JSON list
-    /// of the desk's days for the slot. 404 for a desk the user cannot book.
+    /// Multi-day picker of the booking dialog (T17p, T32): <c>?handler=DeskDays&amp;desk=…&amp;date=…&amp;slot=…</c> → the
+    /// desk's days for the slot as a <see cref="DeskDayCalendar"/> (JSON). 404 for a desk the user cannot book.
     /// </summary>
     public async Task<IActionResult> OnGetDeskDaysAsync(CancellationToken cancellationToken)
     {
@@ -118,25 +120,12 @@ public class IndexModel(
             return NotFound();
         }
 
-        return new JsonResult(found.Days.Select(d => new
-        {
-            date = d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            label = BookingDisplay.FormatDay(d.Date),
-            week = ISOWeek.GetWeekOfYear(d.Date.ToDateTime(TimeOnly.MinValue)),
-            status = d.Status.ToString(),
-            note = DayNote(d),
-            own = d.OwnDeskCode is not null,
-            selected = d.Date == found.Request.Date && d.IsFree,
-        }));
+        return new JsonResult(DeskDayCalendar.Build(found), CalendarJson);
     }
 
-    /// <summary>Why a day of the multi-day picker cannot be picked, or a hint about the user's own booking that day.</summary>
-    public static string? DayNote(DeskDay day) => day.Status switch
+    private static readonly JsonSerializerOptions CalendarJson = new(JsonSerializerDefaults.Web)
     {
-        DeskDayStatus.Booked => "Booked",
-        DeskDayStatus.Mine => "Already yours",
-        DeskDayStatus.Closed => day.Note,
-        _ => day.OwnDeskCode is { } code ? $"You have desk {code} then" : null,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     private BookingSelection Selection => new(Date, Slot, Start, End);

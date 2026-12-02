@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Domain.Bookings;
@@ -303,9 +304,20 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
         var (missing, _) = await client.GetAsync($"/?handler=DeskDays&desk={world.Desks[2].Id}&date={DayText}&slot=FullDay");
 
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Contains($"{{\"date\":\"{DayText}\",\"label\":\"{Day.ToString("ddd d MMM", CultureInfo.InvariantCulture)}\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"status\":\"Booked\",\"note\":\"Booked\"", json, StringComparison.Ordinal);
-        Assert.Contains($"{{\"date\":\"{DateText(Day.AddDays(1))}\"", json, StringComparison.Ordinal);
+        // Calendar layout (T32): weekday columns (weekends allowed by the Open policy), weeks with cells; each day carries its style, icon and accessible label.
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"], doc.RootElement.GetProperty("weekdays").EnumerateArray().Select(e => e.GetString()));
+        var cells = doc.RootElement.GetProperty("weeks").EnumerateArray()
+            .SelectMany(w => w.GetProperty("cells").EnumerateArray())
+            .ToDictionary(c => c.GetProperty("date").GetString()!);
+        var booked = cells[DayText];
+        Assert.Equal("booked", booked.GetProperty("css").GetString());
+        Assert.Equal("bi-person-fill-x", booked.GetProperty("icon").GetString());
+        Assert.Equal($"{Day.ToString("ddd d MMM", CultureInfo.InvariantCulture)} – Booked", booked.GetProperty("label").GetString());
+        Assert.False(booked.GetProperty("isFree").GetBoolean());
+        var next = cells[DateText(Day.AddDays(1))];
+        Assert.Equal("free", next.GetProperty("css").GetString());
+        Assert.True(next.GetProperty("isFree").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, missing);
     }
 

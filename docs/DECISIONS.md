@@ -1428,6 +1428,28 @@ a company's own name and/or logo without breaking the menu.
 installs send as the app name. In Development the environment badge takes room: at 992–1100 px the default name may be
 hidden next to the mark (production has no badge).
 
+## ADR-062 – Multi-day picker as a calendar; status never shown by colour alone (T32)
+
+**Context.** Owner 2026-12-02: "Book more than one day" (T17p) laid the days out as wrapping buttons – in the 500 px
+dialog Mon–Thu landed on one row and Friday on the next. Two mock-ups were shown (week rows, month calendar); the owner
+chose the month calendar and asked for clearer markings for colour-blind users ("B2").
+
+**Decision.**
+- **Calendar grid**: fixed weekday columns (Mo–Fr, plus Sa/Su only when the window contains a weekend day, i.e. the
+  policy allows weekends), one row per ISO week with its number, from the week of the first bookable day to the week of
+  the last. Days outside the window are faded placeholders so every day stays under its weekday; the 1st of a month
+  shows the month ("1 Jan"); the title names the month(s).
+- **Never colour alone**: each status has an icon *and* a cell style besides its colour – booked: `person-fill-x`,
+  hatched, orange border; already yours: `person-fill-check`, tinted; closed: `lock-fill`, dashed grey; another desk of
+  the user's that day: `person` outline; selected: filled + white check. A legend lists the statuses shown. Each day
+  has a visually hidden full label ("Thu 3 Dec – Booked"); the existing colours (`--ob-desk-*`) are unchanged.
+- **One layout model**: `DeskDayCalendar.Build(DeskDays)` (Web/Ui) computes the grid, texts, icons and legend. The
+  server partial `_DeskDays` renders it; `?handler=DeskDays` now returns it as JSON (camelCase, enums as strings) and
+  `booking.js` renders the same markup – no layout logic in JavaScript.
+
+**Consequences.** The JSON of `?handler=DeskDays` changed shape (internal, only `booking.js` uses it). No schema or
+rule change – which days can be picked is still decided by `GetDeskDaysAsync` and the booking service.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

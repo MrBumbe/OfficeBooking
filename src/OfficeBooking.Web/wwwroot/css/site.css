@@ -822,51 +822,156 @@ body {
 
 .ob-more-days[open] > summary::before { transform: rotate(45deg); }
 
+/* Multi-day picker as a calendar (T32): fixed weekday columns, one row per week. Every status has an icon + cell style
+   besides its colour, so colour-blind users can tell them apart (booked = hatched, closed = dashed, mine = tinted). */
 .ob-days {
-  display: grid;
-  gap: .6rem;
-  max-height: 18rem;
-  overflow-y: auto;
-  padding: .1rem .1rem .1rem 0;
+  max-width: 30rem;
 }
 
-.ob-days-week-label {
-  font-size: .75rem;
+.ob-cal-title {
+  font-weight: 700;
+  font-size: .9rem;
+  margin-bottom: .35rem;
+}
+
+.ob-cal {
+  display: grid;
+  grid-template-columns: 2rem repeat(5, minmax(0, 1fr));
+  gap: .3rem;
+}
+
+.ob-cal.ob-cal-cols-7 {
+  grid-template-columns: 2rem repeat(7, minmax(0, 1fr));
+}
+
+.ob-cal-head {
+  font-size: .72rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .04em;
   color: var(--ob-text-muted);
-  margin-bottom: .25rem;
+  text-align: center;
 }
 
-.ob-days-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-  gap: .35rem;
+.ob-cal-week {
+  display: flex;
+  align-items: center;
+  font-size: .72rem;
+  color: var(--ob-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.ob-day {
+.ob-cal-outside {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.75rem;
+  font-size: .9rem;
+  color: var(--ob-text-muted);
+  opacity: .55;
+  white-space: nowrap;
+}
+
+.ob-cal .ob-day {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.2;
-  text-align: left;
+  align-items: center;
+  justify-content: center;
+  gap: .1rem;
+  width: 100%;
+  height: 2.75rem;
+  padding: 0;
+  font-size: .9rem;
+  font-weight: 600;
+  line-height: 1.1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.ob-day-note {
-  font-size: .7rem;
-  opacity: .85;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+.ob-cal .ob-day .bi {
+  font-size: .8rem;
+  line-height: 1;
 }
 
-.btn-check:disabled + .ob-day.is-taken {
-  text-decoration: none;
+.ob-cal .btn-check:disabled + .ob-day {
+  opacity: 1;
+}
+
+.ob-cal .ob-day-check { display: none; }
+.ob-cal .btn-check:checked + .ob-day .ob-day-check { display: inline-block; }
+.ob-cal .btn-check:checked + .ob-day .ob-day-icon { display: none; }
+
+.ob-cal .btn-check + .ob-day.ob-day-booked,
+.ob-cal-swatch.ob-day-booked {
+  color: var(--ob-text-muted);
+  border-color: var(--ob-desk-booked);
+  background: repeating-linear-gradient(135deg, rgba(194, 65, 12, .14) 0 4px, var(--ob-surface) 4px 8px);
+}
+
+.ob-cal .ob-day-booked .bi,
+.ob-cal-swatch.ob-day-booked .bi { color: var(--ob-desk-booked); }
+
+.ob-cal .btn-check + .ob-day.ob-day-mine,
+.ob-cal-swatch.ob-day-mine {
+  color: var(--ob-desk-mine);
+  border-color: var(--ob-desk-mine);
+  background: var(--ob-primary-subtle);
+}
+
+.ob-cal .btn-check + .ob-day.ob-day-closed,
+.ob-cal-swatch.ob-day-closed {
+  color: var(--ob-text-muted);
+  border: 1px dashed var(--ob-desk-unavailable);
   background: var(--ob-bg);
+}
+
+.ob-cal .ob-day-closed .bi,
+.ob-cal-swatch.ob-day-closed .bi { color: var(--ob-desk-unavailable); }
+
+/* A day with another desk of the user's that cannot be picked (booking for oneself) – greyed, icon kept. */
+.ob-cal .btn-check:disabled + .ob-day.ob-day-own {
+  color: var(--ob-text-muted);
+  background: var(--ob-bg);
+}
+
+.ob-cal-swatch.ob-day-own {
+  color: var(--ob-desk-mine);
+  border-color: var(--ob-primary);
+}
+
+.ob-cal-swatch.ob-day-selected {
+  color: #fff;
+  border-color: var(--ob-primary);
+  background: var(--ob-primary);
+}
+
+.ob-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  margin: .6rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .75rem;
+  color: var(--ob-text-muted);
+}
+
+.ob-cal-legend li {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ob-cal-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.15rem;
+  margin-right: .35rem;
+  border: 1px solid var(--ob-primary);
+  border-radius: .25rem;
+  background: var(--ob-surface);
+  font-size: .7rem;
 }
 
 .ob-days-tools {

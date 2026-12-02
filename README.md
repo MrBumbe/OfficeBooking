@@ -29,7 +29,7 @@ Built for companies with one or many offices, running on your own Windows Server
     <td width="34%"><img src="docs/images/booking-mobile.png" alt="Booking on a phone"></td>
   </tr>
   <tr>
-    <td>Click a free desk, confirm – done. Book several days in one go.</td>
+    <td>Click a free desk, confirm – done. Book several days in one go from a calendar.</td>
     <td>Same flow on mobile.</td>
   </tr>
 </table>

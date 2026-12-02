@@ -717,6 +717,14 @@
     `Smtp:FromName` default is now empty (= app name). Tests: 179 domain, 266 application, 690 integration, 10 E2E.
   - Follow-ups: custom favicon (owner: later); maybe a logo variant for dark backgrounds if a dark theme comes.
 
+- [x] **T32 – Multi-day picker as a calendar** *(deps: T17p; owner request 2026-12-02)*
+  - "Book more than one day" wrapped Mon–Thu on one row and Friday on the next. Owner picked mock-up "B2": a calendar
+    grid (fixed weekday columns, week numbers, faded days outside the window, "1 Jan" at a month change) where every
+    status has an icon + cell style + colour (never colour alone – colour-blind users), with a legend. Same colours.
+  - Same markup from the server (inline confirmation, `_DeskDays`) and from `booking.js` (dialog, `?handler=DeskDays`).
+  - Done 2026-12-02 (ADR-062): `Ui/DeskDayCalendar` builds the grid/legend; `?handler=DeskDays` returns it as JSON;
+    `.ob-cal*` styles replace `.ob-days-list`. No migration. Tests: 179 domain, 266 application, 695 integration, 10 E2E.
+
 ## Backlog (future – not scheduled)
 
 - Filter desks by equipment tag on the booking page (tags themselves: T17f).
