@@ -26,8 +26,12 @@ extended over time.
    (Playwright/browser), take desktop + mobile screenshots into `screenshots/` (git-ignored), check for
    browser console errors, and fix what looks wrong.
 4. Walk the checklist in `docs/SECURITY.md` §10.
-5. Update docs touched by the change (`ARCHITECTURE.md`, `DECISIONS.md` for new decisions, README run
-   instructions, `docs/DATABASE.md` for schema changes).
+5. Update docs touched by the change (`ARCHITECTURE.md`, `DECISIONS.md` for new decisions,
+   `docs/DEVELOPMENT.md` for run instructions, `docs/DATABASE.md` for schema changes).
+   **Keep `README.md` current**: it is the public front page – add/adjust a highlight for a new user-visible
+   feature, and retake a screenshot in `docs/images/` when its page changes noticeably (fictional data only –
+   see `docs/DEVELOPMENT.md` → Screenshots). Keep it short and scannable; details belong in `docs/`, linked
+   from the README.
 6. Tick the task `[x]` in `TODO.md` (add follow-up tasks discovered on the way).
 7. Update `.local/SESSION.md` handover notes (what was done, anything the next task needs, local state
    like running containers, ports, user-secrets keys set).

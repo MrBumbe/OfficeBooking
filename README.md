@@ -1,125 +1,93 @@
 # OfficeBooking
 
-Enterprise desk booking web application for internal company use – multi-site, Active Directory
-integrated (Windows Authentication), ASP.NET Core (.NET 10) + EF Core + PostgreSQL, hosted on IIS.
+**Desk booking for the hybrid office.** See who is in, pick a desk on the floor plan and book it in two clicks –
+signed in with your normal Windows account, no extra password.
 
-> **Status: under development.** See [TODO.md](TODO.md) for progress.
+Built for companies with one or many offices, running on your own Windows Server with Active Directory.
 
-## Documentation
+![Booking a desk on the floor plan](docs/images/booking-floor-plan.png)
 
-| Document | Purpose |
-|----------|---------|
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Original product requirements |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Solution structure, layers, data model, auth, logging |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records + open questions |
-| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, rules, per-task security checklist |
-| [docs/DATABASE.md](docs/DATABASE.md) | Schema, ERD, constraints, migrations, seed data |
-| [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run tests |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Scale & performance check: large fictional data set, measured page times, findings |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | IIS deployment guide: requirements, AD/gMSA, database roles, install, updates, protecting the configuration, admin recovery, feature settings |
-| [TODO.md](TODO.md) | Task plan |
-| [CLAUDE.md](CLAUDE.md) | Working agreement for AI-assisted development sessions |
+> **Status:** under active development. Core booking, administration and reporting are in place.
 
-## Prerequisites (development)
+## Highlights
 
-- .NET SDK 10
-- Docker Desktop (local PostgreSQL + Testcontainers)
-- Windows (for Negotiate/Windows Authentication; dev impersonation available otherwise)
-- Node.js (only for `scripts/screenshot.ps1` – visual review screenshots, see [docs/TESTING.md](docs/TESTING.md))
+- **Book on the floor plan** – free, booked and your own desks at a glance. Full day, half day or a custom time.
+- **Works on your phone** – the same pages, laid out for a small screen.
+- **Book for others** – a colleague, or an external guest with name and company.
+- **Find a colleague** – see where someone sits in the next two weeks.
+- **Many sites, one app** – each office has its own buildings, floors, rules and time zone.
+- **Single sign-on** – Windows Authentication against Active Directory; roles from AD groups.
+- **Insight for managers** – occupancy dashboard, team attendance and a monthly report as PDF/CSV or e-mail.
+- **Built for IT** – audit trail, system log viewer, retention rules and a scripted IIS install.
 
-## Getting started
+## A closer look
 
-First time (and after a reboot) start the local database – requires Docker Desktop:
+<table>
+  <tr>
+    <td width="66%"><img src="docs/images/booking-dialog.png" alt="Booking dialog"></td>
+    <td width="34%"><img src="docs/images/booking-mobile.png" alt="Booking on a phone"></td>
+  </tr>
+  <tr>
+    <td>Click a free desk, confirm – done. Book several days in one go.</td>
+    <td>Same flow on mobile.</td>
+  </tr>
+</table>
 
-```powershell
-./scripts/dev-db.ps1 up      # creates .local/dev.env (generated password), starts PostgreSQL 17,
-                             # waits until healthy, stores ConnectionStrings:OfficeBooking in user-secrets
-./scripts/dev-db.ps1 status  # | down (keeps data) | reset (deletes data) | psql | secrets
-```
+**My bookings** – upcoming and past bookings; reschedule or cancel several at once.
 
-The dev database listens on `127.0.0.1:5442` (port configurable in `.local/dev.env`; template in
-`deploy/dev.env.example`). Outside Development, set the connection string via the environment variable
-`ConnectionStrings__OfficeBooking` – the app refuses to start without it.
+![My bookings](docs/images/my-bookings.png)
 
-```powershell
-dotnet build                                   # zero warnings required (warnings are errors)
-dotnet test                                    # unit + integration + E2E tests (Docker must run – Testcontainers;
-                                               # E2E uses the installed Edge – see docs/TESTING.md)
-dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 (https profile: https://localhost:7296)
-```
+**Dashboard** – bookings and occupancy per day, busiest days, most used desks, per-site utilization.
 
-In Development the app applies pending EF Core migrations at startup and seeds fictional data into an empty
-database (2 sites, 40 desks, test users `DOMAIN\test.*`) – see [docs/DATABASE.md](docs/DATABASE.md).
-`./scripts/dev-db.ps1 reset` gives you a fresh database that is re-seeded on the next start.
+![Admin dashboard](docs/images/admin-dashboard.png)
 
-Schema changes:
+**Attendance** – booked days per person and team, with a quick view of who rarely comes in.
 
-```powershell
-dotnet tool restore     # once: installs dotnet-ef from dotnet-tools.json
-dotnet ef migrations add <Name> -p src/OfficeBooking.Migrations.PostgreSql -s src/OfficeBooking.Web -o Migrations
-```
+![Attendance statistics](docs/images/attendance.png)
 
-Sign-in (T06): the browser signs in with your Windows account (Negotiate; Edge/Chrome do this silently for
-`localhost`). A machine that is not domain-joined works too – the account is provisioned without directory data.
-To test other roles use **development impersonation** (Development/Testing only, `DevImpersonation:Enabled`):
-user menu → *Switch user* (`/Dev/Impersonate`) lists every user in the database; a red banner shows while it is
-active. `DevImpersonation:DefaultUser` (e.g. `DOMAIN\test.user1`) signs every request in as that user. The app refuses
-to start with impersonation enabled in any other environment. Screenshots as a seeded user:
-`./scripts/screenshot.ps1 -Impersonate 'DOMAIN\test.globaladmin'`.
+**Floor plan editor** – upload a drawing, place desks as shapes, draw areas; snapping and alignment included.
 
-Roles (T07): seeded `DOMAIN\test.siteadmin.alpha` / `.beta` are Site Admins, `DOMAIN\test.globaladmin` is Global Admin
-(DB assignment + fake AD group `OB-GlobalAdmins`). The Admin menu and `/Admin` are visible to admins only. Configuration
-(section `Authorization`): `GlobalAdminGroups` (AD groups whose members are Global Admins) and `BootstrapGlobalAdmins`
-(`DOMAIN\name` accounts that are Global Admin only while no Global Admin is assigned in the database – fresh installs).
-Role changes take effect within `Identity:UserCacheDuration` (10 min) of the user's next request.
+![Floor plan editor](docs/images/floor-plan-editor.png)
 
-UI design system: `http://localhost:5094/Dev/StyleGuide` (Development/Testing only). Front-end libraries are
-vendored in `src/OfficeBooking.Web/wwwroot/lib` (versions in its README) – no CDN.
+## Roles
 
-Health check: `GET /health` returns JSON with overall status and one entry per check (`database`);
-HTTP 200 when healthy, 503 when unhealthy. Error details are only written to the log.
+| Role | Can |
+|------|-----|
+| Employee | Book, reschedule and cancel own desks, find colleagues |
+| Group Manager | Book for their team and guests, see the team's attendance |
+| Power User | Book for anyone and for guests on a site, manage the site's bookings |
+| Site Manager | As Power User, plus teams and attendance for the whole site |
+| Site Admin | Everything on a site, incl. buildings, floors, desks, floor plans and booking rules |
+| Global Admin | All sites, users and roles, system settings, logs and audit trail |
 
-Logging (T08): Serilog writes to the console, a daily rolling file (`logs/officebooking-YYYYMMDD.log` relative to the
-working directory – `src/OfficeBooking.Web/logs/` with `dotnet run`; path, retention and levels in section `Serilog`)
-and the `system_logs` table (section `SystemLogs`; Information and above, request summaries only from Warning).
-Retention (T20): a daily cleanup (section `Retention`) deletes old `system_logs`/`audit_entries` rows and log files and
-anonymises old guest names; Global Admins edit the periods under Administration → System settings.
-Monthly report e-mail (T30): off by default. Users opt in on Administration → Monthly report; the server needs an SMTP
-server. How to configure it (server file `appsettings.Email.json`, settings, typical setups, trying it locally):
-[docs/DEPLOYMENT.md → Monthly report e-mail (SMTP)](docs/DEPLOYMENT.md#12-monthly-report-e-mail-smtp).
-`GET /Dev/Throw` (Development/Testing) throws a test exception; in Development the developer exception page is shown,
-in other environments the friendly `/Error` page with the correlation id that is stored with the log entry:
+Access to each site can be limited to specific users or AD groups.
+
+## Tech stack
+
+ASP.NET Core (.NET 10) · Razor Pages · Bootstrap 5 · EF Core · PostgreSQL · IIS with Windows Authentication.
+No external services or CDNs – everything runs inside your network.
+
+## Get started
+
+| I want to… | Read |
+|------------|------|
+| Run it locally and contribute | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| Install it on a server (IIS + AD) | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| Understand the design | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) |
+| Review security | [docs/SECURITY.md](docs/SECURITY.md) |
+| Look at the database | [docs/DATABASE.md](docs/DATABASE.md) |
+| Run the tests | [docs/TESTING.md](docs/TESTING.md) |
+| Check performance at scale | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
+| See what's planned | [TODO.md](TODO.md) · [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) |
+
+Quick start for developers (Windows, .NET SDK 10, Docker Desktop):
 
 ```powershell
-./scripts/dev-db.ps1 psql   # then: select timestamp, level, module, action, username, message from system_logs order by id desc limit 20;
+./scripts/dev-db.ps1 up                        # local PostgreSQL in Docker
+dotnet run --project src/OfficeBooking.Web     # http://localhost:5094 – with fictional demo data
 ```
 
-## Deployment (IIS)
+## About this project
 
-```powershell
-# once, by the DBA (psql as superuser): database, migration owner role, DML-only app role
-psql -h db01.company.example -U postgres -d postgres -f deploy/New-OfficeBookingDatabase.sql
-./deploy/New-OfficeBookingPackage.ps1   # -> artifacts/package.zip (app + efbundle.exe + installer)
-# on the server, as administrator, from the unzipped package:
-.\Install-OfficeBooking.ps1 -HostName officebooking.company.example -PfxPath .\officebooking.pfx `
-    -DatabaseHost db01.company.example -AppDatabaseUser officebooking_app -MigrationDatabaseUser officebooking
-```
-
-The installer is idempotent (re-run it to update the app or change settings), asks for the passwords and the Global
-Admin AD group(s), and writes `C:\inetpub\OfficeBooking\config\appsettings.Server.json` - see
-[ADR-028](docs/DECISIONS.md) and the script's help (`Get-Help .\Install-OfficeBooking.ps1 -Full`). Requirements: IIS with
-Windows Authentication, ASP.NET Core 10 Hosting Bundle, an `HTTP/<host>` SPN for Kerberos; optionally a gMSA as app pool
-identity (`-AppPoolIdentity 'DOMAIN\svc-officebook$'`). The global default booking policy is created automatically on
-the first start. Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-Optional features need their own settings on the server, e.g. the monthly report e-mail (SMTP) – see
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-Screenshots against a deployed server with a real AD account: `./scripts/screenshot.ps1 -BaseUrl https://<host>
--Credential (Get-Credential) [-HostMap '<host>=127.0.0.1:<tunnel port>']`.
-
-## Repository conventions
-
-- SDK pinned in `global.json` (.NET 10, roll forward to latest feature band).
-- Shared build settings in `Directory.Build.props` (net10.0, nullable, analyzers, warnings as errors).
-- NuGet versions only in `Directory.Packages.props` (central package management) – `PackageReference`
-  items in project files carry no `Version`.
-- Code style in `.editorconfig` (enforced at build time).
+Developed with AI assistance (Claude Code); the working agreement for those sessions is in [CLAUDE.md](CLAUDE.md).
+All names, sites and accounts in the screenshots and docs are fictional.
