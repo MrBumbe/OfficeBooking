@@ -4,7 +4,7 @@
 --   psql -h <db host> -U postgres -d postgres -f New-OfficeBookingDatabase.sql
 --        -v db=officebooking -v owner=officebooking -v app=officebooking_app
 --
--- (one line; the -v values above are the defaults the installer expects – change them if you like). psql asks for
+-- (one line; the -v values above are the defaults the installer expects - change them if you like). psql asks for
 -- both passwords with \password, which encrypts them on the client: they never appear in the server log or in
 -- this file. Afterwards add pg_hba.conf lines for the IIS server (see docs/DEPLOYMENT.md) and reload.
 --
