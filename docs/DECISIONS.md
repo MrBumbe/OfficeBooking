@@ -1450,6 +1450,31 @@ chose the month calendar and asked for clearer markings for colour-blind users (
 **Consequences.** The JSON of `?handler=DeskDays` changed shape (internal, only `booking.js` uses it). No schema or
 rule change – which days can be picked is still decided by `GetDeskDaysAsync` and the booking service.
 
+## ADR-063 – Public holidays and site closure days (T33, T34)
+- **Date:** 2026-12-02 · **Status:** Proposed (owner answers recorded; details settled when T33 starts)
+- **Context:** The app has no notion of public holidays – a day is only "Closed" by policy (weekends, booking window)
+  or the end of a site-access grant. The app will be used in several countries, whose public holidays differ (also per
+  region, e.g. German federal states), and movable holidays (Easter, Ascension, Midsummer) change every year.
+- **Owner answers 2026-12-02:**
+  1. A holiday **warns, it does not block**: the day is shown greyed like a closed day (T32 style) with the holiday's
+     name, but can still be booked after a confirmation ("Christmas Eve – the office is normally closed").
+  2. **Existing bookings** on a day that becomes a holiday later are **flagged for admins** (not cancelled, users not
+     notified) – for now.
+  3. **Whole days only** (no "closes at 13:00"); some people work the whole day anyway. In Sweden Midsummer Eve,
+     Christmas Eve and New Year's Eve are de facto closed and belong in the Swedish calendar although not official
+     public holidays.
+  4. Start with **Europe: Sweden and Germany**.
+  5. Responsibility: **Global Admin** manages holiday calendars; **Site Admin** handles the site's details.
+- **Direction (to confirm in T33):**
+  - Holiday calendars in the database (no hardcoded dates): name + dated entries; Global Admin generates a year from
+    built-in rules for SE and DE (incl. per-state DE calendars) or imports iCal/CSV for other countries; a reminder when
+    next year is missing. Generated dates are stored, not computed at booking time.
+  - Each site links to one calendar; the Site Admin may switch off single holidays for the site and add site-specific
+    closure days (bridge days, moves) – same "warn" behaviour.
+  - Booking (picker, plan/grid, day arrows, book command) treats a holiday as a warning that needs confirmation;
+    dashboard/attendance count holidays as closed days. Policy "Closed" (lock icon) stays a hard block – holidays get
+    their own icon so the two are told apart.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan
@@ -1480,3 +1505,6 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   or admins) – ADR-032. Revised 2026-12-01: Power User, Site Manager (no location editing) and Group Manager with
   teams – ADR-053.
 - If SQL Server is added (ADR-019): which version does the receiving organization run (2019/2022/2025)?
+- ~~Public holidays per country~~ → answered 2026-12-02: warn (greyed, bookable after confirmation), flag existing
+  bookings for admins, whole days, Sweden + Germany first, Global Admin calendars / Site Admin details – ADR-063,
+  TODO T33/T34.

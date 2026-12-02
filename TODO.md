@@ -725,6 +725,20 @@
   - Done 2026-12-02 (ADR-062): `Ui/DeskDayCalendar` builds the grid/legend; `?handler=DeskDays` returns it as JSON;
     `.ob-cal*` styles replace `.ob-days-list`. No migration. Tests: 179 domain, 266 application, 695 integration, 10 E2E.
 
+- [ ] **T33 – Public holidays: calendars, site link, booking warning** *(deps: T32, T26; ADR-063 – confirm details first)*
+  - Global Admin: holiday calendars (entries = date + name); generate a year from built-in rules for Sweden (incl. de
+    facto closed Midsummer Eve, Christmas Eve, New Year's Eve) and Germany (national + per federal state); import
+    iCal/CSV for other countries; reminder when next year is missing. Audited.
+  - Site Admin: link the site to a calendar, switch off single holidays for the site, add site closure days.
+  - Booking: holiday = greyed cell with its own icon + name in the multi-day calendar, on the plan/grid and day
+    arrows; booking it needs a confirmation (warning, not a block – ADR-063). Dashboard/attendance: closed day.
+  - Tests: date rules (Easter-based dates over several years, DE states), allowed/forbidden for both roles, warning flow.
+
+- [ ] **T34 – Flag bookings on newly added holidays for admins** *(deps: T33)*
+  - When a holiday/closure day is added (or a year generated) and active bookings exist that day, show them to the
+    site's admins (e.g. a notice on the site page / dashboard with a link to the site bookings list). No automatic
+    cancellation, no user notification (owner 2026-12-02, may change later).
+
 ## Backlog (future – not scheduled)
 
 - Filter desks by equipment tag on the booking page (tags themselves: T17f).
