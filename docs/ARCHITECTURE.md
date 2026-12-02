@@ -382,6 +382,15 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   retries. Sending goes through `IEmailSender` (Application) → `SmtpEmailSender` (MailKit, section `Smtp`). Module
   `Reports`, action `SendReportMail`; logs name user ids, never addresses. Global Admins check the SMTP status and send a
   test e-mail to themselves on System settings (`IEmailTestService`, action `SendTestEmail`).
+- Branding (T31, ADR-061): app name and logo come from `IBrandingProvider` (Application, singleton; reads
+  `app_settings` `Branding:*` + `brand_logos` through its own scope, cached 1 min, cleared by `IBrandingAdminService`
+  after a change; a database error falls back to the default name). Used by `_Layout` (header via partial `_Brand`,
+  `<title>`, footer), the printed monthly report, the e-mails (subject/closing line) and `SmtpEmailSender` (sender
+  name when `Smtp:FromName` is empty). Edited on System settings (Global Admin). The logo is served by the anonymous
+  `GET /branding/logo?v=<hash prefix>` (`BrandingEndpoints`; detected type, `nosniff`, sandbox CSP, 1-year cache for the
+  current version). Image detection (PNG/JPEG/WebP from the bytes) is shared with floor plans: `ImageFormatDetector`.
+  Header layout: the brand gives way first (name ellipsis, then hidden by `site.js` when only a stub fits, header
+  `.is-tight` lets menu items wrap as a last resort).
 - Admin "System Logs" page (T18, ADR-037): `/Admin/Logs` filters by user, UTC date range, minimum level, site, module,
   free text and correlation id (GET query, 50 per page); `/Admin/Logs/Details/{id}` shows exception, stack trace,
   properties and the other entries of the same request. Global Admins see everything, Site Admins only their sites.

@@ -1825,3 +1825,105 @@ button.ob-plan-desk {
 }
 
 .ob-report-kpis { max-width: 32rem; }
+
+/* ---- Branding (T31, ADR-061) ------------------------------------------ */
+
+/* The brand gives way to the menu first: a long custom name ends in "…" (or is hidden by site.js); the logo keeps its
+   size (--ob-brand-min = its displayed width, set by the layout), and only then do the menu items wrap. Max widths
+   leave room for the menu at each breakpoint. */
+.ob-brand {
+  flex: 0 1000 auto;
+  min-width: var(--ob-brand-min, 2rem);
+  max-width: 22rem;
+  overflow: hidden;
+}
+
+.ob-brand:focus-visible {
+  outline-offset: -2px;
+}
+
+.ob-brand-mark { flex-shrink: 0; }
+
+.ob-brand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Set by site.js when only a stub of the name would fit. */
+.ob-brand-name.is-squeezed { display: none; }
+
+/* A logo is as tall as the default mark plus the brand padding, so the header keeps its height. */
+.ob-header .ob-brand:has(.ob-brand-logo) { padding-block: 0; }
+
+.ob-brand-logo {
+  display: block;
+  flex-shrink: 0;
+  width: auto;
+  height: auto;
+  max-width: 11.25rem;
+  max-height: 2.5rem;
+  object-fit: contain;
+}
+
+/* Collapsed menu: the brand takes the room left next to the badge and the toggler, so nothing wraps to a second row. */
+@media (max-width: 991.98px) {
+  .ob-brand { flex: 1 1 0; max-width: none; }
+  .ob-brand-logo { max-width: 8.75rem; max-height: 2.25rem; }
+}
+
+/* Expanded menu: the items keep one line each, so the brand is what gives way. Only when even the brand without its
+   name does not fit does site.js mark the header .is-tight and the items may wrap again. */
+@media (min-width: 992px) {
+  .ob-header:not(.is-tight) .navbar-nav .nav-link { white-space: nowrap; }
+}
+
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .ob-brand { max-width: 13rem; }
+}
+
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .ob-brand { max-width: 17rem; }
+}
+
+.ob-brand-preview-label {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ob-text-muted);
+  margin-bottom: .35rem;
+}
+
+.ob-brand-preview-bar {
+  display: flex;
+  align-items: center;
+  min-height: var(--ob-header-height);
+  padding: .5rem 1rem;
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius);
+  box-shadow: var(--ob-shadow-sm);
+  font-size: 1.25rem; /* as .navbar-brand */
+}
+
+.ob-char-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-char-count.is-over {
+  color: #8a4b00;
+  font-weight: 600;
+}
+
+/* Printed monthly report: the brand above the title (the header is not printed). */
+.ob-report-brand {
+  align-items: center;
+  gap: .6rem;
+  font-weight: 650;
+  margin-bottom: .5rem;
+}
+
+.ob-report-brand .ob-brand-logo { max-height: 1.75rem; }

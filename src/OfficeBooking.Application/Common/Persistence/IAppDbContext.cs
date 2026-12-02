@@ -68,6 +68,9 @@ public interface IAppDbContext
 
     DbSet<AppSetting> AppSettings { get; }
 
+    /// <summary>The custom logo (T31) – at most one row; image bytes, so query by id only.</summary>
+    DbSet<BrandLogo> BrandLogos { get; }
+
     DbSet<IntegrationOutboxMessage> OutboxMessages { get; }
 
     DbSet<ReportSubscription> ReportSubscriptions { get; }

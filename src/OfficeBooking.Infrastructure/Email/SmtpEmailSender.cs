@@ -2,6 +2,7 @@ using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using OfficeBooking.Application.Common.Branding;
 using OfficeBooking.Application.Common.Email;
 
 namespace OfficeBooking.Infrastructure.Email;
@@ -44,7 +45,8 @@ public sealed class SmtpOptions
     /// <summary>Sender address (<c>no-reply@company.example</c>).</summary>
     public string? FromAddress { get; set; }
 
-    public string FromName { get; set; } = "Desk booking";
+    /// <summary>Sender display name; empty = the app name from System settings (T31).</summary>
+    public string? FromName { get; set; }
 
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
 
@@ -90,7 +92,7 @@ public sealed class SmtpOptions
 /// <see cref="IEmailSender"/> over SMTP with MailKit: one connection per message (a few e-mails a month). Certificate
 /// validation uses the machine's trust store (MailKit's default) – no bypass.
 /// </summary>
-public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
+public sealed class SmtpEmailSender(IOptions<SmtpOptions> options, IBrandingProvider branding) : IEmailSender
 {
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
@@ -106,7 +108,10 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
         var from = settings.FromAddress!;
 
         var mime = new MimeMessage();
-        mime.From.Add(new MailboxAddress(settings.FromName, from));
+        var fromName = string.IsNullOrWhiteSpace(settings.FromName)
+            ? (await branding.GetAsync(cancellationToken).ConfigureAwait(false)).Name
+            : settings.FromName;
+        mime.From.Add(new MailboxAddress(fromName, from));
         mime.To.Add(new MailboxAddress(message.ToName, message.ToAddress));
         mime.Subject = message.Subject;
         mime.Body = new BodyBuilder { TextBody = message.TextBody, HtmlBody = message.HtmlBody }.ToMessageBody();

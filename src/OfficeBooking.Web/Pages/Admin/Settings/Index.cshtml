@@ -2,6 +2,8 @@
 @model OfficeBooking.Web.Pages.Admin.Settings.IndexModel
 @using System.Globalization
 @using OfficeBooking.Application.Admin.Settings
+@using OfficeBooking.Application.Common.Branding
+@using OfficeBooking.Domain.Settings
 @{
     ViewData["Title"] = "System settings";
     var info = Model.Details.Settings.ToDictionary(s => SystemSettingsInput.FieldOf(s.Definition));
@@ -22,6 +24,105 @@
         <p class="ob-lead">Application-wide settings. Only global administrators can see this page.</p>
     </div>
 </div>
+
+@{
+    var stored = Model.Branding;
+    var previewBrand = new AppBranding(
+        string.IsNullOrEmpty(stored.StoredName) ? AppBranding.DefaultName : stored.StoredName,
+        !string.IsNullOrEmpty(stored.StoredName),
+        stored.ShowNameWithLogo,
+        stored.Logo is { } storedLogo ? new BrandLogoReference(storedLogo.Version, storedLogo.Width, storedLogo.Height) : null);
+    var nameLength = (Model.Brand.Name ?? string.Empty).Length;
+    string Kb(int bytes) => string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, (bytes + 512) / 1024):N0} KB");
+    string Type(string contentType) => contentType.Replace("image/", "", StringComparison.Ordinal).ToUpperInvariant();
+}
+<div class="card ob-form-card mb-4" data-testid="branding-card">
+    <div class="card-body">
+        <h2 class="h5 mb-1">Branding</h2>
+        <p class="form-text mt-0 mb-3">
+            The name and logo in the top left corner. The name is also used in the browser tab, the footer, printed reports
+            and e-mails.
+        </p>
+
+        <div class="ob-brand-preview mb-4" data-ob-brand-preview data-default-name="@AppBranding.DefaultName" data-testid="brand-preview">
+            <div class="ob-brand-preview-label">Preview</div>
+            <div class="ob-brand-preview-bar">
+                <span class="ob-brand">
+                    <partial name="_Brand" model="previewBrand" />
+                </span>
+            </div>
+        </div>
+
+        @if (Model.IsBrandingConflict)
+        {
+            <div class="alert alert-danger" role="alert">
+                @AdminResults.ConflictMessage <a asp-page="Index" data-testid="branding-reload">Reload the latest values</a>
+            </div>
+        }
+
+        <form method="post" asp-page-handler="Branding" enctype="multipart/form-data" data-ob-branding-form data-testid="branding-form">
+            <input type="hidden" asp-for="BrandingVersionStamp" />
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <label asp-for="Brand.Name" class="form-label"></label>
+                    <input asp-for="Brand.Name" class="form-control" maxlength="@AppBranding.NameMaxLength" autocomplete="off"
+                           placeholder="@AppBranding.DefaultName" aria-describedby="brand-name-help brand-name-count"
+                           data-ob-char-counter="brand-name-count" data-ob-char-recommended="@AppBranding.NameRecommendedLength"
+                           data-testid="brand-name-input" />
+                    <div class="form-text d-flex justify-content-between gap-3">
+                        <span id="brand-name-help">
+                            Up to @AppBranding.NameRecommendedLength characters fits best next to the menu, @AppBranding.NameMaxLength at most.
+                            Leave empty to use “@AppBranding.DefaultName”.
+                        </span>
+                        <span id="brand-name-count" class="ob-char-count@(nameLength > AppBranding.NameRecommendedLength ? " is-over" : "")"
+                              aria-live="polite" data-testid="brand-name-count">@nameLength / @AppBranding.NameMaxLength</span>
+                    </div>
+                    <span asp-validation-for="Brand.Name" class="invalid-feedback d-block"></span>
+                </div>
+
+                <div class="col-md-6">
+                    <label for="brand-logo" class="form-label">Logo</label>
+                    <input type="file" id="brand-logo" name="logo" class="form-control" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                           aria-describedby="brand-logo-help" data-ob-brand-logo-input data-testid="brand-logo-input" />
+                    <div id="brand-logo-help" class="form-text">
+                        PNG, JPEG or WebP up to @(BrandLogo.MaxBytes / 1024) KB (no SVG). It is scaled down to fit the header
+                        (at most 40 px high) and keeps its proportions. A wide logo with a transparent background looks best.
+                        @if (stored.Logo is { } current)
+                        {
+                            <span class="d-block mt-1" data-testid="brand-logo-meta">
+                                Current logo: @Type(current.ContentType), @current.Width × @current.Height px, @Kb(current.SizeBytes) –
+                                uploaded @current.UploadedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC@(string.IsNullOrEmpty(current.UploadedBy) ? "" : " by " + current.UploadedBy).
+                                Choose a file to replace it.
+                            </span>
+                        }
+                    </div>
+                    @Html.ValidationMessage("Brand.Logo", null, new { @class = "invalid-feedback d-block", data_testid = "brand-logo-error" })
+
+                    <div class="form-check mt-3">
+                        <input asp-for="Brand.ShowNameWithLogo" class="form-check-input" data-ob-brand-show-name data-testid="brand-show-name" />
+                        <label asp-for="Brand.ShowNameWithLogo" class="form-check-label"></label>
+                        <div class="form-text mt-0">Without a logo the name is always shown.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" data-testid="branding-save"><i class="bi bi-check-lg" aria-hidden="true"></i> Save branding</button>
+            </div>
+        </form>
+
+        @if (stored.Logo is not null)
+        {
+            <form method="post" asp-page-handler="RemoveLogo" class="mt-2" data-confirm="Remove the logo? The default mark is shown again.">
+                <input type="hidden" asp-for="BrandingVersionStamp" id="BrandingVersionStamp_remove" />
+                <button type="submit" class="btn btn-outline-danger btn-sm" data-testid="brand-logo-remove">
+                    <i class="bi bi-trash3" aria-hidden="true"></i> Remove logo
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
 
 <div class="card ob-form-card mb-4">
     <form method="post" class="card-body" data-testid="settings-form">

@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using OfficeBooking.Application.Common.Branding;
 using OfficeBooking.Application.Common.Email;
 using OfficeBooking.Infrastructure.Email;
+using OfficeBooking.Integration.Tests.Fixtures;
 
 namespace OfficeBooking.Integration.Tests.Reports;
 
@@ -25,7 +27,7 @@ public class SmtpEmailSenderTests
             Security = SmtpSecurity.None,
             FromAddress = "no-reply@company.example",
             FromName = "Desk booking",
-        }));
+        }), Branding("Acme Desks"));
 
         await sender.SendAsync(new EmailMessage(
             "jane.doe@company.example", "Jane Doe", "Monthly desk booking report – February 2027", "Plain link text", "<p>Html link</p>"));
@@ -43,20 +45,39 @@ public class SmtpEmailSenderTests
     }
 
     [Fact]
+    public async Task SendAsync_WithoutFromName_UsesTheAppName()
+    {
+        using var server = new TinySmtpServer();
+        var serverTask = server.AcceptOneAsync();
+        var sender = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions
+        {
+            Host = "127.0.0.1",
+            Port = server.Port,
+            Security = SmtpSecurity.None,
+            FromAddress = "no-reply@company.example",
+        }), Branding("Acme Desks"));
+
+        await sender.SendAsync(new EmailMessage("jane.doe@company.example", "Jane Doe", "Subject", "Text", "<p>Html</p>"));
+        var session = await serverTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Contains("From: Acme Desks <no-reply@company.example>", session.Data, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Status_HidesThePassword_AndSendRefusesAnIncompleteConfiguration()
     {
         var configured = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions
         {
             Host = "smtp.company.example", Port = 587, Security = SmtpSecurity.StartTls,
             Username = "svc-booking", Password = "secret-value", FromAddress = "no-reply@company.example",
-        }));
+        }), Branding("Acme Desks"));
         var status = configured.GetStatus();
         Assert.True(status.IsConfigured);
         Assert.Equal("smtp.company.example:587 (StartTls, sign-in)", status.Server);
         Assert.DoesNotContain("secret-value", status.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("svc-booking", status.ToString(), StringComparison.Ordinal);
 
-        var empty = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions()));
+        var empty = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new SmtpOptions()), Branding("Acme Desks"));
         Assert.False(empty.GetStatus().IsConfigured);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             empty.SendAsync(new EmailMessage("a@company.example", "A", "S", "T", "H")));
@@ -72,6 +93,8 @@ public class SmtpEmailSenderTests
         Assert.Equal(5, errors.Count);
         Assert.Contains(errors, e => e.Contains("Smtp:Password", StringComparison.Ordinal));
     }
+
+    private static IBrandingProvider Branding(string name) => new FixedBrandingProvider(new AppBranding(name, true, true, null));
 
     private sealed record SmtpSession(List<string> Commands, string Data);
 

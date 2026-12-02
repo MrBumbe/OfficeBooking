@@ -92,6 +92,34 @@ internal sealed partial class PageClient : IDisposable
         return new PostResult(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync());
     }
 
+    /// <summary>Posts a multipart form: <paramref name="fields"/>, optionally one file, and the antiforgery token.</summary>
+    public async Task<PostResult> PostMultipartAsync(
+        string path,
+        string tokenSourceHtml,
+        IEnumerable<(string Key, string Value)> fields,
+        (string Field, string FileName, byte[] Content, string ContentType)? file = null)
+    {
+        var token = AntiforgeryToken().Match(tokenSourceHtml).Groups["token"].Value;
+        Assert.False(string.IsNullOrEmpty(token), "antiforgery token missing in the source page");
+
+        using var form = new MultipartFormDataContent();
+        foreach (var (key, value) in fields)
+        {
+            form.Add(new StringContent(value), key);
+        }
+
+        if (file is { } f)
+        {
+            var part = new ByteArrayContent(f.Content);
+            part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(f.ContentType);
+            form.Add(part, f.Field, f.FileName);
+        }
+
+        form.Add(new StringContent(token), "__RequestVerificationToken");
+        using var response = await _client.PostAsync(new Uri(path, UriKind.Relative), form);
+        return new PostResult(response.StatusCode, response.Headers.Location?.OriginalString, await response.Content.ReadAsStringAsync());
+    }
+
     /// <summary>GET returning the raw response (headers + bytes), e.g. for images.</summary>
     public async Task<(HttpStatusCode Status, byte[] Body, HttpResponseMessage Response)> GetRawAsync(string path)
     {

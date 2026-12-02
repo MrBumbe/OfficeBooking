@@ -23,7 +23,10 @@ public partial class SystemSettingsPageTests(PostgresWebApplicationFactory facto
     public async Task Page_IsForbiddenForNonGlobalAdmins_GetSaveAndRunCleanup(string username)
     {
         using var client = new PageClient(factory, username);
-        var tokenSource = await client.GetPageAsync("/Profile"); // any page with a form
+        // Any page with a form: authorization answers 403 before the antiforgery token is checked. (/Profile has a form
+        // only when the user may book on some site, which depends on what other tests arranged.)
+        using var admin = new PageClient(factory, GlobalAdmin);
+        var tokenSource = await admin.GetPageAsync(Page);
         var before = await StoredAsync();
 
         var (getStatus, _) = await client.GetAsync(Page);
@@ -193,7 +196,8 @@ public partial class SystemSettingsPageTests(PostgresWebApplicationFactory facto
     public async Task TestEmail_IsForbiddenForNonGlobalAdmins(string username)
     {
         using var client = new PageClient(factory, username);
-        var tokenSource = await client.GetPageAsync("/Profile");
+        using var admin = new PageClient(factory, GlobalAdmin);
+        var tokenSource = await admin.GetPageAsync(Page); // 403 comes before the antiforgery check
 
         var result = await client.PostAsync(Page + "?handler=TestEmail", tokenSource);
 

@@ -706,6 +706,17 @@
   - Follow-ups: load test with concurrent users + real AD latency in the lab; SQL aggregation for the dashboard only if
     data grows ~10x.
 
+- [x] **T31 – Branding: custom app name and logo** *(deps: T20; owner request 2026-12-02)*
+  - Global Admin sets the app name (max 30 characters, 20 recommended, live character counter) and/or uploads a logo
+    (PNG/JPEG/WebP, no SVG, stored in the database) on System settings; "show the name next to the logo" option.
+  - The name is used everywhere: header, browser tab title, footer, printed monthly report, e-mails (subject + default
+    sender name). The logo is scaled down in the header keeping its aspect ratio. No favicon (owner: later).
+  - Done 2026-12-02 (ADR-061): `IBrandingProvider` (cached 1 min), `IBrandingAdminService`, table `brand_logos`
+    (migration `Branding`), anonymous `GET /branding/logo`, partial `_Brand`, Branding card on `/Admin/Settings` with
+    live preview + counter, header layout that gives way without overflow, shared `ImageFormatDetector`.
+    `Smtp:FromName` default is now empty (= app name). Tests: 179 domain, 266 application, 690 integration, 10 E2E.
+  - Follow-ups: custom favicon (owner: later); maybe a logo variant for dark backgrounds if a dark theme comes.
+
 ## Backlog (future – not scheduled)
 
 - Filter desks by equipment tag on the booking page (tags themselves: T17f).

@@ -71,8 +71,10 @@ public static class ReportMailMessage
     /// <summary>The report picker, where the e-mail is switched off.</summary>
     public const string SettingsPath = "Admin/Reports";
 
-    public static EmailMessage Build(string toAddress, string toName, IReadOnlyList<ReportMailLink> links, Uri baseUri)
+    /// <summary>Builds the e-mail. <paramref name="appName"/> is the app name in effect (T31) – subject and closing line.</summary>
+    public static EmailMessage Build(string toAddress, string toName, IReadOnlyList<ReportMailLink> links, Uri baseUri, string appName)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appName);
         ArgumentNullException.ThrowIfNull(toAddress);
         ArgumentNullException.ThrowIfNull(toName);
         ArgumentNullException.ThrowIfNull(links);
@@ -83,7 +85,7 @@ public static class ReportMailMessage
         }
 
         var months = string.Join(", ", links.Select(l => l.Month).Distinct().Order().Select(MonthLabel));
-        var subject = $"Monthly desk booking report – {months}";
+        var subject = $"{appName}: monthly desk booking report – {months}";
         var settings = new Uri(baseUri, SettingsPath).AbsoluteUri;
 
         var text = new StringBuilder()
@@ -96,7 +98,8 @@ public static class ReportMailMessage
 
         text.Append("\r\nThis e-mail holds only a link. You sign in with your Windows account when you open the report, ")
             .Append("and opening it is recorded in the audit log.\r\n\r\n")
-            .Append(CultureInfo.InvariantCulture, $"You get this e-mail because you asked for it on the Monthly report page. To stop it, untick the site there: {settings}\r\n");
+            .Append(CultureInfo.InvariantCulture, $"You get this e-mail because you asked for it on the Monthly report page. To stop it, untick the site there: {settings}\r\n")
+            .Append(CultureInfo.InvariantCulture, $"\r\n{appName}\r\n");
 
         var html = new StringBuilder()
             .Append("<!DOCTYPE html><html><body style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#212529\">")
@@ -112,6 +115,7 @@ public static class ReportMailMessage
             .Append("and opening it is recorded in the audit log.</p>")
             .Append(CultureInfo.InvariantCulture,
                 $"<p style=\"color:#6c757d;font-size:12px\">You get this e-mail because you asked for it on the <a href=\"{Encode(settings)}\">Monthly report</a> page. To stop it, untick the site there.</p>")
+            .Append(CultureInfo.InvariantCulture, $"<p style=\"color:#6c757d;font-size:12px\">{Encode(appName)}</p>")
             .Append("</body></html>");
 
         return new EmailMessage(toAddress, toName, subject, text.ToString(), html.ToString());

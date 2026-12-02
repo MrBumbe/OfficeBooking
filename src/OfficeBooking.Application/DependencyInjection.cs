@@ -13,6 +13,7 @@ using OfficeBooking.Application.Admin.Settings;
 using OfficeBooking.Application.Admin.Teams;
 using OfficeBooking.Application.Admin.Users;
 using OfficeBooking.Application.Bookings;
+using OfficeBooking.Application.Common.Branding;
 using OfficeBooking.Application.Common.Security;
 using OfficeBooking.Application.Common.TimeZones;
 using OfficeBooking.Application.Maintenance;
@@ -58,6 +59,8 @@ public static class DependencyInjection
         services.AddScoped<ISystemLogQueries, SystemLogQueries>();
         services.AddScoped<IAuditQueries, AuditQueries>();
         services.AddScoped<ISystemSettingsService, SystemSettingsService>();
+        services.AddScoped<IBrandingAdminService, BrandingAdminService>();
+        services.AddSingleton<IBrandingProvider, BrandingProvider>();
         services.AddScoped<IRetentionCleanupService, RetentionCleanupService>();
         services.AddSingleton<ITimeZoneCatalog, TimeZoneCatalog>();
         services.TryAddSingleton<IUserAccessCache, NoUserAccessCache>(); // the web host registers the real cache first

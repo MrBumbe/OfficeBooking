@@ -5,19 +5,109 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Settings;
 using OfficeBooking.Application.Maintenance;
+using OfficeBooking.Domain.Settings;
 using OfficeBooking.Web.Security;
 using OfficeBooking.Web.Ui;
 
 namespace OfficeBooking.Web.Pages.Admin.Settings;
 
 /// <summary>
-/// System settings (T20, ADR-051): retention periods + a manual cleanup run, and the e-mail (SMTP) status with a test
-/// e-mail (T30b, ADR-056). Global Admins only – policy here, on top of the /Admin folder policy, plus the role check in
-/// the services.
+/// System settings (T20, ADR-051): branding – app name and logo (T31, ADR-061), retention periods + a manual cleanup run,
+/// and the e-mail (SMTP) status with a test e-mail (T30b, ADR-056). Global Admins only – policy here, on top of the
+/// /Admin folder policy, plus the role check in the services. The branding and retention forms post separately; each
+/// handler refills the other form from the database.
 /// </summary>
 [Authorize(Policy = AppPolicies.RequireGlobalAdmin)]
-public class IndexModel(ISystemSettingsService service, IEmailTestService email) : PageModel
+[RequestSizeLimit(UploadRequestLimit)]
+[RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
+public class IndexModel(ISystemSettingsService service, IEmailTestService email, IBrandingAdminService brandingService) : PageModel
 {
+    /// <summary>The logo limit plus room for the multipart envelope and the other fields.</summary>
+    public const long UploadRequestLimit = BrandLogo.MaxBytes + (64 * 1024);
+
+    private const string BrandPrefix = nameof(Brand);
+
+    /// <summary>The branding form (name, show-name option); the logo file is a handler parameter.</summary>
+    [BindProperty]
+    public BrandingForm Brand { get; set; } = new();
+
+    /// <summary>Row versions of the branding the form was rendered from.</summary>
+    [BindProperty]
+    public string? BrandingVersionStamp { get; set; }
+
+    public BrandingDetails Branding { get; private set; } = null!;
+
+    public bool IsBrandingConflict { get; private set; }
+
+    /// <summary>Saves the name and option, and the logo when a file was chosen.</summary>
+    public async Task<IActionResult> OnPostBrandingAsync(IFormFile? logo, CancellationToken cancellationToken)
+    {
+        if (await LoadAsync(cancellationToken) is { } failure)
+        {
+            return failure;
+        }
+
+        KeepOnly(BrandPrefix);
+        Input = SettingsForm.From(Details.Retention);
+        VersionStamp = Details.VersionStamp;
+
+        BrandingLogoUpload? upload = null;
+        if (logo is { Length: > 0 })
+        {
+            if (logo.Length > BrandLogo.MaxBytes)
+            {
+                ModelState.AddModelError($"{BrandPrefix}.Logo", $"The file is too large (max {BrandLogo.MaxBytes / 1024} KB).");
+                return Page();
+            }
+
+            await using var stream = logo.OpenReadStream();
+            using var buffer = new MemoryStream((int)logo.Length);
+            await stream.CopyToAsync(buffer, cancellationToken);
+            upload = new BrandingLogoUpload(buffer.ToArray(), logo.FileName);
+        }
+
+        var result = await brandingService.SaveAsync(Brand.ToInput(), upload, BrandingVersionStamp, cancellationToken);
+        if (this.ToHttpFailure(result) is { } saveFailure)
+        {
+            return saveFailure;
+        }
+
+        if (!result.Succeeded)
+        {
+            // A conflict is shown in the branding card (the model-level summary belongs to the retention form).
+            IsBrandingConflict = result.Outcome == AdminOutcome.Conflict;
+            if (!IsBrandingConflict)
+            {
+                ModelState.AddErrors(result, BrandPrefix);
+            }
+
+            return Page();
+        }
+
+        TempData.AddStatusMessage(StatusLevel.Success, "Branding saved.");
+        return RedirectToPage();
+    }
+
+    /// <summary>Removes the logo; the default mark is shown again.</summary>
+    public async Task<IActionResult> OnPostRemoveLogoAsync(CancellationToken cancellationToken)
+    {
+        var result = await brandingService.RemoveLogoAsync(BrandingVersionStamp, cancellationToken);
+        if (this.ToHttpFailure(result) is { } failure)
+        {
+            return failure;
+        }
+
+        if (result.Outcome == AdminOutcome.Conflict)
+        {
+            TempData.AddStatusMessage(StatusLevel.Warning, "The branding was changed by someone else meanwhile. Check the current logo and try again.");
+        }
+        else
+        {
+            TempData.AddStatusMessage(StatusLevel.Success, "Logo removed.");
+        }
+
+        return RedirectToPage();
+    }
     /// <summary>SMTP status and the admin's own address for the test e-mail.</summary>
     public EmailTestStatus EmailStatus { get; private set; } = null!;
 
@@ -63,6 +153,7 @@ public class IndexModel(ISystemSettingsService service, IEmailTestService email)
 
         VersionStamp = Details.VersionStamp;
         Input = SettingsForm.From(Details.Retention);
+        ResetBrandingForm();
         return Page();
     }
 
@@ -73,6 +164,8 @@ public class IndexModel(ISystemSettingsService service, IEmailTestService email)
             return failure;
         }
 
+        KeepOnly(nameof(Input));
+        ResetBrandingForm();
         if (!ModelState.IsValid)
         {
             return Page();
@@ -140,7 +233,56 @@ public class IndexModel(ISystemSettingsService service, IEmailTestService email)
         }
 
         EmailStatus = emailStatus.Value!;
+
+        var branding = await brandingService.GetAsync(cancellationToken);
+        if (this.ToHttpFailure(branding) is { } brandingFailure)
+        {
+            return brandingFailure;
+        }
+
+        Branding = branding.Value!;
         return null;
+    }
+
+    private void ResetBrandingForm()
+    {
+        Brand = BrandingForm.From(Branding);
+        BrandingVersionStamp = Branding.VersionStamp;
+    }
+
+    /// <summary>
+    /// After loading, drops the model state of the form that was not posted, so that form shows the stored values
+    /// (the posted form's values and errors are kept).
+    /// </summary>
+    private void KeepOnly(string prefix)
+    {
+        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith(prefix + ".", StringComparison.Ordinal) && k.Length > 0).ToList())
+        {
+            if (key is nameof(VersionStamp) && prefix == nameof(Input))
+            {
+                continue;
+            }
+
+            ModelState.Remove(key);
+        }
+    }
+
+    /// <summary>App name and the show-name option (T31). The service validates the name.</summary>
+    public sealed class BrandingForm
+    {
+        [Display(Name = "App name")]
+        public string? Name { get; set; }
+
+        [Display(Name = "Show the name next to the logo")]
+        public bool ShowNameWithLogo { get; set; } = true;
+
+        public static BrandingForm From(BrandingDetails details) => new()
+        {
+            Name = details.StoredName,
+            ShowNameWithLogo = details.ShowNameWithLogo,
+        };
+
+        public BrandingInput ToInput() => new() { Name = Name, ShowNameWithLogo = ShowNameWithLogo };
     }
 
     /// <summary>Retention periods in days. The service validates the ranges as well.</summary>

@@ -343,7 +343,7 @@ only); check with `icacls <file>`. Delete the file or set `"Enabled": false` to 
     "Port": 25,
     "Security": "Auto",
     "FromAddress": "no-reply@company.example",
-    "FromName": "Desk booking"
+    "FromName": ""
   }
 }
 ```
@@ -380,7 +380,7 @@ Never commit real host names, addresses or passwords to the repository – the f
 | `Smtp:Port` | `25` | 25 = relay, 587 = submission with STARTTLS, 465 = TLS from the start. |
 | `Smtp:Security` | `Auto` | `Auto` (TLS on 465, otherwise STARTTLS if the server offers it), `StartTls` (required), `SslOnConnect`, `None` (plain – only on a trusted internal network). Certificates are validated against the server's trust store. |
 | `Smtp:Username` / `Password` | – | Only for a server that needs sign-in; leave out for a relay. |
-| `Smtp:FromAddress` / `FromName` | – / `Desk booking` | Sender. The SMTP server must allow the app to send as this address. |
+| `Smtp:FromAddress` / `FromName` | – / empty | Sender. The SMTP server must allow the app to send as this address. An empty `FromName` uses the app name from System settings → Branding (T31). |
 | `Smtp:Timeout` | `00:00:30` | Per connection. |
 
 ### Typical setups

@@ -71,6 +71,7 @@ public class MonthlyReportPageTests(PostgresWebApplicationFactory factory)
         var gmReport = await gm.GetPageAsync(view);
 
         Assert.Contains("data-testid=\"report-overview\"", managerReport, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"report-brand\"", managerReport, StringComparison.Ordinal); // brand on paper (T31)
         Assert.Contains("data-testid=\"report-attendance\"", managerReport, StringComparison.Ordinal);
         Assert.Contains("data-testid=\"overview-top-users\"", managerReport, StringComparison.Ordinal);
         Assert.Contains(world.Member.DomainUsername, managerReport, StringComparison.Ordinal);

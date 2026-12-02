@@ -2,6 +2,7 @@
 @inject IWebHostEnvironment Environment
 @inject OfficeBooking.Domain.Common.IClock Clock
 @inject Microsoft.Extensions.Options.IOptions<OfficeBooking.Web.Security.DevImpersonationOptions> Impersonation
+@inject OfficeBooking.Application.Common.Branding.IBrandingProvider Branding
 @using OfficeBooking.Web.Security
 @{
     var title = ViewData["Title"] as string;
@@ -11,13 +12,14 @@
     var isDemoLogin = User.IsDemoLogin();
     var isAdmin = User.GetUserId() is not null && User.IsAnyAdmin();
     var canImpersonate = Impersonation.Value.Enabled && !Environment.IsProduction();
+    var brand = await Branding.GetAsync(Context.RequestAborted);
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@(string.IsNullOrEmpty(title) ? AppInfo.Name : $"{title} · {AppInfo.Name}")</title>
+    <title>@(string.IsNullOrEmpty(title) ? brand.Name : $"{title} · {brand.Name}")</title>
     <link rel="icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
@@ -61,9 +63,9 @@
     <header class="ob-header">
         <nav class="navbar navbar-expand-lg" aria-label="Main navigation">
             <div class="container-xl">
-                <a class="navbar-brand ob-brand" asp-page="/Index">
-                    <span class="ob-brand-mark" aria-hidden="true"><i class="bi bi-grid-3x3-gap-fill"></i></span>
-                    <span>@AppInfo.Name</span>
+                <a class="navbar-brand ob-brand" asp-page="/Index" title="@brand.Name" data-testid="brand"
+                   data-ob-style="@(brand.Logo is { } headerLogo ? $"--ob-brand-min: {headerLogo.HeaderWidth}px" : null)">
+                    <partial name="_Brand" model="brand" />
                 </a>
                 @if (!Environment.IsProduction())
                 {
@@ -188,8 +190,8 @@
 
     <footer class="ob-footer">
         <div class="container-xl d-flex flex-column flex-sm-row gap-1 justify-content-between">
-            <span>&copy; @Clock.UtcNow.Year @AppInfo.Name</span>
-            <span class="text-body-tertiary">Version @AppInfo.Version</span>
+            <span data-testid="footer-name">&copy; @Clock.UtcNow.Year @brand.Name</span>
+            <span class="text-body-tertiary">@(brand.IsCustomName ? $"{AppInfo.ProductName} {AppInfo.Version}" : $"Version {AppInfo.Version}")</span>
         </div>
     </footer>
 

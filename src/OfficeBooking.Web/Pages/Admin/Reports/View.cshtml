@@ -4,6 +4,7 @@
 @using OfficeBooking.Application.Admin.Attendance
 @using OfficeBooking.Application.Admin.Reports
 @using OfficeBooking.Web.Pages.Admin.Reports
+@inject OfficeBooking.Application.Common.Branding.IBrandingProvider Branding
 @{
     var report = Model.Report;
     var inv = CultureInfo.InvariantCulture;
@@ -28,6 +29,10 @@
 }
 
 <article class="ob-report" data-testid="report">
+    @* The header is not printed, so the brand goes on paper here (T31). *@
+    <div class="ob-report-brand d-none d-print-flex" data-testid="report-brand">
+        <partial name="_Brand" model="await Branding.GetAsync(HttpContext.RequestAborted)" />
+    </div>
     <div class="d-flex flex-wrap gap-2 align-items-start justify-content-between mb-2">
         <div class="min-w-0">
             <h1 class="mb-1">Monthly report</h1>

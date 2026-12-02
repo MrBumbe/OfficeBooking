@@ -63,6 +63,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IDbExce
 
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
+    public DbSet<BrandLogo> BrandLogos => Set<BrandLogo>();
+
     public DbSet<IntegrationOutboxMessage> OutboxMessages => Set<IntegrationOutboxMessage>();
 
     public DbSet<ReportSubscription> ReportSubscriptions => Set<ReportSubscription>();

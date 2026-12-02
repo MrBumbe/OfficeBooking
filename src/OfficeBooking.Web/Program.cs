@@ -83,6 +83,7 @@ app.MapStaticAssets()
 app.MapRazorPages()
    .WithStaticAssets();
 app.MapFloorPlanEndpoints();
+app.MapBrandingEndpoints();
 app.MapDevEndpoints(); // Development/Testing only
 
 await app.RunAsync();

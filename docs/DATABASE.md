@@ -125,7 +125,7 @@ erDiagram
 ```
 
 Stand-alone tables (no FKs on purpose – history must survive and retention deletes freely):
-`audit_entries`, `system_logs`, `app_settings`, `integration_outbox_messages`.
+`audit_entries`, `system_logs`, `app_settings`, `brand_logos`, `integration_outbox_messages`.
 
 ## 3. Tables
 
@@ -145,7 +145,8 @@ Stand-alone tables (no FKs on purpose – history must survive and retention del
 | `booking_policies` | Global default (`site_id NULL`) + per-site overrides | `ix_booking_policies_site_id` unique **NULLS NOT DISTINCT** → exactly one global default |
 | `audit_entries` | Change history of `IAudited` entities (T09) | `timestamp`, `(entity_type, entity_id)`, `user_id`, `site_id` |
 | `system_logs` | Structured logs, written by the batched Serilog sink with binary `COPY` (T08, ADR-026); levels Trace…Critical; well-known properties as columns, the rest in `properties` (jsonb) | `timestamp`, `(level, timestamp)`, `correlation_id`, `site_id` |
-| `app_settings` | Runtime settings; keys used (T20, ADR-051): `Logging:RetentionDays`, `Logging:FileRetentionDays`, `Audit:RetentionDays`, `Bookings:GuestDataRetentionDays` (whole days; missing row = default in code) | PK `key`, `ix_app_settings_normalized_key` unique |
+| `app_settings` | Runtime settings; keys used (T20, ADR-051): `Logging:RetentionDays`, `Logging:FileRetentionDays`, `Audit:RetentionDays`, `Bookings:GuestDataRetentionDays` (whole days; missing row = default in code); branding (T31, ADR-061): `Branding:Name` (empty/missing = "OfficeBooking"), `Branding:ShowNameWithLogo` (`true`/`false`, missing = true), `Branding:Logo` (description of the current logo – hash, type, size, file name – so logo changes are audited; deleted with the logo) | PK `key`, `ix_app_settings_normalized_key` unique |
+| `brand_logos` | The custom header logo (T31, ADR-061): at most one row (`id` = 1, enforced by the domain), `bytea` + detected content type, pixel size, size, SHA-256, uploaded at/by. **Not audited** (see `Branding:Logo`) | PK `id` |
 | `floor_plans` | Plan image metadata of a floor (T17b, ADR-038): detected content type, pixel size, byte size, `image_sha256` (URL cache key), file name, `layout_version` | `ix_floor_plans_floor_id` unique (relax for several plans per floor) |
 | `floor_plan_images` | Image bytes (`bytea`), 1:1 with the plan, **not audited**, deleted by FK cascade with the plan | PK `floor_plan_id` |
 | `floor_plan_desks` | Desk marker position `x`, `y` (centre, fractions 0–1 of the image, 4 decimals); optional shape (T17g): `width`, `height` (fractions of the image **width**, 0.002–0.5, both or none – `ck_floor_plan_desks_shape`) and `rotation` (degrees 0–<360, 1 decimal, 0 without a shape) | `ix_floor_plan_desks_desk_id` unique (a desk is on one plan), `ix_floor_plan_desks_floor_plan_id` |

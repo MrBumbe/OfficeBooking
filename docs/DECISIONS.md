@@ -1394,6 +1394,40 @@ rows and 1,000,000 log rows. Results and method: [PERFORMANCE.md](PERFORMANCE.md
 and a Group Manager's rights within 15 minutes (group cache + `Identity:UserCacheDuration`). Several servers each keep
 their own cache. Load tests (many concurrent users) and real AD latency remain to be checked in the lab.
 
+## ADR-061 – Branding: custom app name and logo (T31)
+
+**Context.** Owner request 2026-12-02: a Global Admin should be able to replace the "OfficeBooking" text top left with
+a company's own name and/or logo without breaking the menu.
+
+**Decision (owner answers in brackets).**
+- **Name** (used *everywhere* – owner): header, browser tab title, footer (with "OfficeBooking <version>" kept on the
+  right), printed monthly report, e-mail subjects and closing line, and the SMTP sender name when `Smtp:FromName` is
+  empty (new default; an explicit `FromName` still wins). Max **30 characters, 20 recommended** (owner); the form shows
+  both limits and a live counter `n / 30`, highlighted above 20. Whitespace is trimmed/collapsed, control characters are
+  rejected, empty = "OfficeBooking". Stored in `app_settings` (`Branding:Name`, `Branding:ShowNameWithLogo`).
+- **Logo**: PNG, JPEG or WebP, max 512 KB, 16–4000 px, type detected from the bytes (shared `ImageFormatDetector`).
+  **No SVG** (script/XSS risk; sanitising is not worth it for a header logo) – the error message says so. No server-side
+  resizing (no image library): CSS scales it to max 40 × 180 px (36 × 140 on small screens), proportions kept; the
+  `width`/`height` attributes reserve the space. Stored in the database (`brand_logos`, single row) – not in `wwwroot`,
+  which a redeploy overwrites and which is per server. The bytes are not audited; an audited `Branding:Logo` row
+  describes each upload (hash, type, size, file name) and is deleted with the logo.
+- **Modes**: name only (default), logo + name, logo only ("Show the name next to the logo"). With a logo the default
+  grid mark is not shown; in logo-only mode the name is the logo's `alt` text.
+- **Serving**: `GET /branding/logo?v=<first 16 hex of the SHA-256>`, **anonymous** (the header is also on the 401/403
+  pages; a logo is not sensitive), `nosniff`, `default-src 'none'; sandbox`, `public, max-age=1 year, immutable` for the
+  current version, `no-cache` otherwise.
+- **Caching**: `BrandingProvider` (singleton) caches 1 minute and is cleared on change → immediate on this server,
+  within a minute on others. If the database cannot be read the default branding is shown (logged as Warning).
+- **Header layout**: the brand gives way first: the name gets "…", and when only a stub would fit (< 64 px) `site.js`
+  hides it (full name in the link's `title`); the logo keeps its size (`--ob-brand-min`). Menu items stay on one line
+  at ≥ 992 px; only if the row would still overflow does the header get `.is-tight` and the items wrap (previous
+  behaviour). The live preview on the settings page reads a chosen file as a `data:` URL (allowed by `img-src`).
+- **Favicon**: not changed (owner: later).
+
+**Consequences.** Migration `Branding` (table `brand_logos`). Existing `Smtp:FromName` settings keep working; new
+installs send as the app name. In Development the environment badge takes room: at 992–1100 px the default name may be
+hidden next to the mark (production has no badge).
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

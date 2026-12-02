@@ -71,6 +71,21 @@ internal sealed class AppSettingConfiguration : IEntityTypeConfiguration<AppSett
     }
 }
 
+/// <summary>The custom logo (T31, ADR-061): a single row (id fixed by the domain), bytes in a provider-neutral binary column. Not audited.</summary>
+internal sealed class BrandLogoConfiguration : IEntityTypeConfiguration<BrandLogo>
+{
+    public void Configure(EntityTypeBuilder<BrandLogo> builder)
+    {
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.ContentType).HasMaxLength(BrandLogo.ContentTypeMaxLength).IsRequired();
+        builder.Property(e => e.Sha256).HasMaxLength(BrandLogo.Sha256Length).IsRequired();
+        builder.Property(e => e.Data).IsRequired();
+        builder.Property(e => e.UploadedAt).IsRequired();
+        builder.Property(e => e.UploadedBy).HasMaxLength(AuditableEntity.ActorMaxLength);
+    }
+}
+
 internal sealed class IntegrationOutboxMessageConfiguration : IEntityTypeConfiguration<IntegrationOutboxMessage>
 {
     public void Configure(EntityTypeBuilder<IntegrationOutboxMessage> builder)

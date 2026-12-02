@@ -18,6 +18,7 @@ Built for companies with one or many offices, running on your own Windows Server
 - **Many sites, one app** – each office has its own buildings, floors, rules and time zone.
 - **Single sign-on** – Windows Authentication against Active Directory; roles from AD groups.
 - **Insight for managers** – occupancy dashboard, team attendance and a monthly report as PDF/CSV or e-mail.
+- **Your brand** – set your own app name and logo; used in the header, browser tab, reports and e-mails.
 - **Built for IT** – audit trail, system log viewer, retention rules and a scripted IIS install.
 
 ## A closer look

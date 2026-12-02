@@ -63,10 +63,12 @@ public class ReportMailScheduleTests
         var siteId = Guid.CreateVersion7();
         var options = new ReportMailOptions { Enabled = true, BaseUrl = "https://booking.company.example/ob" };
         var message = ReportMailMessage.Build(
-            "jane.doe@company.example", "Jane <Doe>", [new ReportMailLink(siteId, "Site <Alpha> & Co", new DateOnly(2027, 2, 1))], options.BaseUri());
+            "jane.doe@company.example", "Jane <Doe>", [new ReportMailLink(siteId, "Site <Alpha> & Co", new DateOnly(2027, 2, 1))], options.BaseUri(), "Acme <Desks>");
 
         var link = $"https://booking.company.example/ob/Admin/Reports/View?site={siteId:D}&month=2027-02";
-        Assert.Equal("Monthly desk booking report – February 2027", message.Subject);
+        Assert.Equal("Acme <Desks>: monthly desk booking report – February 2027", message.Subject);
+        Assert.EndsWith("\r\nAcme <Desks>\r\n", message.TextBody, StringComparison.Ordinal);
+        Assert.Contains(">Acme &lt;Desks&gt;</p>", message.HtmlBody, StringComparison.Ordinal);
         Assert.Contains(link, message.TextBody, StringComparison.Ordinal);
         Assert.Contains("https://booking.company.example/ob/Admin/Reports\r\n", message.TextBody, StringComparison.Ordinal);
         Assert.Contains($"href=\"{link.Replace("&", "&amp;", StringComparison.Ordinal)}\"", message.HtmlBody, StringComparison.Ordinal);
@@ -83,11 +85,11 @@ public class ReportMailScheduleTests
         var message = ReportMailMessage.Build("a@company.example", "A", [
             new ReportMailLink(Guid.CreateVersion7(), "Site Alpha", new DateOnly(2027, 2, 1)),
             new ReportMailLink(Guid.CreateVersion7(), "Site Beta", new DateOnly(2027, 2, 1)),
-        ], baseUri);
+        ], baseUri, "OfficeBooking");
 
         Assert.Contains("reports are ready", message.TextBody, StringComparison.Ordinal);
         Assert.Equal(2, message.HtmlBody.Split("<li>").Length - 1);
-        Assert.Throws<ArgumentException>(() => ReportMailMessage.Build("a@company.example", "A", [], baseUri));
+        Assert.Throws<ArgumentException>(() => ReportMailMessage.Build("a@company.example", "A", [], baseUri, "OfficeBooking"));
     }
 
     [Theory]

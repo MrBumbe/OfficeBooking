@@ -1,0 +1,17 @@
+@model OfficeBooking.Application.Common.Branding.AppBranding
+@using OfficeBooking.Web.Endpoints
+@*
+    The brand in the header (T31, ADR-061): the default mark or the custom logo, and the app name. The logo is scaled
+    down by CSS (.ob-brand-logo: max height/width, proportions kept); width/height reserve the space before it loads.
+    Also used by the preview on System settings and the printed monthly report.
+*@
+@if (Model.Logo is { } logo)
+{
+    <img class="ob-brand-logo" src="@BrandingEndpoints.LogoUrl(logo)" width="@logo.Width" height="@logo.Height"
+         alt="@(Model.ShowName ? "" : Model.Name)" data-testid="brand-logo" />
+}
+else
+{
+    <span class="ob-brand-mark" aria-hidden="true"><i class="bi bi-grid-3x3-gap-fill"></i></span>
+}
+<span class="ob-brand-name@(Model.ShowName ? "" : " d-none")" data-testid="brand-name">@Model.Name</span>

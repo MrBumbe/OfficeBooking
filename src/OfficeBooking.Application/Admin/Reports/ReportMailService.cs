@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OfficeBooking.Application.Common.Branding;
 using OfficeBooking.Application.Common.Email;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Policies;
@@ -36,6 +37,7 @@ public sealed partial class ReportMailService(
     IAppDbContext db,
     IUserAccessResolver accessResolver,
     IEmailSender sender,
+    IBrandingProvider branding,
     IOptions<ReportMailOptions> options,
     IClock clock,
     ILogger<ReportMailService> logger) : IReportMailService
@@ -162,7 +164,8 @@ public sealed partial class ReportMailService(
         var result = new ReportMailRunResult(1, 0, denied.Count > 0 ? 1 : 0);
         try
         {
-            var message = ReportMailMessage.Build(user.Email!, user.DisplayName, granted, settings.BaseUri());
+            var appName = (await branding.GetAsync(cancellationToken).ConfigureAwait(false)).Name;
+            var message = ReportMailMessage.Build(user.Email!, user.DisplayName, granted, settings.BaseUri(), appName);
             await sender.SendAsync(message, cancellationToken).ConfigureAwait(false);
             foreach (var link in granted)
             {

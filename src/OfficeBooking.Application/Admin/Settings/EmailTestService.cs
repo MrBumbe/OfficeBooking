@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OfficeBooking.Application.Admin.Reports;
+using OfficeBooking.Application.Common.Branding;
 using OfficeBooking.Application.Common.Email;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
@@ -43,6 +44,7 @@ public sealed partial class EmailTestService(
     IAccessScope scope,
     ICurrentActor actor,
     IEmailSender sender,
+    IBrandingProvider branding,
     IOptions<ReportMailOptions> reportMail,
     IClock clock,
     ILogger<EmailTestService> logger) : IEmailTestService
@@ -86,7 +88,8 @@ public sealed partial class EmailTestService(
 
         try
         {
-            await sender.SendAsync(Message(address, name), cancellationToken).ConfigureAwait(false);
+            var appName = (await branding.GetAsync(cancellationToken).ConfigureAwait(false)).Name;
+            await sender.SendAsync(Message(address, name, appName), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -98,15 +101,15 @@ public sealed partial class EmailTestService(
         return AdminResult.Ok();
     }
 
-    private EmailMessage Message(string address, string name)
+    private EmailMessage Message(string address, string name, string appName)
     {
         var sentAt = clock.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
-        var text = $"Hello {name},\r\n\r\nThis is a test e-mail from the desk booking app, sent by {actor.Name} at {sentAt}. "
+        var text = $"Hello {name},\r\n\r\nThis is a test e-mail from {appName}, sent by {actor.Name} at {sentAt}. "
                    + "If you can read it, the SMTP settings work.\r\n";
         var html = "<!DOCTYPE html><html><body style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px\">"
-                   + $"<p>Hello {WebUtility.HtmlEncode(name)},</p><p>This is a test e-mail from the desk booking app, sent by "
+                   + $"<p>Hello {WebUtility.HtmlEncode(name)},</p><p>This is a test e-mail from {WebUtility.HtmlEncode(appName)}, sent by "
                    + $"{WebUtility.HtmlEncode(actor.Name)} at {sentAt}. If you can read it, the SMTP settings work.</p></body></html>";
-        return new EmailMessage(address, name, "Desk booking – test e-mail", text, html);
+        return new EmailMessage(address, name, $"{appName} – test e-mail", text, html);
     }
 
     private async Task<(string? Address, string Name)> OwnAddressAsync(CancellationToken cancellationToken)
