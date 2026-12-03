@@ -11,6 +11,7 @@ using OfficeBooking.Application.Admin.Locations;
 using OfficeBooking.Application.Admin.Policies;
 using OfficeBooking.Application.Admin.Settings;
 using OfficeBooking.Application.Admin.Teams;
+using OfficeBooking.Application.Admin.Updates;
 using OfficeBooking.Application.Admin.Users;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Branding;
@@ -48,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IReportSubscriptionService, ReportSubscriptionService>();
         services.AddScoped<IReportMailService, ReportMailService>();
         services.AddScoped<IEmailTestService, EmailTestService>();
+        services.AddScoped<IUpdateStatusService, UpdateStatusService>();
         services.AddScoped<ISiteUsersQueries, SiteUsersQueries>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
         services.AddScoped<ISiteHolidays, SiteHolidays>();

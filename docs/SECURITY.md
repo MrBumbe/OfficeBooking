@@ -157,7 +157,9 @@
   Workflows: GitHub actions pinned to commit SHAs, least `permissions`, `persist-credentials: false`, untrusted values
   (tag names) passed through `env`, never `${{ }}` inside `run`. Packages carry a SHA256 file and a build provenance
   attestation. The scheduled updater task (SYSTEM) runs only the copy in `<InstallRoot>\updater` (administrators +
-  SYSTEM only) and never installs a new major version or a pre-release unattended (T35c).
+  SYSTEM only) and never installs a new major version or a pre-release unattended (T35c). The app only **reads** the
+  updater's status file (`config\update-status.json`, written by the updater, read-only for the app pool; no secrets)
+  and shows it to Global Admins – it has no way to start or configure an update (T35e).
 
 ## 10. Security checklist per task (Definition of Done)
 

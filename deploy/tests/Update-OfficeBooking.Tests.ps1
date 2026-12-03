@@ -182,6 +182,82 @@ Describe 'New-StateRecord' {
     It 'writes no block fields without a failed update' {
         (New-StateRecord $null 'UpdateAvailable' '1.4.0' '2.0.0' 'major' 'd.log' $time).Contains('blockedTarget') | Should Be $false
     }
+    It 'records the newest release seen and carries it over runs that did not ask GitHub' {
+        $s1 = New-StateRecord $null 'UpdateAvailable' '1.4.0' '1.5.0' '' 'e.log' $time @{ Version = '1.5.0'; Url = 'https://github.com/o/r/releases/tag/v1.5.0' }
+        $s1['latestVersion'] | Should Be '1.5.0'
+        $s1['latestCheckedAt'] | Should Be '2026-12-03T03:00:00.0000000Z'
+        $s2 = New-StateRecord ([pscustomobject]$s1) 'Failed' '1.4.0' '' 'GitHub unreachable' 'f.log' $time.AddDays(1) $null
+        $s2['latestVersion'] | Should Be '1.5.0'
+        $s2['latestCheckedAt'] | Should Be '2026-12-03T03:00:00.0000000Z'
+        (New-StateRecord $null 'Updated' '1.4.0' '1.4.1' '' 'g.log' $time $null).Contains('latestVersion') | Should Be $false
+    }
+}
+
+Describe 'New-StatusRecord' {
+    $time = [datetime]::new(2026, 12, 3, 3, 5, 0, [DateTimeKind]::Utc)
+    It 'reports policy, schedule, last run, newest release and block - and nothing secret' {
+        $state = [pscustomobject]@{
+            time = '2026-12-03T03:00:00.0000000Z'; result = 'RolledBack'; installedBefore = '1.4.0'; target = '1.5.0'
+            message = 'health check failed'; log = 'C:\x\update.log'; blockedTarget = '1.5.0'; blockedResult = 'RolledBack'
+            latestVersion = '1.5.0'; latestUrl = 'https://github.com/o/r/releases/tag/v1.5.0'; latestCheckedAt = '2026-12-03T03:00:00.0000000Z'
+        }
+        $config = [ordered]@{ AutomaticUpdates = 'PatchOnly'; ScheduleTime = '04:15'; MigrationDatabaseUser = 'officebooking'; DatabaseHost = 'db.company.example' }
+        $s = New-StatusRecord $state $config '1.4.0' $true $time
+        $s.schemaVersion | Should Be 1
+        $s.written | Should Be '2026-12-03T03:05:00.0000000Z'
+        $s.installedVersion | Should Be '1.4.0'
+        $s.automaticUpdates | Should Be 'PatchOnly'
+        $s.scheduleTime | Should Be '04:15'
+        $s.lastRun.result | Should Be 'RolledBack'
+        $s.lastRun.from | Should Be '1.4.0'
+        $s.lastRun.target | Should Be '1.5.0'
+        $s.latestRelease.version | Should Be '1.5.0'
+        $s.blocked.target | Should Be '1.5.0'
+        $json = ConvertTo-Json -InputObject $s -Depth 5
+        $json | Should Not Match 'officebooking|db\.company'
+    }
+    It 'has no schedule without a task, defaults the policy and handles a missing state file' {
+        $s = New-StatusRecord $null ([ordered]@{ ScheduleTime = '04:15' }) '1.4.0' $false $time
+        $s.scheduleTime | Should Be $null
+        $s.automaticUpdates | Should Be 'MinorAndPatch'
+        $s.lastRun | Should Be $null
+        $s.latestRelease | Should Be $null
+        $s.blocked | Should Be $null
+        (New-StatusRecord $null ([ordered]@{}) '1.4.0' $true $time).scheduleTime | Should Be '03:00'
+    }
+    It 'reads an old state file without the newer fields' {
+        $s = New-StatusRecord ([pscustomobject]@{ result = 'Updated'; time = 't' }) $null '1.4.1' $false $time
+        $s.lastRun.result | Should Be 'Updated'
+        $s.lastRun.target | Should Be $null
+        $s.automaticUpdates | Should Be $null
+    }
+}
+
+Describe 'Save-StatusFile' {
+    $root = Join-Path $TestDrive 'Installed'
+    New-Item -ItemType Directory -Force (Join-Path $root 'config'), (Join-Path $root 'updater'), (Join-Path $root 'app') | Out-Null
+    Set-Content (Join-Path $root 'app\version.txt') "version=1.4.0`ncommit=abc`n"
+    Set-Content (Join-Path $root 'updater\updater.json') '{ "SiteName": "OfficeBooking", "AutomaticUpdates": "MinorAndPatch", "ScheduleTime": "03:30" }'
+    Set-Content (Join-Path $root 'updater\state.json') '{ "time": "2026-12-03T03:00:00Z", "result": "UpToDate", "installedBefore": "1.4.0", "target": "1.4.0", "message": "", "log": "x.log" }'
+    Mock Get-UpdaterTask { [pscustomobject]@{ TaskName = 'Updater (OfficeBooking)' } }
+
+    It 'writes config\update-status.json that the app can parse, without a leftover temporary file' {
+        $paths = Get-UpdaterPaths $root
+        Save-StatusFile $paths
+        Test-Path "$($paths.StatusFile).tmp" | Should Be $false
+        $status = Get-Content -Raw $paths.StatusFile | ConvertFrom-Json
+        $status.schemaVersion | Should Be 1
+        $status.installedVersion | Should Be '1.4.0'
+        $status.scheduleTime | Should Be '03:30'
+        $status.lastRun.result | Should Be 'UpToDate'
+        Save-StatusFile $paths   # replaces the existing file
+        (Get-Content -Raw $paths.StatusFile | ConvertFrom-Json).lastRun.result | Should Be 'UpToDate'
+    }
+    It 'does nothing without a config folder and never throws' {
+        $paths = Get-UpdaterPaths (Join-Path $TestDrive 'NotInstalled')
+        { Save-StatusFile $paths } | Should Not Throw
+        Test-Path $paths.StatusFile | Should Be $false
+    }
 }
 
 Describe 'Get-ScheduledTaskArguments' {

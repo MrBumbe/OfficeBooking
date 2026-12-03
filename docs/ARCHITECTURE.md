@@ -387,6 +387,10 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   retries. Sending goes through `IEmailSender` (Application) → `SmtpEmailSender` (MailKit, section `Smtp`). Module
   `Reports`, action `SendReportMail`; logs name user ids, never addresses. Global Admins check the SMTP status and send a
   test e-mail to themselves on System settings (`IEmailTestService`, action `SendTestEmail`).
+- **Version and update status (T35e, ADR-064):** `IUpdateStatusService` (Application/Admin/Updates, Global Admin only)
+  combines `IAppVersion` (assembly informational version) with `IUpdaterStatusSource` – Infrastructure
+  `UpdaterStatusFileReader` reads the server updater's `update-status.json` (`Updater:StatusFile`, default next to the
+  server settings file via `ServerSettings`). Shown read-only on System settings.
 - Holiday reminder (T33, ADR-063): the same job then runs `IHolidayReminderService` (own scope; module `Holidays`,
   action `SendHolidayReminder`): calendars used by an active site that lack the current year – or, from 1 October, next
   year (`HolidayCoverage`) – are e-mailed once per year to the Global Admins who opted in

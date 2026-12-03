@@ -30,6 +30,9 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
     /// <summary>Folder of the rolling log file of this test run (deleted on dispose).</summary>
     public string LogDirectory { get; } = Path.Combine(Path.GetTempPath(), "officebooking-tests", Guid.NewGuid().ToString("N"));
 
+    /// <summary>Server updater status file the app reads (T35e) – absent unless a test writes it.</summary>
+    public string UpdateStatusFile => Path.Combine(LogDirectory, "update-status.json");
+
     public async Task InitializeAsync()
     {
         await _postgres.StartAsync();
@@ -99,6 +102,7 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
             ["Serilog:WriteTo:File:Args:path"] = Path.Combine(LogDirectory, "officebooking-.log"),
         }));
         builder.UseSetting("SystemLogs:Period", "00:00:00.200");
+        builder.UseSetting("Updater:StatusFile", UpdateStatusFile);
     }
 
     /// <summary>Directory group configured as Global Admin group (the fake directory puts test.globaladmin in it).</summary>

@@ -243,6 +243,15 @@ password**, tests the connection, pg_dump's version and the schema owner, and st
 | `Update-OfficeBooking.ps1` | The updater itself – run it from here; it replaces itself with each new version. |
 | `backups\`, `logs\`, `packages\`, `state.json` | Database backups (newest 5 kept), one log per run, the installed and the previous package, the last result. |
 
+**Status in the app (T35e).** After every run and every `-Configure`/`-RegisterSchedule`/`-UnregisterSchedule` the
+updater also writes `C:\inetpub\OfficeBooking\config\update-status.json`: installed version, `AutomaticUpdates`
+policy, schedule time, last result (with the log file path), the newest release seen on GitHub and a blocked release –
+no secrets, no database settings. The config folder's ACL lets the app pool read it; only administrators and SYSTEM
+write it. Global Admins see it under **Administration → System settings → Version and updates**, together with the
+running version and a hint when a newer release exists or the scheduled task has not reported for two days. Another
+location: `Updater:StatusFile` in the server settings. After updating from a version without T35e the status appears
+after the updater's next run.
+
 ### Automatic updates
 
 ```powershell

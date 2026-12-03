@@ -25,6 +25,9 @@
            restore in one transaction) and the previous app folder, start, health check.
         7. Success -> this script is replaced by the package's copy; old packages/backups/logs are pruned.
       Every run writes a log (updater\logs) and Windows event log entries (Application, "OfficeBooking Updater").
+    Status for the app (T35e): after every run and every configuration change the updater writes
+        <InstallRoot>\config\update-status.json   installed version, policy, schedule, last result, newest release
+      (no secrets; the app pool may read it, only administrators/SYSTEM write it). Global Admins see it on System settings.
     Automatic updates (scheduled task as SYSTEM that runs the updater with -Unattended once a day):
         .\Update-OfficeBooking.ps1 -RegisterSchedule [-At 03:00] [-AutomaticUpdates MinorAndPatch|PatchOnly|CheckOnly]
         .\Update-OfficeBooking.ps1 -UnregisterSchedule
@@ -113,6 +116,7 @@ $script:VersionPattern = '^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A
 $script:TaskPath = '\OfficeBooking\'
 $script:DefaultPolicy = 'MinorAndPatch'
 $script:DefaultScheduleTime = '03:00'
+$script:LatestRelease = $null   # newest GitHub release seen by this run (state.json, update-status.json)
 
 # ================================================================================================================
 # Pure helpers (unit-tested: deploy/tests/Update-OfficeBooking.Tests.ps1)
@@ -267,10 +271,17 @@ function Get-UnattendedDecision([string] $From, [string] $Target, [string] $Poli
 
 # state.json content. A rolled-back (or failed rollback) update blocks unattended runs for that release
 # (blockedTarget/blockedResult); the block is carried over by later runs and cleared by a successful update.
-function New-StateRecord($Previous, [string] $Result, [string] $From, [string] $To, [string] $Message, [string] $LogFile, [datetime] $Time) {
+# $Latest = newest release seen on GitHub in this run (@{ Version; Url }) - else the previous one is carried over.
+function New-StateRecord($Previous, [string] $Result, [string] $From, [string] $To, [string] $Message, [string] $LogFile, [datetime] $Time, $Latest) {
     $blockedTarget = $null; $blockedResult = $null
     if ($Previous -and $Previous.PSObject.Properties['blockedTarget']) {
         $blockedTarget = $Previous.blockedTarget; $blockedResult = $Previous.blockedResult
+    }
+    $latestVersion = Get-OptionalValue $Previous 'latestVersion'
+    $latestUrl = Get-OptionalValue $Previous 'latestUrl'
+    $latestCheckedAt = Get-OptionalValue $Previous 'latestCheckedAt'
+    if ($Latest -and $Latest.Version) {
+        $latestVersion = $Latest.Version; $latestUrl = $Latest.Url; $latestCheckedAt = $Time.ToUniversalTime().ToString('o')
     }
     if ($Result -eq 'Updated') { $blockedTarget = $null; $blockedResult = $null }
     elseif ($Result -eq 'RolledBack' -or $Result -eq 'RollbackFailed') { $blockedTarget = $To; $blockedResult = $Result }
@@ -279,7 +290,45 @@ function New-StateRecord($Previous, [string] $Result, [string] $From, [string] $
         message = $Message; log = $LogFile
     }
     if ($blockedTarget) { $state['blockedTarget'] = $blockedTarget; $state['blockedResult'] = $blockedResult }
+    if ($latestVersion) { $state['latestVersion'] = $latestVersion; $state['latestUrl'] = $latestUrl; $state['latestCheckedAt'] = $latestCheckedAt }
     return $state
+}
+
+# A property of a state.json object / key of a config dictionary, or $null (Set-StrictMode safe).
+function Get-OptionalValue($Object, [string] $Name) {
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [Collections.IDictionary]) { if ($Object.Contains($Name)) { return $Object[$Name] }; return $null }
+    if ($Object.PSObject.Properties[$Name]) { return $Object.$Name }
+    return $null
+}
+
+# update-status.json for the app (T35e): what a Global Admin may see - no secrets, no database or backup settings.
+# $State = state.json (or $null), $Config = updater.json (or $null = not configured), $TaskRegistered = scheduled task exists.
+function New-StatusRecord($State, $Config, [string] $InstalledVersion, [bool] $TaskRegistered, [datetime] $Time) {
+    $policy = Get-OptionalValue $Config 'AutomaticUpdates'
+    if ($Config -and -not $policy) { $policy = $script:DefaultPolicy }
+    $scheduleTime = $null
+    if ($TaskRegistered) {
+        $scheduleTime = Get-OptionalValue $Config 'ScheduleTime'
+        if (-not $scheduleTime) { $scheduleTime = $script:DefaultScheduleTime }
+    }
+    $status = [ordered]@{
+        schemaVersion = 1; written = $Time.ToUniversalTime().ToString('o'); installedVersion = $InstalledVersion
+        automaticUpdates = $policy; scheduleTime = $scheduleTime; lastRun = $null; latestRelease = $null; blocked = $null
+    }
+    if ($State -and (Get-OptionalValue $State 'result')) {
+        $status.lastRun = [ordered]@{
+            time = Get-OptionalValue $State 'time'; result = $State.result; from = Get-OptionalValue $State 'installedBefore'
+            target = Get-OptionalValue $State 'target'; message = Get-OptionalValue $State 'message'; log = Get-OptionalValue $State 'log'
+        }
+    }
+    if (Get-OptionalValue $State 'latestVersion') {
+        $status.latestRelease = [ordered]@{ version = $State.latestVersion; checkedAt = Get-OptionalValue $State 'latestCheckedAt'; url = Get-OptionalValue $State 'latestUrl' }
+    }
+    if (Get-OptionalValue $State 'blockedTarget') {
+        $status.blocked = [ordered]@{ target = $State.blockedTarget; result = Get-OptionalValue $State 'blockedResult' }
+    }
+    return $status
 }
 
 # Command line of the scheduled task (Windows PowerShell 5.1, runs the copy in <InstallRoot>\updater).
@@ -375,6 +424,7 @@ function Get-UpdaterPaths([string] $Root) {
         InstallRoot  = $Root
         App          = Join-Path $Root 'app'
         SettingsFile = Join-Path $Root 'config\appsettings.Server.json'
+        StatusFile   = Join-Path $Root 'config\update-status.json'
         Updater      = $dir
         Config       = Join-Path $dir 'updater.json'
         Secret       = Join-Path $dir 'migration.secret'
@@ -591,8 +641,29 @@ function Read-State($Paths) {
 }
 
 function Save-State($Paths, [string] $Result, [string] $From, [string] $To, [string] $Message, [string] $LogFile) {
-    $state = New-StateRecord (Read-State $Paths) $Result $From $To $Message $LogFile (Get-Date)
+    $state = New-StateRecord (Read-State $Paths) $Result $From $To $Message $LogFile (Get-Date) $script:LatestRelease
     [IO.File]::WriteAllText($Paths.State, (ConvertTo-Json -InputObject $state), (New-Object Text.UTF8Encoding($false)))
+    Save-StatusFile $Paths
+}
+
+# Writes config\update-status.json (T35e). The config folder's inherited ACL lets the app pool read it; written to a
+# temporary file and moved, so the app never reads half a file. Best effort: never fails an update or a configuration.
+function Save-StatusFile($Paths) {
+    try {
+        if (-not (Test-Path (Split-Path $Paths.StatusFile -Parent))) { return }
+        $config = $null
+        $task = $false
+        if (Test-Path $Paths.Config) {
+            $config = Read-UpdaterConfig $Paths.Config
+            if (-not $config['SiteName']) { $config['SiteName'] = 'OfficeBooking' }
+            $task = [bool](Get-UpdaterTask $config)
+        }
+        $status = New-StatusRecord (Read-State $Paths) $config (Get-InstalledVersionInfo $Paths)['version'] $task (Get-Date)
+        $temp = "$($Paths.StatusFile).tmp"
+        [IO.File]::WriteAllText($temp, (ConvertTo-Json -InputObject $status -Depth 5), (New-Object Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $temp -Destination $Paths.StatusFile -Force
+    }
+    catch { Write-Warning "Status file $($Paths.StatusFile) not written: $($_.Exception.Message)" }
 }
 
 function Remove-OldItems([string] $Folder, [string] $Filter, [int] $Keep, [string] $Except) {
@@ -697,6 +768,7 @@ function Invoke-Configure {
     [IO.File]::WriteAllText($paths.Config, $json, (New-Object Text.UTF8Encoding($false)))
     if ($PSCommandPath -ne $paths.Script) { Copy-Item $PSCommandPath $paths.Script -Force }
     Write-UpdaterEvent Information 1010 "OfficeBooking updater configured for $($config['HostName'])."
+    Save-StatusFile $paths
 
     Write-Host ''
     Write-Host "Configured: $($paths.Config)" -ForegroundColor Green
@@ -744,6 +816,7 @@ function Invoke-RegisterSchedule {
 
     [IO.File]::WriteAllText($paths.Config, (ConvertTo-Json -InputObject $config), (New-Object Text.UTF8Encoding($false)))
     Write-UpdaterEvent Information 1011 "OfficeBooking automatic updates scheduled daily at $($config['ScheduleTime']) ($($config['AutomaticUpdates']))."
+    Save-StatusFile $paths
     Write-Host "Scheduled task $($script:TaskPath)$(Get-UpdaterTaskName $config): daily at $($config['ScheduleTime']) as SYSTEM, policy $($config['AutomaticUpdates'])." -ForegroundColor Green
     Write-Host "    Test it now: Start-ScheduledTask -TaskPath '$($script:TaskPath)' -TaskName '$(Get-UpdaterTaskName $config)'; then -Status"
 }
@@ -756,6 +829,7 @@ function Invoke-UnregisterSchedule {
     if (-not (Get-UpdaterTask $config)) { Write-Host 'No scheduled task - nothing to remove.'; return }
     Unregister-ScheduledTask -TaskPath $script:TaskPath -TaskName (Get-UpdaterTaskName $config) -Confirm:$false
     Write-UpdaterEvent Information 1012 'OfficeBooking automatic updates removed (scheduled task unregistered).'
+    Save-StatusFile $paths
     Write-Host 'Scheduled task removed - updates only when the updater is run by hand.' -ForegroundColor Green
 }
 
@@ -787,7 +861,9 @@ function Invoke-Status {
         if ($state.PSObject.Properties['blockedTarget']) {
             Write-Host "Blocked:       $($state.blockedTarget) ($($state.blockedResult)) is not installed automatically until an update succeeds (run the updater by hand)." -ForegroundColor Yellow
         }
+        if ($state.PSObject.Properties['latestVersion']) { Write-Host "Newest:        $($state.latestVersion) (checked $($state.latestCheckedAt))" }
     }
+    Write-Host "Status file:   $($paths.StatusFile)$(if (-not (Test-Path $paths.StatusFile)) { ' (not written yet)' })"
 }
 
 # ================================================================================================================
@@ -813,6 +889,7 @@ function Invoke-Update {
     $target = $null
     $poolStopped = $false
     $installerStarted = $false
+    $script:LatestRelease = $null
     try {
         Import-Module WebAdministration
         Write-Step "Installed version $from"
@@ -845,6 +922,8 @@ function Invoke-Update {
             Write-Step "Release on github.com/$repo"
             $release = Get-Release $config $repo $Version
             $target = $release.Version
+            # Only "latest" is the newest release; -Version asks for a specific one.
+            if (-not $Version) { $script:LatestRelease = @{ Version = $release.Version; Url = $release.Page } }
             Write-Host "    $($release.Tag) $($release.Page)"
         }
 

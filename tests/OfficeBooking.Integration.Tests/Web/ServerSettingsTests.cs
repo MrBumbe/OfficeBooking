@@ -26,7 +26,8 @@ public sealed class ServerSettingsTests : IDisposable
         Assert.Equal("file", configuration["ObServerSettingsTest:A"]);
         Assert.Equal("later-source", configuration["ObServerSettingsTest:B"]);
         var sources = builder.Sources.ToList();
-        Assert.Equal(2, sources.FindIndex(s => s is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource));
+        // Inserted before the last unprefixed environment source (index 2): the status file default, then the file.
+        Assert.Equal(3, sources.FindIndex(s => s is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource));
     }
 
     [Fact]
@@ -83,6 +84,20 @@ public sealed class ServerSettingsTests : IDisposable
         Assert.Equal("True", configuration["ReportMail:Enabled"], ignoreCase: true);
         Assert.Equal("from-environment", configuration["Smtp:Password"]); // later sources (environment) override the file
         Assert.Equal("Host=db", configuration["ConnectionStrings:OfficeBooking"]);
+    }
+
+    [Fact]
+    public void UpdateStatusFile_DefaultsToTheSettingsFolder_AndTheSettingsFileCanOverrideIt()
+    {
+        var path = WriteSettings("""{ "ConnectionStrings": { "OfficeBooking": "Host=db" } }""");
+        var builder = new ConfigurationBuilder().AddEnvironmentVariables();
+        builder.AddServerSettingsFile(path);
+        Assert.Equal(Path.Combine(_directory, ServerSettings.UpdateStatusFileName), builder.Build()[ServerSettings.UpdateStatusFileKey]);
+
+        var overridden = WriteSettings("""{ "Updater": { "StatusFile": "D:\\status\\update-status.json" } }""");
+        var other = new ConfigurationBuilder().AddEnvironmentVariables();
+        other.AddServerSettingsFile(overridden);
+        Assert.Equal(@"D:\status\update-status.json", other.Build()[ServerSettings.UpdateStatusFileKey]);
     }
 
     [Theory]

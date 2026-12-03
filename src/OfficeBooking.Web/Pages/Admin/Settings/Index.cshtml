@@ -2,6 +2,7 @@
 @model OfficeBooking.Web.Pages.Admin.Settings.IndexModel
 @using System.Globalization
 @using OfficeBooking.Application.Admin.Settings
+@using OfficeBooking.Application.Admin.Updates
 @using OfficeBooking.Application.Common.Branding
 @using OfficeBooking.Domain.Settings
 @{
@@ -257,6 +258,161 @@
             </button>
             <div class="form-text">Sends a short message without any data to your own address through the SMTP server above.</div>
         </form>
+    </div>
+</div>
+
+@{
+    var update = Model.UpdateStatus;
+    var updater = update.Updater.Status;
+    string Utc(DateTimeOffset? at) => at is { } value ? value.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "unknown time";
+    string Policy(string? policy) => policy switch
+    {
+        "MinorAndPatch" => "Minor and patch releases are installed automatically; a new major version only by hand",
+        "PatchOnly" => "Patch releases are installed automatically; minor and major versions only by hand",
+        "CheckOnly" => "Only checks for new releases – nothing is installed automatically",
+        "Off" => "Off – nothing is installed automatically",
+        null => "Not set (default: minor and patch releases)",
+        _ => policy,
+    };
+    (string Css, string Text) Result(string result) => result switch
+    {
+        UpdaterRun.Updated => ("text-bg-success", "Updated"),
+        UpdaterRun.UpToDate => ("text-bg-success", "Up to date"),
+        UpdaterRun.UpdateAvailable => ("text-bg-info", "Update available"),
+        UpdaterRun.Failed => ("text-bg-danger", "Failed – nothing was changed"),
+        UpdaterRun.RolledBack => ("text-bg-warning", "Failed – rolled back"),
+        UpdaterRun.RollbackFailed => ("text-bg-danger", "Failed – rollback failed"),
+        _ => ("text-bg-secondary", result),
+    };
+}
+<div class="card ob-form-card mt-4" data-testid="update-card">
+    <div class="card-body">
+        <h2 class="h5 mb-1">Version and updates</h2>
+        <p class="mb-3">
+            The server updater (<code>Update-OfficeBooking.ps1</code>) installs new releases and reports here. It runs on the
+            server only – see <code>docs/DEPLOYMENT.md</code> (§7); nothing can be changed on this page.
+        </p>
+
+        <dl class="row small mb-3">
+            <dt class="col-sm-4 col-lg-3">Installed version</dt>
+            <dd class="col-sm-8 col-lg-9" data-testid="update-version">
+                <strong>@update.RunningVersion</strong>@if (update.Commit is not null)
+                {
+                    <span class="text-body-secondary"> (commit <code>@update.Commit</code>)</span>
+                }
+                @if (update.NewerRelease is { } newer)
+                {
+                    <span class="badge text-bg-info ms-1" data-testid="update-available">@newer.Version available</span>
+                }
+            </dd>
+
+            @if (updater is not null)
+            {
+                <dt class="col-sm-4 col-lg-3">Newest release</dt>
+                <dd class="col-sm-8 col-lg-9" data-testid="update-latest">
+                    @if (updater.LatestRelease is { } latest)
+                    {
+                        @if (latest.Url is not null)
+                        {
+                            <a href="@latest.Url" rel="noopener noreferrer" target="_blank">@latest.Version</a>
+                        }
+                        else
+                        {
+                            @latest.Version
+                        }
+                        <span class="text-body-secondary">– checked @Utc(latest.CheckedAt)</span>
+                    }
+                    else
+                    {
+                        <text>Not checked yet</text>
+                    }
+                </dd>
+
+                <dt class="col-sm-4 col-lg-3">Automatic updates</dt>
+                <dd class="col-sm-8 col-lg-9" data-testid="update-policy">
+                    @if (updater.ScheduleTime is not null)
+                    {
+                        <span class="badge text-bg-success">On</span>
+                        <span>daily at @updater.ScheduleTime (server time). @Policy(updater.AutomaticUpdates).</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-secondary">Off</span>
+                        <span>No scheduled task – updates only when an administrator runs the updater on the server.</span>
+                    }
+                </dd>
+
+                <dt class="col-sm-4 col-lg-3">Last run</dt>
+                <dd class="col-sm-8 col-lg-9 text-break" data-testid="update-last-run">
+                    @if (updater.LastRun is { } run)
+                    {
+                        var (css, text) = Result(run.Result);
+                        <span class="badge @css">@text</span>
+                        <span>@Utc(run.Time)@(run.Target is not null && run.From is not null && run.Target != run.From ? $": {run.From} → {run.Target}" : "")</span>
+                        @if (run.Message is not null)
+                        {
+                            <span class="d-block text-body-secondary">@run.Message</span>
+                        }
+                        @if (run.LogFile is not null)
+                        {
+                            <span class="d-block text-body-secondary">Log on the server: <code>@run.LogFile</code></span>
+                        }
+                    }
+                    else
+                    {
+                        <text>The updater has not run yet.</text>
+                    }
+                </dd>
+
+                <dt class="col-sm-4 col-lg-3">Status written</dt>
+                <dd class="col-sm-8 col-lg-9" data-testid="update-written">@Utc(updater.WrittenAt)</dd>
+            }
+        </dl>
+
+        @switch (update.Updater.State)
+        {
+            case UpdaterStatusState.NotConfigured:
+                <div class="alert alert-secondary small mb-0" role="note" data-testid="update-not-configured">
+                    No updater status on this installation (development, or not installed with <code>Install-OfficeBooking.ps1</code>).
+                </div>
+                break;
+            case UpdaterStatusState.Missing:
+                <div class="alert alert-secondary small mb-0" role="note" data-testid="update-missing">
+                    The server updater has not reported yet. Set it up on the server with
+                    <code>Update-OfficeBooking.ps1 -Configure</code> (and <code>-RegisterSchedule</code> for automatic updates);
+                    after an update from an older version the status appears after the next run.
+                </div>
+                break;
+            case UpdaterStatusState.Unreadable:
+                <div class="alert alert-warning small mb-0" role="note" data-testid="update-unreadable">
+                    <strong>The updater status cannot be read:</strong> @update.Updater.Problem
+                    <span class="d-block">File: <code>@update.Updater.Location</code></span>
+                </div>
+                break;
+        }
+
+        @if (updater?.Blocked is { } blocked)
+        {
+            <div class="alert alert-warning small" role="note" data-testid="update-blocked">
+                <strong>@blocked.Target is not installed automatically:</strong>
+                @(blocked.Result == UpdaterRun.RollbackFailed
+                    ? "its update failed and so did the rollback. Repair the installation and run the updater by hand."
+                    : "its update failed and was rolled back. Fix the cause and run the updater by hand, or wait for a newer release.")
+            </div>
+        }
+        @if (update.IsStale)
+        {
+            <div class="alert alert-warning small" role="note" data-testid="update-stale">
+                <strong>The scheduled updater has not reported for more than two days.</strong> Check the task
+                <code>\OfficeBooking\Updater</code> and the Windows event log (source “OfficeBooking Updater”) on the server.
+            </div>
+        }
+        @if (update.InstalledVersionDiffers)
+        {
+            <div class="alert alert-secondary small" role="note" data-testid="update-version-differs">
+                The updater last saw version @updater!.InstalledVersion installed. The status is refreshed on its next run.
+            </div>
+        }
     </div>
 </div>
 

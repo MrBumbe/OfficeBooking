@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using OfficeBooking.Application.Admin.Reports;
+using OfficeBooking.Application.Admin.Updates;
 using OfficeBooking.Application.Common.Email;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
@@ -19,6 +20,7 @@ using OfficeBooking.Infrastructure.Persistence.Interceptors;
 using OfficeBooking.Infrastructure.Persistence.PostgreSql;
 using OfficeBooking.Infrastructure.Security;
 using OfficeBooking.Infrastructure.Security.Directory;
+using OfficeBooking.Infrastructure.Updates;
 
 namespace OfficeBooking.Infrastructure;
 
@@ -61,6 +63,11 @@ public static class DependencyInjection
         services.AddHostedService<RetentionCleanupJob>();
 
         AddReportMail(services, configuration);
+
+        // Server updater status (T35e, ADR-064): read-only view of the file the SYSTEM updater writes.
+        services.AddOptions<UpdaterStatusOptions>().Bind(configuration.GetSection(UpdaterStatusOptions.SectionName));
+        services.AddSingleton<IUpdaterStatusSource, UpdaterStatusFileReader>();
+        services.AddSingleton<IAppVersion, AssemblyAppVersion>();
 
         // Only PostgreSQL is implemented (ADR-019); ValidateDatabaseOptions rejects anything else.
         services.AddPostgreSqlPersistence(connectionString);

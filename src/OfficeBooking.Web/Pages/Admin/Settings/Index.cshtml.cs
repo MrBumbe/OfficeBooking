@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Settings;
+using OfficeBooking.Application.Admin.Updates;
 using OfficeBooking.Application.Maintenance;
 using OfficeBooking.Domain.Settings;
 using OfficeBooking.Web.Security;
@@ -13,14 +14,19 @@ namespace OfficeBooking.Web.Pages.Admin.Settings;
 
 /// <summary>
 /// System settings (T20, ADR-051): branding – app name and logo (T31, ADR-061), retention periods + a manual cleanup run,
-/// and the e-mail (SMTP) status with a test e-mail (T30b, ADR-056). Global Admins only – policy here, on top of the
+/// the e-mail (SMTP) status with a test e-mail (T30b, ADR-056), and the installed version + server updater status
+/// (T35e, ADR-064). Global Admins only – policy here, on top of the
 /// /Admin folder policy, plus the role check in the services. The branding and retention forms post separately; each
 /// handler refills the other form from the database.
 /// </summary>
 [Authorize(Policy = AppPolicies.RequireGlobalAdmin)]
 [RequestSizeLimit(UploadRequestLimit)]
 [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
-public class IndexModel(ISystemSettingsService service, IEmailTestService email, IBrandingAdminService brandingService) : PageModel
+public class IndexModel(
+    ISystemSettingsService service,
+    IEmailTestService email,
+    IBrandingAdminService brandingService,
+    IUpdateStatusService updates) : PageModel
 {
     /// <summary>The logo limit plus room for the multipart envelope and the other fields.</summary>
     public const long UploadRequestLimit = BrandLogo.MaxBytes + (64 * 1024);
@@ -110,6 +116,9 @@ public class IndexModel(ISystemSettingsService service, IEmailTestService email,
     }
     /// <summary>SMTP status and the admin's own address for the test e-mail.</summary>
     public EmailTestStatus EmailStatus { get; private set; } = null!;
+
+    /// <summary>Running version and what the server updater reported (read-only).</summary>
+    public UpdateStatusDetails UpdateStatus { get; private set; } = null!;
 
     /// <summary>Sends a test e-mail to the signed-in Global Admin and shows the outcome.</summary>
     public async Task<IActionResult> OnPostTestEmailAsync(CancellationToken cancellationToken)
@@ -241,6 +250,14 @@ public class IndexModel(ISystemSettingsService service, IEmailTestService email,
         }
 
         Branding = branding.Value!;
+
+        var updateStatus = await updates.GetAsync(cancellationToken);
+        if (this.ToHttpFailure(updateStatus) is { } updateFailure)
+        {
+            return updateFailure;
+        }
+
+        UpdateStatus = updateStatus.Value!;
         return null;
     }
 

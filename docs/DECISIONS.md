@@ -1519,7 +1519,7 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 
 ## ADR-064 – Automatic server updates from GitHub Releases (T35)
 - **Date:** 2026-12-03 · **Status:** Accepted (T35a–c implemented and verified in the lab (T35d) 2026-12-03; T35e
-  pending)
+  implemented 2026-12-03)
 - **Context:** Updating a server meant building a package on a developer machine, copying it to the server, taking a
   database backup by hand, running the installer and checking the result (DEPLOYMENT.md §7). The owner wants updates to
   need as little hands-on work by a server admin as possible, for every organization that runs the app.
@@ -1558,6 +1558,16 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     **rolled back** (`state.json` keeps `blockedTarget` until an update succeeds; a newer release is tried) – so a broken
     release does not take the site down every night; after a **failed rollback** nothing is installed unattended. A
     skipped update is logged as event 1004 (Warning); `-Status` shows the task, its next run and a block.
+  - **Status in the app (T35e).** `state.json` stays admin-only; the updater additionally writes
+    `<InstallRoot>\config\update-status.json` (schema version 1: installed version, policy, schedule time or `null`
+    without a task, last run, newest release seen on GitHub with its time and URL, blocked release) after every run and
+    every configuration change – written to a temporary file and moved, best effort (never fails an update). The config
+    folder already grants the app pool read access by inheritance, so no new ACL is needed. The app reads it on demand
+    (`IUpdaterStatusSource`, location `Updater:StatusFile`, default next to the server settings file) and shows it to
+    Global Admins on System settings with the running version (assembly informational version; local builds are now
+    `0.0.0-dev` via `Directory.Build.props`), "X.Y.Z available" when the newest release is newer (same SemVer ordering
+    as the updater), a warning when a scheduled task exists but the file is older than 50 h; non-https release URLs are
+    not linked. The app never contacts GitHub itself and cannot trigger anything.
   - **Trust.** Every server with automatic updates installs what is released from this repository → only maintainers
     with 2FA may push tags; protect `v*` tags and `main` (rulesets). SHA256 detects broken or swapped downloads; the
     provenance attestation shows that a zip was built by this repository's workflow.

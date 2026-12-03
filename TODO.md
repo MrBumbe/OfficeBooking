@@ -802,11 +802,18 @@ backup, install, health check and rollback included. ADR-064.
     Bugs found and fixed: pool stop timeout 60 s < IIS `shutdownTimeLimit` 90 s (rollback failed) → wait limit + 30 s
     in installer and updater; robocopy skipped files with equal size/time (`/IS /IT /IM`, fallback without `/IM`);
     `-PackagePath` packages now kept as `packages\<version>`. Follow-up T35g (slow worker process exit).
-- [ ] **T35e – Version and update status in the app** *(deps: T35b)*
+- [x] **T35e – Version and update status in the app** *(deps: T35b)*
   - System settings shows the installed version, last update result (from the updater's state file) and whether a
     newer release exists.
   - The updater writes a status file the app pool can read (version, policy, schedule, last result, newest release) –
     `state.json` stays admin-only. Also used by T35f.
+  - Done 2026-12-03 (ADR-064 T35e part): the updater writes `<InstallRoot>\config\update-status.json` (schema 1, temp
+    file + move, best effort) after every run and `-Configure`/`-RegisterSchedule`/`-UnregisterSchedule`; `state.json`
+    also remembers the newest GitHub release. App: `IUpdateStatusService` + `UpdaterStatusFileReader`
+    (`Updater:StatusFile`, default next to the server settings file), card "Version and updates" on System settings
+    (running version + commit, "X.Y.Z available", policy/schedule, last run, block, stale > 50 h, unreadable file).
+    Local builds are `0.0.0-dev`. Pester 47, new unit + integration tests. **Not yet run on a real server** – check
+    in the lab with the next real release (the first status appears on the run after the update to this version).
 - [ ] **T35f – Turn automatic updates off: server ceiling + Global Admin switch** *(deps: T35e; owner 2026-12-03, ADR-065)*
   - Server (ceiling, `updater.json`, `-Configure`/`-RegisterSchedule -AutomaticUpdates`): new value `Off` besides
     `MinorAndPatch`/`PatchOnly`/`CheckOnly`. `CheckOnly`/`Off` → nothing is installed unattended, whatever the app says.
