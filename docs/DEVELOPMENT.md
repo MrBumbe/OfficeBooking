@@ -102,6 +102,10 @@ in other environments the friendly `/Error` page with the correlation id that is
 
   `vX.Y.Z-rc.1` makes a pre-release (never installed automatically). Release notes are generated from the commits since
   the previous tag; edit them on GitHub if needed.
+- GitHub rulesets: **Protect main** (no deletion, no force push) and **Protect release tags** (`v*` tags can only be
+  created, moved or deleted by repository admins – deleting a tag of a failed run is such an admin action).
+  Check a release: `gh release download vX.Y.Z`, `sha256sum -c OfficeBooking-X.Y.Z.zip.sha256`,
+  `gh attestation verify OfficeBooking-X.Y.Z.zip -R <owner>/OfficeBooking`.
 - Local package without a tag: `./deploy/New-OfficeBookingPackage.ps1` (version `0.0.0-dev`).
 
 ## Screenshots

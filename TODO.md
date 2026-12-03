@@ -756,7 +756,9 @@ backup, install, health check and rollback included. ADR-064.
     `release.yml` (tag must be in `main`, actions pinned to SHAs). Verified: package built locally with a version, both
     workflows pass `actionlint`, the full test suite passes in a Linux .NET 10 container (228 + 274 + 715 + 10 E2E with
     Chromium). Not yet run on GitHub – the first tag push is the real test (owner).
-  - Follow-up: protect `main` and `v*` tags with a ruleset on GitHub (owner, SECURITY.md §9).
+  - Done 2026-12-03: rulesets "Protect main" (no deletion, no force push) and "Protect release tags" (`refs/tags/v*`:
+    create/update/delete only by repository admins). First release v1.0.0 published (de1eb20): zip + .sha256 +
+    attestation verified. The first run found that building the migration bundle needed a connection string (fixed).
 - [x] **T35b – Server updater `Update-OfficeBooking.ps1`** *(deps: T35a)*
   - One-time `-Configure`: stores the non-secret install parameters (`<InstallRoot>\updater\updater.json`) and the
     migration password encrypted with DPAPI (folder readable by administrators/SYSTEM only – not by the app pool).
