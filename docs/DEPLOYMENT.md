@@ -323,8 +323,10 @@ A run:
    (schema `public` dropped and recreated and the backup restored in **one** transaction), the previous `app` folder is
    copied back and started, and `/health` is checked again.
 
-The site is down from step 4 to the end of step 5 – usually a few minutes (backup + migrations; stopping the app
-pool can take up to its `shutdownTimeLimit`, 90 s by default – TODO T35g). Every run writes
+The site is down from step 4 to the end of step 5 – usually a few minutes (backup + migrations). Stopping the app pool
+takes seconds: IIS would keep the worker process until the pool's `shutdownTimeLimit` (90 s) while any client holds an
+idle keep-alive connection, so once the ASP.NET Core Module reports the app's shutdown (event 1033) the updater and the
+installer end the lingering `w3wp.exe` of this pool (T35g, ADR-066). Every run writes
 `updater\logs\update-<time>.log` and entries in the Windows **Application** event log, source `OfficeBooking Updater`:
 
 | Event ID | Level | Meaning |

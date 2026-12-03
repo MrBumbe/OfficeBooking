@@ -288,12 +288,32 @@ if ($previousIdentity -ne $PoolIdentity) {
 # --- 6. Deploy binaries -------------------------------------------------------------------------------------------
 Write-Step "Deploy app to $AppDirectory"
 if ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
-    Stop-WebAppPool -Name $AppPoolName
-    # IIS ends the worker process at the pool's shutdownTimeLimit (default 90 s) at the latest - wait a bit longer.
+    # Same as Stop-AppPoolAndWait in Update-OfficeBooking.ps1 (T35g): an idle keep-alive connection keeps IIS from
+    # ending the worker process until shutdownTimeLimit (default 90 s) although the app has shut down in seconds - so
+    # once the ASP.NET Core Module reports the shutdown (event 1033, after Main has returned) the process is ended.
+    $apPattern = '-ap "' + [regex]::Escape($AppPoolName) + '"'
+    $workers = @(Get-CimInstance Win32_Process -Filter "Name='w3wp.exe'" | Where-Object { $_.CommandLine -match $apPattern } | ForEach-Object { [int]$_.ProcessId })
+    $since = (Get-Date).AddSeconds(-1)
+    $shutdownPattern = '/APPHOST/' + [regex]::Escape($SiteName) + "'"
+    # Read before stopping: the IIS: drive item of a stopping pool blocks until its worker process has exited (T35g).
     $limit = [int](Get-Item "IIS:\AppPools\$AppPoolName").processModel.shutdownTimeLimit.TotalSeconds
+    Stop-WebAppPool -Name $AppPoolName
     $deadline = (Get-Date).AddSeconds([Math]::Max(60, $limit + 30))
+    $ended = $false
     while ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
         if ((Get-Date) -gt $deadline) { throw "App pool $AppPoolName did not stop." }
+        if (-not $ended -and $workers.Count -gt 0) {
+            $reported = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'IIS AspNetCore Module V2'; Id = 1033; StartTime = $since } -ErrorAction SilentlyContinue |
+                Where-Object { $_.Message -match $shutdownPattern -and ((Get-Date) - $_.TimeCreated).TotalSeconds -ge 2 })
+            if ($reported.Count -gt 0) {
+                $left = @($workers | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+                if ($left.Count -gt 0) {
+                    Write-Host "    the app has shut down; ending the lingering worker process $($left -join ', ') (idle client connections)"
+                    $left | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+                }
+                $ended = $true
+            }
+        }
         Start-Sleep -Milliseconds 500
     }
 }
@@ -377,7 +397,8 @@ if ((Get-WebsiteState -Name $SiteName).Value -ne 'Started') { Start-Website -Nam
 $healthUrl = "https://${HostName}:$Port/health"
 $status = $null
 for ($i = 0; $i -lt 10 -and $status -ne 200; $i++) {
-    try { $status = (Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 30).StatusCode }
+    # -DisableKeepAlive: an open connection would delay the next pool stop (T35g; the updater runs this script in-process).
+    try { $status = (Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -DisableKeepAlive -TimeoutSec 30).StatusCode }
     catch {
         $status = $null
         if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }

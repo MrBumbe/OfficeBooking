@@ -645,14 +645,44 @@ function Copy-Mirror([string] $Source, [string] $Target, [string] $What) {
     if ($LASTEXITCODE -ge 8) { throw "robocopy ($What) failed ($LASTEXITCODE)." }
 }
 
-function Stop-AppPoolAndWait([string] $Name) {
+# Worker process ids of an app pool (w3wp.exe -ap "<pool>"). Read fresh every time - the IIS: drive caches them.
+function Get-PoolWorkerProcessId([string] $Name) {
+    $pattern = '-ap "' + [regex]::Escape($Name) + '"'
+    return @(Get-CimInstance Win32_Process -Filter "Name='w3wp.exe'" | Where-Object { $_.CommandLine -match $pattern } | ForEach-Object { [int]$_.ProcessId })
+}
+
+# Has the ASP.NET Core Module reported "Application 'MACHINE/WEBROOT/APPHOST/<SITE>' has shutdown." (event 1033) for
+# the site's root app since $Since, at least $MinAgeSeconds ago? It writes that after the app's Main has returned.
+function Test-AppShutdownReported([string] $SiteName, [datetime] $Since, [int] $MinAgeSeconds = 2) {
+    $pattern = '/APPHOST/' + [regex]::Escape($SiteName) + "'"
+    $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'IIS AspNetCore Module V2'; Id = 1033; StartTime = $Since } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -match $pattern -and ((Get-Date) - $_.TimeCreated).TotalSeconds -ge $MinAgeSeconds })
+    return $events.Count -gt 0
+}
+
+# Stops the pool and waits until it is stopped. T35g: an idle keep-alive connection from any client (browser, tunnel,
+# a health check of this process) keeps IIS from ending the worker process until the pool's shutdownTimeLimit
+# (default 90 s), although the app itself has shut down within seconds. So once the module reports the app's shutdown,
+# the lingering worker process is ended. Without that report the wait is shutdownTimeLimit + 30 s as before.
+function Stop-AppPoolAndWait([string] $Name, [string] $SiteName) {
     if ((Get-WebAppPoolState -Name $Name).Value -eq 'Stopped') { return }
-    Stop-WebAppPool -Name $Name
-    # IIS ends the worker process at the pool's shutdownTimeLimit (default 90 s) at the latest - wait a bit longer.
+    $workers = @(Get-PoolWorkerProcessId $Name)
+    $since = (Get-Date).AddSeconds(-1)
+    # Read before stopping: the IIS: drive item of a stopping pool blocks until its worker process has exited (T35g).
     $limit = [int](Get-Item "IIS:\AppPools\$Name").processModel.shutdownTimeLimit.TotalSeconds
+    Stop-WebAppPool -Name $Name
     $deadline = (Get-Date).AddSeconds([Math]::Max(60, $limit + 30))
+    $ended = $false
     while ((Get-WebAppPoolState -Name $Name).Value -ne 'Stopped') {
         if ((Get-Date) -gt $deadline) { throw "App pool $Name did not stop." }
+        if (-not $ended -and $SiteName -and $workers.Count -gt 0 -and (Test-AppShutdownReported $SiteName $since)) {
+            $left = @($workers | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+            if ($left.Count -gt 0) {
+                Write-Host "    the app has shut down; ending the lingering worker process $($left -join ', ') (idle client connections)"
+                $left | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+            }
+            $ended = $true
+        }
         Start-Sleep -Milliseconds 500
     }
 }
@@ -661,7 +691,8 @@ function Test-Health($Config) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $url = "https://$($Config['HostName']):$($Config['Port'])/health"
     for ($i = 0; $i -lt 10; $i++) {
-        try { if ((Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 30).StatusCode -eq 200) { return $true } }
+        # -DisableKeepAlive: an open connection would delay the next pool stop (T35g).
+        try { if ((Invoke-WebRequest -Uri $url -UseBasicParsing -DisableKeepAlive -TimeoutSec 30).StatusCode -eq 200) { return $true } }
         catch { Start-Sleep -Seconds 3 }
     }
     return $false
@@ -1030,7 +1061,7 @@ function Invoke-Update {
 
         # --- 4. Stop, backup, snapshot --------------------------------------------------------------------------
         Write-Step "Stop app pool $($config['AppPoolName'])"
-        Stop-AppPoolAndWait $config['AppPoolName']
+        Stop-AppPoolAndWait $config['AppPoolName'] $config['SiteName']
         $poolStopped = $true
         Write-Step 'Database backup'
         $backup = New-DatabaseBackup $db $config $paths $from
@@ -1078,7 +1109,7 @@ function Invoke-Update {
 
         Write-Step 'Rollback'
         try {
-            Stop-AppPoolAndWait $config['AppPoolName']
+            Stop-AppPoolAndWait $config['AppPoolName'] $config['SiteName']
             $historyAfter = Get-MigrationHistory $db $paths
             if ($historyAfter -ne $historyBefore -or $message -like '*Migration bundle failed*') {
                 Write-Host "    restoring the database from $backup"

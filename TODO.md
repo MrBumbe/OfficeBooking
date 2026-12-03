@@ -833,11 +833,17 @@ backup, install, health check and rollback included. ADR-064.
     before any change); paused = event 1004. Pester 51, unit + integration tests. **Not run on IIS yet** – the lab
     gets it with the next release (its 1.1.0 updater copy does not know the switch; the new copy is used from the
     run after the update).
-- [ ] **T35g – App pool stop takes up to `shutdownTimeLimit` (90 s)** *(found in T35d)*
+- [x] **T35g – App pool stop takes up to `shutdownTimeLimit` (90 s)** *(found in T35d)*
   - In the lab, ANCM logs "Application has shutdown" 1–6 s after `Stop-WebAppPool`, but w3wp only exits when WAS kills
     it at the 90 s limit (System event 5013) – adds up to 1.5 min downtime per update/recycle. Find what keeps the
     process alive (foreground thread? sink? Negotiate/LDAP?) – reproduce with a local IIS or a dump of the lingering
     w3wp. Workaround in place: the installer/updater wait `shutdownTimeLimit + 30 s`.
+  - Done 2026-12-03 (ADR-066): reproduced in the lab – one idle keep-alive connection (Invoke-WebRequest in the same
+    process, e.g. the installer's health check inside the updater; or a browser/the tunnel) keeps w3wp until the limit
+    (90 s, 5013/5138); closed connection = 2.5 s. Not the app (ANCM 1033 after ~1 s = Main returned). Updater + installer
+    now end the pool's lingering w3wp once 1033 for the site is 2 s old, read `shutdownTimeLimit` BEFORE the stop (the
+    `IIS:\AppPools` item blocks while the pool stops) and use `-DisableKeepAlive` for health checks. Lab: stop 90 s ->
+    3–4 s, no WAS error events. Pester 57.
 
 ## Backlog (future – not scheduled)
 

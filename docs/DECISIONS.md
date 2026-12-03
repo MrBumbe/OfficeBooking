@@ -1608,6 +1608,27 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 
 ---
 
+## ADR-066 – Ending the lingering worker process after the app has shut down (T35g)
+- **Date:** 2026-12-03 · **Status:** Accepted
+- **Context:** In the lab every scripted app pool stop took the full `shutdownTimeLimit` (90 s, WAS events 5013/5138
+  "failed to stop a listener channel for protocol 'http'") although the ASP.NET Core Module logged "Application ... has
+  shutdown" (event 1033) after about 1 s. Reproduced: one idle HTTP keep-alive connection to the site (left open by
+  `Invoke-WebRequest` in the same PowerShell process – the installer's health check runs inside the updater, which then
+  stops the pool again on a rollback – or by a browser or the demo tunnel) keeps IIS from ending `w3wp.exe`; with the
+  connection closed the stop takes ~2.5 s. Idle-timeout shutdowns were never slow (no clients). Not caused by the app
+  (hosted services, sinks): the managed side has finished when 1033 is written. Also found: reading the pool's
+  `IIS:\AppPools\<pool>` item while it is stopping blocks until the worker process has exited.
+- **Decision:** The updater (`Stop-AppPoolAndWait`) and the installer note the pool's `w3wp.exe` ids (by `-ap "<pool>"`
+  on the command line) before `Stop-WebAppPool`; once event 1033 for the site's root app (`/APPHOST/<SITE>'`) is at least
+  2 s old and a noted process still runs, it is ended (`Stop-Process -Force`). Without that event they wait
+  `shutdownTimeLimit + 30 s` as before. `shutdownTimeLimit` is read before the stop. Health checks use
+  `-DisableKeepAlive`. IIS settings stay unchanged (lowering `shutdownTimeLimit` would also cut short real requests on a
+  recycle; ordinary recycles overlap and cause no downtime anyway).
+- **Consequences:** A pool stop takes ~3–4 s instead of up to 90 s (verified in the lab: no WAS error events, pool starts
+  normally). Only processes of our own pool are ended, and only after the app reported a completed shutdown.
+
+---
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

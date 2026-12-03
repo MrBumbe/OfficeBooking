@@ -1,7 +1,7 @@
 # Unit tests for the pure helpers of deploy/Update-OfficeBooking.ps1 (ADR-064).
 # Windows PowerShell 5.1 with its built-in Pester 3.4 (syntax also works with Pester 4/5):
 #   powershell -NoProfile -Command "Invoke-Pester deploy/tests"
-# The server flow (IIS, pg_dump, rollback) is verified in the lab (TODO T35d).
+# The server flow (IIS, pg_dump, rollback) is verified in the lab (TODO T35d, T35g).
 
 $scriptPath = Join-Path $PSScriptRoot '..\Update-OfficeBooking.ps1'
 . $scriptPath -LoadFunctionsOnly
@@ -336,6 +336,59 @@ Describe 'Invoke-RegisterSchedule' {
     It 'refuses an updater that is not configured' {
         $InstallRoot = Join-Path $TestDrive 'Missing'; $At = ''; $AutomaticUpdates = ''
         { Invoke-RegisterSchedule } | Should Throw 'not configured'
+    }
+}
+
+Describe 'Test-AppShutdownReported' {
+    $now = Get-Date
+    function New-AncmEvent([string] $Site, [int] $AgeSeconds) {
+        [pscustomobject]@{ Message = "Application 'MACHINE/WEBROOT/APPHOST/$Site' has shutdown."; TimeCreated = $now.AddSeconds(-$AgeSeconds) }
+    }
+    It 'finds the module''s shutdown event of the site''s root app once it is a few seconds old' {
+        Mock Get-WinEvent { New-AncmEvent 'OFFICEBOOKING' 5 }
+        Test-AppShutdownReported 'OfficeBooking' $now.AddMinutes(-1) | Should Be $true
+    }
+    It 'ignores other sites, child apps and an event that has just been written' {
+        Mock Get-WinEvent { New-AncmEvent 'OFFICEBOOKINGTEST' 5; New-AncmEvent 'OFFICEBOOKING/child' 5; New-AncmEvent 'OFFICEBOOKING' 0 }
+        Test-AppShutdownReported 'OfficeBooking' $now.AddMinutes(-1) | Should Be $false
+    }
+    It 'is false without events' {
+        Mock Get-WinEvent { }
+        Test-AppShutdownReported 'OfficeBooking' $now | Should Be $false
+    }
+}
+
+Describe 'Stop-AppPoolAndWait' {
+    # WebAdministration is not needed here: stubs that the mocks replace.
+    foreach ($name in 'Get-WebAppPoolState', 'Stop-WebAppPool') {
+        if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { Set-Item "function:global:$name" { param($Name) } }
+    }
+    Mock Stop-WebAppPool { }
+    Mock Get-Item { [pscustomobject]@{ processModel = [pscustomobject]@{ shutdownTimeLimit = [timespan]::FromSeconds(90) } } } -ParameterFilter { $Path -like 'IIS:*' }
+    Mock Get-PoolWorkerProcessId { 4242 }   # one id: unrolled to a scalar like the real function
+    Mock Get-Process { [pscustomobject]@{ Id = 4242 } } -ParameterFilter { $Id -eq 4242 }
+    Mock Stop-Process { $script:stopped = $true }
+    Mock Start-Sleep { }
+
+    It 'ends the lingering worker process once the app has reported its shutdown (T35g)' {
+        $script:polls = 0; $script:stopped = $false
+        Mock Get-WebAppPoolState { $script:polls++; [pscustomobject]@{ Value = $(if ($script:stopped -or $script:polls -gt 50) { 'Stopped' } elseif ($script:polls -eq 1) { 'Started' } else { 'Stopping' }) } }
+        Mock Test-AppShutdownReported { $true }
+        Stop-AppPoolAndWait 'OfficeBooking' 'OfficeBooking'
+        Assert-MockCalled Stop-Process -Times 1 -ParameterFilter { $Id -eq 4242 }
+        $script:polls | Should BeLessThan 5
+    }
+    It 'waits without ending anything while the app has not reported its shutdown' {
+        $script:polls = 0; $script:stopped = $false
+        Mock Get-WebAppPoolState { $script:polls++; [pscustomobject]@{ Value = $(if ($script:polls -gt 6) { 'Stopped' } elseif ($script:polls -eq 1) { 'Started' } else { 'Stopping' }) } }
+        Mock Test-AppShutdownReported { $false }
+        Stop-AppPoolAndWait 'OfficeBooking' 'OfficeBooking'
+        Assert-MockCalled Stop-Process -Times 0 -Scope It
+    }
+    It 'does nothing for a stopped pool' {
+        Mock Get-WebAppPoolState { [pscustomobject]@{ Value = 'Stopped' } }
+        Stop-AppPoolAndWait 'OfficeBooking' 'OfficeBooking'
+        Assert-MockCalled Stop-WebAppPool -Times 0 -Scope It
     }
 }
 
