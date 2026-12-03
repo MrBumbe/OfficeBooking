@@ -527,13 +527,10 @@
     isolated (loopback-only IIS binding, firewall blocks private networks except DNS:53, LOCAL SERVICE). Follow-ups:
     switch to named tunnel + Access if an account becomes available; antiforgery cookie without `Secure` flag (T22).
 
-- [ ] **T17d – PoC test round(s)** *(deps: T17c)*
-  - The lab has almost no location data (one site, no floors/desks/plan) – set up a realistic demo site with a floor
-    plan first (as a demo Global Admin through the GUI). Tunnel address changes on every start – send the new link.
-  - Agree the commit with the product owner, tag `poc-test-N`, deploy that tag to the lab, enable demo login with an
-    end date, hand out accounts; collect findings as new TODO tasks; repeat with a new tag after fixes.
-  - After the last round: set `DemoLogin:Enabled=false`, stop the tunnel, remove Cloudflare Access app + demo accounts,
-    deactivate demo users in the app. Keep the code (archived, disabled) – mark this task done with the archive date.
+- [x] **T17d – PoC test round(s)** *(deps: T17c)* – superseded 2026-12-03
+  - The test ran informally instead of in tagged rounds: the lab has been reachable through the quick tunnel since
+    2026-11-26, each new version was deployed continuously (no `poc-test-N` tags) and findings became tasks directly.
+    The test is still running (product owner 2026-12-03); the teardown moved to **T50**.
 
 ## Phase 4 – Operations
 
@@ -844,6 +841,16 @@ backup, install, health check and rollback included. ADR-064.
     now end the pool's lingering w3wp once 1033 for the site is 2 s old, read `shutdownTimeLimit` BEFORE the stop (the
     `IIS:\AppPools` item blocks while the pool stops) and use `-DisableKeepAlive` for health checks. Lab: stop 90 s ->
     3–4 s, no WAS error events. Pester 57.
+
+## Later – only when the product owner confirms
+
+- [ ] **T50 – End the external PoC test: tear down demo login and tunnel** *(deps: T17c; **ask the product owner
+  first** – do not start until they confirm the external test is over)*
+  - Lab: `Set-DemoLogin.ps1 -Disable` (`DemoLogin:Enabled=false`), `DemoTunnel.ps1 -Action Uninstall` (scheduled task,
+    loopback IIS binding, firewall rule group, tunnel folder), remove the demo accounts from `appsettings.DemoLogin.json`.
+  - App: deactivate the demo users; remove site access grants given to them.
+  - Keep the code (archived, off by default, ADR-023/044); update `.local/LAB.md` + `.local/SESSION.md`; mark done
+    with the archive date.
 
 ## Backlog (future – not scheduled)
 
