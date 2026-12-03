@@ -17,7 +17,7 @@ Scripts (in `deploy/` and in the installation package):
 | File | Run by / where | Does |
 |------|----------------|------|
 | `New-OfficeBookingDatabase.sql` | DBA, once, `psql` as superuser | Database, owner (migration) role, DML-only app role, privileges |
-| `New-OfficeBookingPackage.ps1` | Build machine (repository) | `artifacts/package.zip`: published app (publish profile `IIS`), migration bundle `efbundle.exe`, scripts |
+| `New-OfficeBookingPackage.ps1` | Release workflow / build machine (repository) | `OfficeBooking-X.Y.Z.zip` (GitHub Releases) or `artifacts/package.zip`: published app (publish profile `IIS`), migration bundle `efbundle.exe`, scripts |
 | `Install-OfficeBooking.ps1` | IIS server, administrator, Windows PowerShell 5.1 | Install **and** update: certificate, folders, app pool, settings file, ACLs, files, migrations, site, health check |
 | `appsettings.Email.example.json` | Optional | Template for the monthly report e-mail ([below](#12-monthly-report-e-mail-smtp)) |
 
@@ -113,17 +113,28 @@ hostssl  officebooking  officebooking,officebooking_app  192.0.2.10/32  scram-sh
 Backups: the database is the only state (bookings, settings, floor plan images, audit, logs). Use your normal
 PostgreSQL backup (`pg_dump -Fc` daily plus before each update, or continuous archiving).
 
-## 4. Build the installation package
+## 4. Get the installation package
 
-On a machine with the repository and the .NET 10 SDK:
+**Download** `OfficeBooking-X.Y.Z.zip` from the repository's GitHub Releases (built and tested by the release workflow,
+ADR-064) and check it against the `.sha256` file next to it:
 
 ```powershell
-./deploy/New-OfficeBookingPackage.ps1      # -> artifacts/package.zip
+(Get-FileHash .\OfficeBooking-1.4.0.zip -Algorithm SHA256).Hash   # must equal the hash in OfficeBooking-1.4.0.zip.sha256
+```
+
+Optional, with the GitHub CLI: `gh attestation verify .\OfficeBooking-1.4.0.zip --repo <owner>/OfficeBooking` proves
+that the zip was built by the repository's release workflow.
+
+**Or build it** on a machine with the repository and the .NET 10 SDK:
+
+```powershell
+./deploy/New-OfficeBookingPackage.ps1 [-Version 1.4.0]   # -> artifacts/package.zip
 ```
 
 It publishes with the profile `src/OfficeBooking.Web/Properties/PublishProfiles/IIS.pubxml` (Release, win-x64,
 framework-dependent, in-process hosting), builds `migrations/efbundle.exe`, removes `appsettings.Development.json` and
-writes `version.txt` (commit + build time). The package contains no settings or secrets.
+writes `version.txt` (version, commit, build time – also into `app\`, so the installed version is known). The package
+contains no settings or secrets.
 
 ## 5. Install
 

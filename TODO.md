@@ -741,6 +741,39 @@
     site's admins (e.g. a notice on the site page / dashboard with a link to the site bookings list). No automatic
     cancellation, no user notification (owner 2026-12-02, may change later).
 
+### T35 – Automatic server updates (owner request 2026-12-03: "the less hands-on for a server admin, the better")
+
+Goal: a server admin installs once, then updates arrive from the repository's releases with no manual steps –
+backup, install, health check and rollback included. ADR-064.
+
+- [x] **T35a – Versioned release packages built by GitHub Actions** *(deps: T24)*
+  - `New-OfficeBookingPackage.ps1 -Version x.y.z` → `version.txt` (version, commit, build time) in the package **and**
+    in `app\` (so the installed version is known on the server).
+  - Workflow `.github/workflows/release.yml`: on a tag `vX.Y.Z` → build + tests, package on Windows, GitHub Release
+    with `OfficeBooking-X.Y.Z.zip` + `.sha256`, build provenance attestation. Tagging/release how-to in DEVELOPMENT.md.
+  - Done 2026-12-03: `-Version` (default: HEAD tag, else `0.0.0-dev`; also the assembly informational version),
+    `ci.yml` (push to main + PRs + called by `release.yml`; all tests incl. E2E with Playwright Chromium on Linux),
+    `release.yml` (tag must be in `main`, actions pinned to SHAs). Verified: package built locally with a version, both
+    workflows pass `actionlint`, the full test suite passes in a Linux .NET 10 container (228 + 274 + 715 + 10 E2E with
+    Chromium). Not yet run on GitHub – the first tag push is the real test (owner).
+  - Follow-up: protect `main` and `v*` tags with a ruleset on GitHub (owner, SECURITY.md §9).
+- [~] **T35b – Server updater `Update-OfficeBooking.ps1`** *(deps: T35a)*
+  - One-time `-Configure`: stores the non-secret install parameters (`<InstallRoot>\updater\updater.json`) and the
+    migration password encrypted with DPAPI (folder readable by administrators/SYSTEM only – not by the app pool).
+  - Run: check the latest release (or `-PackagePath` zip for servers without internet) → download + verify SHA256 →
+    stop app pool → `pg_dump` backup (retention) → snapshot `app\` → the **new** package's installer → health check.
+    On failure: restore database + previous app automatically, report. Self-updates from the new package. Log file +
+    Windows event log. The installer reuses the existing certificate binding when no thumbprint is given.
+- [ ] **T35c – Scheduled automatic updates** *(deps: T35b)*
+  - `-RegisterSchedule` (scheduled task as SYSTEM, daily maintenance time), policy for unattended installs
+    (default: minor + patch automatically, a major only when run by hand), `-UnregisterSchedule`, status command.
+    DEPLOYMENT.md §7 rewritten around the updater.
+- [ ] **T35d – Verify the update flow in the lab** *(deps: T35c; owner's go-ahead for the lab)*
+  - Install an older release, update to a newer one (scheduled + manual), force a failing update and check the rollback.
+- [ ] **T35e – Version and update status in the app** *(deps: T35b)*
+  - System settings shows the installed version, last update result (from the updater's state file) and whether a
+    newer release exists.
+
 ## Backlog (future – not scheduled)
 
 - Filter desks by equipment tag on the booking page (tags themselves: T17f).

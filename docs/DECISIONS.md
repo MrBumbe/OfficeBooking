@@ -1499,6 +1499,46 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     groups), one e-mail per missing year, sent by the report e-mail job (`ReportMail:Enabled`, same SMTP), right
     re-checked at send time, retries like ADR-056 (`holiday_reminder_deliveries`).
 
+## ADR-064 – Automatic server updates from GitHub Releases (T35)
+- **Date:** 2026-12-03 · **Status:** Accepted (T35a implemented 2026-12-03; T35b–e pending)
+- **Context:** Updating a server meant building a package on a developer machine, copying it to the server, taking a
+  database backup by hand, running the installer and checking the result (DEPLOYMENT.md §7). The owner wants updates to
+  need as little hands-on work by a server admin as possible, for every organization that runs the app.
+- **Decision:**
+  - **Releases (T35a).** A tag `vX.Y.Z` (or `vX.Y.Z-rc.N` = pre-release) on a commit in `main` runs
+    `.github/workflows/release.yml`: the CI workflow (build + all tests incl. E2E with Playwright Chromium, Linux runner
+    because Testcontainers needs Docker), then on Windows `New-OfficeBookingPackage.ps1 -Version X.Y.Z`, and a GitHub
+    Release with `OfficeBooking-X.Y.Z.zip`, `OfficeBooking-X.Y.Z.zip.sha256` (sha256sum format) and a build provenance
+    attestation (`gh attestation verify`). Tags on commits outside `main` are refused. Actions are pinned to commit SHAs.
+  - **Version.** Semantic versioning; the major number goes up when an update needs the admin (new required setting,
+    manual step, breaking change). `version.txt` (`version=`, `commit=`, `built=`) lies in the package root and in
+    `app\`, so `<InstallRoot>\app\version.txt` is the installed version. The assembly informational version is
+    `X.Y.Z+<commit>`. Local builds without a tag are `0.0.0-dev` (older than every release).
+  - **Updater (T35b)** `Update-OfficeBooking.ps1` on the server (Windows PowerShell 5.1, administrator/SYSTEM). Set up
+    once with `-Configure`: non-secret parameters in `<InstallRoot>\updater\updater.json`; the **migration (DDL)
+    password stored encrypted with DPAPI** (machine scope) in that folder, which only administrators and SYSTEM can read
+    (not the app pool) – an unattended update has to run the migrations, so the password cannot be asked for each time.
+    A run: latest release (or `-PackagePath` zip for servers without internet) → download + SHA256 check → stop the app
+    pool → `pg_dump -Fc` backup with the migration role (app stopped = consistent, nothing is lost by a restore) →
+    snapshot of `app\` → the **new** package's installer (`-NonInteractive`) → health check. On failure: restore the
+    database (drop + recreate schema `public` and restore the dump in **one** transaction) and the previous `app\`,
+    start, check health, report. After a successful update the updater replaces itself with the package's copy. Log file
+    per run, Windows event log entries, `state.json` with the last result. The installer reuses the existing
+    certificate binding when no thumbprint is given (renewed certificates are picked up by re-running `-Configure`).
+  - **Unattended updates (T35c).** A scheduled task (SYSTEM, daily maintenance time) runs the updater; by default it
+    installs **minor and patch** releases automatically, a new **major** only when an admin runs the updater by hand;
+    pre-releases never automatically.
+  - **Trust.** Every server with automatic updates installs what is released from this repository → only maintainers
+    with 2FA may push tags; protect `v*` tags and `main` (rulesets). SHA256 detects broken or swapped downloads; the
+    provenance attestation shows that a zip was built by this repository's workflow.
+- **Consequences:** Servers need outbound HTTPS to `api.github.com` / `github.com` (optional proxy setting) or get the
+  zip copied by hand; PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`, same or newer major as the server) on
+  the IIS server. Downtime per update = backup + migrations (minutes at the scheduled time). A release that breaks
+  without failing the health check is not rolled back automatically – the previous package and backup stay on the
+  server for a manual rollback.
+
+---
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

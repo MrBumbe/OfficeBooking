@@ -10,17 +10,26 @@
         Set-DemoLogin.ps1, DemoTunnel.ps1, New-DemoLoginAccount.ps1   temporary PoC demo login + tunnel (ADR-044)
         appsettings.Email.example.json   template for the report e-mail / SMTP settings (docs/DEPLOYMENT.md)
         New-OfficeBookingDatabase.sql    creates the database roles + database (run once by the DBA, docs/DEPLOYMENT.md)
-        version.txt                git commit + build time
+        version.txt                version, git commit, build time (also in app\ so the server knows what is installed)
     and a zip of that folder next to it.
+
+    Version: -Version, else the HEAD tag vX.Y.Z, else 0.0.0-dev. Release packages are built by
+    .github/workflows/release.yml when a tag vX.Y.Z is pushed (ADR-064).
 
 .EXAMPLE
     ./deploy/New-OfficeBookingPackage.ps1
+
+.EXAMPLE
+    ./deploy/New-OfficeBookingPackage.ps1 -Version 1.4.0
 #>
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = (Join-Path $PSScriptRoot '..\artifacts\package'),
     [string] $Configuration = 'Release',
-    [string] $Runtime = 'win-x64'
+    [string] $Runtime = 'win-x64',
+    # Semantic version without the leading 'v' (1.4.0, 1.5.0-rc.1).
+    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,13 +39,26 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $web = Join-Path $root 'src\OfficeBooking.Web'
 $migrations = Join-Path $root 'src\OfficeBooking.Migrations.PostgreSql'
 
+Push-Location $root
+try {
+    $commit = (git rev-parse --short HEAD).Trim()
+    $dirty = if (git status --porcelain) { '-dirty' } else { '' }
+    if (-not $Version) {
+        $tag = git describe --tags --exact-match HEAD 2>$null
+        $Version = if ($tag -match '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') { $Matches[1] } else { '0.0.0-dev' }
+    }
+}
+finally { Pop-Location }
+
 if (Test-Path $OutputDirectory) { Remove-Item -Recurse -Force $OutputDirectory }
 New-Item -ItemType Directory -Force (Join-Path $OutputDirectory 'migrations') | Out-Null
 $OutputDirectory = (Resolve-Path $OutputDirectory).Path
 
-Write-Host "Publishing web app (profile IIS, $Configuration, $Runtime)..."
+Write-Host "Publishing web app $Version (profile IIS, $Configuration, $Runtime)..."
 # Properties/PublishProfiles/IIS.pubxml: framework-dependent, in-process hosting; -o overrides its PublishDir.
-dotnet publish $web -p:PublishProfile=IIS -c $Configuration -r $Runtime --self-contained false -o (Join-Path $OutputDirectory 'app') --nologo
+# Version -> assembly informational version (shown by the app later, T35e).
+dotnet publish $web -p:PublishProfile=IIS -c $Configuration -r $Runtime --self-contained false -o (Join-Path $OutputDirectory 'app') --nologo `
+    "-p:Version=$Version" "-p:SourceRevisionId=$commit$dirty"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 Write-Host 'Building migration bundle...'
@@ -46,8 +68,6 @@ try {
     dotnet ef migrations bundle -p $migrations -s $web --configuration $Configuration -r $Runtime `
         -o (Join-Path $OutputDirectory 'migrations\efbundle.exe') --force --no-color
     if ($LASTEXITCODE -ne 0) { throw "dotnet ef migrations bundle failed ($LASTEXITCODE)" }
-    $commit = (git rev-parse --short HEAD).Trim()
-    $dirty = if (git status --porcelain) { '-dirty' } else { '' }
 }
 finally { Pop-Location }
 
@@ -56,9 +76,13 @@ Remove-Item (Join-Path $OutputDirectory 'app\appsettings.Development.json') -Err
 
 Copy-Item (Join-Path $PSScriptRoot 'Install-OfficeBooking.ps1') $OutputDirectory
 foreach ($script in 'Set-DemoLogin.ps1', 'DemoTunnel.ps1', 'New-DemoLoginAccount.ps1', 'appsettings.Email.example.json', 'New-OfficeBookingDatabase.sql') { Copy-Item (Join-Path $PSScriptRoot $script) $OutputDirectory }
-"commit=$commit$dirty`nbuilt=$((Get-Date).ToUniversalTime().ToString('o'))" | Set-Content (Join-Path $OutputDirectory 'version.txt') -Encoding utf8
+# key=value lines, read by Update-OfficeBooking.ps1 (installed version = <InstallRoot>\app\version.txt).
+$versionText = "version=$Version`ncommit=$commit$dirty`nbuilt=$((Get-Date).ToUniversalTime().ToString('o'))`n"
+foreach ($target in (Join-Path $OutputDirectory 'version.txt'), (Join-Path $OutputDirectory 'app\version.txt')) {
+    [IO.File]::WriteAllText($target, $versionText, (New-Object Text.UTF8Encoding($false)))
+}
 
 $zip = "$OutputDirectory.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $OutputDirectory '*') -DestinationPath $zip
-Write-Host "Package: $zip ($commit$dirty)"
+Write-Host "Package: $zip ($Version, $commit$dirty)"

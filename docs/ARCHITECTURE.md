@@ -50,6 +50,7 @@ deploy/
   New-OfficeBookingPackage.ps1 # build: publish + migration bundle -> artifacts/package.zip (ADR-028)
   Install-OfficeBooking.ps1    # server: IIS site/app pool/ACLs/settings/migrations, idempotent (ADR-028)
 scripts/                       # dev helper scripts (PowerShell)
+.github/workflows/             # ci.yml (build + all tests), release.yml (tag vX.Y.Z -> GitHub Release, ADR-064)
 docs/                          # this documentation
 ```
 
@@ -427,4 +428,6 @@ Location entities are deactivated, not deleted, once referenced by bookings.
 - Configuration: server settings file `<InstallRoot>\config\appsettings.Server.json` (path in the app pool environment
   variable `OFFICEBOOKING_SETTINGS_FILE`, written by `deploy/Install-OfficeBooking.ps1`) + environment variables;
   secrets never in repo (ADR-028).
-- First deployment: lab IIS + real AD (T08b, ADR-015). Detailed production guide: `docs/DEPLOYMENT.md` *(planned – T24)*.
+- First deployment: lab IIS + real AD (T08b, ADR-015). Production guide: `docs/DEPLOYMENT.md`.
+- Releases: tag `vX.Y.Z` on `main` → GitHub Actions (`.github/workflows/`) tests, builds the package and publishes a
+  GitHub Release; servers update themselves from those releases (`deploy/Update-OfficeBooking.ps1`, ADR-064).

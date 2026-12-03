@@ -152,6 +152,11 @@
   task that changes packages and before releases.
 - Keep vendored front-end libraries' versions documented in `wwwroot/lib/README.md`.
 - Check the **licence** of new packages and upgrades (e.g. PDFsharp/MigraDoc became AGPL from 6.5 – dropped in ADR-055).
+- **Release supply chain (ADR-064):** servers with automatic updates install whatever is released from this repository.
+  Release only from `main` (the workflow refuses other tags), protect `main` and `v*` tags, maintainers use 2FA.
+  Workflows: GitHub actions pinned to commit SHAs, least `permissions`, `persist-credentials: false`, untrusted values
+  (tag names) passed through `env`, never `${{ }}` inside `run`. Packages carry a SHA256 file and a build provenance
+  attestation.
 
 ## 10. Security checklist per task (Definition of Done)
 

@@ -85,6 +85,25 @@ in other environments the friendly `/Error` page with the correlation id that is
   items in project files carry no `Version`.
 - Code style in `.editorconfig` (enforced at build time).
 
+## CI and releases
+
+- `.github/workflows/ci.yml` builds and runs **all** tests (incl. E2E with Playwright Chromium) on Linux for every push
+  to `main` and every pull request.
+- **Release** = a tag `vX.Y.Z` on a commit in `main` (semantic versioning; raise the major version when an update needs
+  the server admin – new required setting, manual step). `.github/workflows/release.yml` runs the tests, builds
+  `OfficeBooking-X.Y.Z.zip` with `deploy/New-OfficeBookingPackage.ps1 -Version X.Y.Z` on Windows and publishes a GitHub
+  Release with the zip, its `.sha256` and a build provenance attestation. Servers update from these releases (ADR-064,
+  [DEPLOYMENT.md](DEPLOYMENT.md)).
+
+  ```powershell
+  git tag v1.4.0          # on an up-to-date main
+  git push origin v1.4.0  # -> Actions "Release"; a failed run creates no release (fix, delete the tag, tag again)
+  ```
+
+  `vX.Y.Z-rc.1` makes a pre-release (never installed automatically). Release notes are generated from the commits since
+  the previous tag; edit them on GitHub if needed.
+- Local package without a tag: `./deploy/New-OfficeBookingPackage.ps1` (version `0.0.0-dev`).
+
 ## Screenshots
 
 - Visual review: `./scripts/screenshot.ps1` (desktop + mobile, console-error check) – see [TESTING.md](TESTING.md).
