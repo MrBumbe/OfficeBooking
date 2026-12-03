@@ -54,3 +54,5 @@ jobs:
           Import-Module Pester -RequiredVersion 3.4.0
           $result = Invoke-Pester deploy/tests -PassThru
           if ($result.FailedCount -gt 0 -or $result.TotalCount -eq 0) { exit 1 }
+          # Explicit: the runner would otherwise exit with the last native exit code (robocopy returns 1 = copied).
+          exit 0
