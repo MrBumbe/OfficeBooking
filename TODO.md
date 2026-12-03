@@ -812,8 +812,11 @@ backup, install, health check and rollback included. ADR-064.
     also remembers the newest GitHub release. App: `IUpdateStatusService` + `UpdaterStatusFileReader`
     (`Updater:StatusFile`, default next to the server settings file), card "Version and updates" on System settings
     (running version + commit, "X.Y.Z available", policy/schedule, last run, block, stale > 50 h, unreadable file).
-    Local builds are `0.0.0-dev`. Pester 47, new unit + integration tests. **Not yet run on a real server** – check
-    in the lab with the next real release (the first status appears on the run after the update to this version).
+    Local builds are `0.0.0-dev`. Pester 47, new unit + integration tests.
+  - Verified in the lab 2026-12-03 with the first real update: release v1.0.0 installed, then v1.1.0 from GitHub by
+    the updater (backup, migration, health); `-CheckOnly` wrote the status file (app pool: inherited read only); the
+    card shows 1.1.0 for a Global Admin, 403 for user and Site Admin. The first status appears on the run after the
+    update to this version (the old updater copy runs the update itself).
 - [ ] **T35f – Turn automatic updates off: server ceiling + Global Admin switch** *(deps: T35e; owner 2026-12-03, ADR-065)*
   - Server (ceiling, `updater.json`, `-Configure`/`-RegisterSchedule -AutomaticUpdates`): new value `Off` besides
     `MinorAndPatch`/`PatchOnly`/`CheckOnly`. `CheckOnly`/`Off` → nothing is installed unattended, whatever the app says.
