@@ -1500,7 +1500,7 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     re-checked at send time, retries like ADR-056 (`holiday_reminder_deliveries`).
 
 ## ADR-064 – Automatic server updates from GitHub Releases (T35)
-- **Date:** 2026-12-03 · **Status:** Accepted (T35a + T35b implemented 2026-12-03; T35c–e pending)
+- **Date:** 2026-12-03 · **Status:** Accepted (T35a–c implemented 2026-12-03; T35d–e pending)
 - **Context:** Updating a server meant building a package on a developer machine, copying it to the server, taking a
   database backup by hand, running the installer and checking the result (DEPLOYMENT.md §7). The owner wants updates to
   need as little hands-on work by a server admin as possible, for every organization that runs the app.
@@ -1531,7 +1531,14 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     repository comes from `repository=` in `version.txt` (written by the package script) – nothing is hard-coded.
   - **Unattended updates (T35c).** A scheduled task (SYSTEM, daily maintenance time) runs the updater; by default it
     installs **minor and patch** releases automatically, a new **major** only when an admin runs the updater by hand;
-    pre-releases never automatically.
+    pre-releases never automatically. Implemented as `-RegisterSchedule [-At HH:mm] [-AutomaticUpdates
+    MinorAndPatch|PatchOnly|CheckOnly]` (task `\OfficeBooking\Updater (<site>)`, SYSTEM, daily, default 03:00, no
+    catch-up of a missed run during office hours, at most one instance) and `-UnregisterSchedule`; the task runs the
+    updater copy in the protected updater folder with `-Unattended` (never asks; `-Version`/`-Force` refused). Unattended
+    runs also skip an installation of unknown version (`0.0.0`, first update by hand) and a release whose update was
+    **rolled back** (`state.json` keeps `blockedTarget` until an update succeeds; a newer release is tried) – so a broken
+    release does not take the site down every night; after a **failed rollback** nothing is installed unattended. A
+    skipped update is logged as event 1004 (Warning); `-Status` shows the task, its next run and a block.
   - **Trust.** Every server with automatic updates installs what is released from this repository → only maintainers
     with 2FA may push tags; protect `v*` tags and `main` (rulesets). SHA256 detects broken or swapped downloads; the
     provenance attestation shows that a zip was built by this repository's workflow.

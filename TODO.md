@@ -773,14 +773,22 @@ backup, install, health check and rollback included. ADR-064.
     role model (non-superuser owner + DML role): schema, ACLs, default privileges, extension and data identical
     afterwards, the app role can write. Package expansion, status and GitHub lookups (404 messages) smoke-tested.
     **Not yet run end to end on a Windows server with IIS and the Windows pg tools** – T35d.
-- [ ] **T35c – Scheduled automatic updates** *(deps: T35b)*
+- [x] **T35c – Scheduled automatic updates** *(deps: T35b)*
   - `-RegisterSchedule` (scheduled task as SYSTEM, daily maintenance time), policy for unattended installs
     (default: minor + patch automatically, a major only when run by hand), `-UnregisterSchedule`, status command.
     DEPLOYMENT.md §7 rewritten around the updater.
+  - Done 2026-12-03 (ADR-064): `-RegisterSchedule [-At HH:mm] [-AutomaticUpdates MinorAndPatch|PatchOnly|CheckOnly]`,
+    `-UnregisterSchedule`, `-Unattended` (task `\OfficeBooking\Updater (<site>)`), `-Status` shows task + block.
+    Unattended also skips an unknown installed version and a rolled-back release (`blockedTarget` in `state.json`
+    until an update succeeds); event 1004. Pester: 40 tests (decision rules, state block, task definition with
+    mocked `Register-ScheduledTask`). **Real task registration as SYSTEM not run yet** (needs elevation) – T35d.
 - [ ] **T35d – Verify the update flow in the lab** *(deps: T35c; owner's go-ahead for the lab)*
   - Install an older release, update to a newer one (scheduled + manual), force a failing update and check the rollback.
   - Needs PostgreSQL client tools on the lab's IIS server; `-PackagePath` if the lab has no route to GitHub. Check
     `VerifyFull` with the generated `trusted-roots.pem`, the event log entries and a gMSA-free re-run (identity kept).
+  - Scheduled task (T35c): `-RegisterSchedule`, `Start-ScheduledTask` → runs as SYSTEM (proxy/GitHub access as the
+    computer account, transcript log written), a major release is skipped with event 1004, a forced rollback blocks
+    the same release on the next run, `-UnregisterSchedule`.
 - [ ] **T35e – Version and update status in the app** *(deps: T35b)*
   - System settings shows the installed version, last update result (from the updater's state file) and whether a
     newer release exists.

@@ -203,7 +203,13 @@ log files to `data\logs` and to the database.
 
 Updates come as releases of the repository (`OfficeBooking-X.Y.Z.zip`, [§4](#4-get-the-installation-package)) and are
 installed by **`Update-OfficeBooking.ps1`** (in every package, ADR-064). It takes a database backup, installs, checks
-the result and rolls back by itself if the new version does not come up.
+the result and rolls back by itself if the new version does not come up. Set it up once, turn on the nightly scheduled
+task, and minor and patch releases install themselves:
+
+```powershell
+.\Update-OfficeBooking.ps1 -Configure                                              # once, from the package
+C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -RegisterSchedule        # nightly at 03:00
+```
 
 ### Set up the updater (once)
 
@@ -221,6 +227,7 @@ From the unpacked package, in an elevated Windows PowerShell 5.1:
 .\Update-OfficeBooking.ps1 -Configure
     # optional: -MigrationDatabaseUser officebooking  -PgBinDirectory 'C:\Program Files\PostgreSQL\17\bin'
     #           -BackupDirectory D:\OfficeBookingBackups  -BackupRetention 5  -Proxy http://proxy.company.example:8080
+    #           -AutomaticUpdates MinorAndPatch|PatchOnly|CheckOnly
 ```
 
 It finds the site, host name and database in the existing installation, asks once for the **migration account's
@@ -234,7 +241,42 @@ password**, tests the connection, pg_dump's version and the schema owner, and st
 | `Update-OfficeBooking.ps1` | The updater itself – run it from here; it replaces itself with each new version. |
 | `backups\`, `logs\`, `packages\`, `state.json` | Database backups (newest 5 kept), one log per run, the installed and the previous package, the last result. |
 
-### Update
+### Automatic updates
+
+```powershell
+C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -RegisterSchedule -At 03:00 -AutomaticUpdates MinorAndPatch
+C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -UnregisterSchedule      # back to manual updates
+```
+
+`-RegisterSchedule` creates the scheduled task **`\OfficeBooking\Updater (OfficeBooking)`** (the IIS site name in
+brackets): daily at the given server time (default `03:00`; run it again to change time or policy), as **SYSTEM**,
+running `updater\Update-OfficeBooking.ps1 -Unattended`. A run that was missed (server off) is not caught up during the
+day. Pick a time when nobody books – the site is down for a few minutes when an update is installed.
+
+An unattended run never asks and installs only what `AutomaticUpdates` allows:
+
+| `AutomaticUpdates` | Installed automatically |
+|--------------------|-------------------------|
+| `MinorAndPatch` (default) | 1.4.0 → 1.4.1 and 1.4.0 → 1.5.0 |
+| `PatchOnly` | 1.4.0 → 1.4.1 only |
+| `CheckOnly` | nothing – only reports a new version (event 1004) |
+
+Never installed unattended, whatever the policy – run the updater by hand for these:
+
+- a new **major** version (2.0.0) – it may need manual steps; read its release notes first;
+- pre-releases (`-rc.N`);
+- the first update of an installation from before versioned packages (installed version unknown);
+- a release whose update **failed and was rolled back** – so a broken release does not take the site down every night.
+  A newer release is tried again; a successful update (by hand or automatic) lifts the block. After a **failed
+  rollback** (exit code 2) nothing is installed automatically until the installation is repaired and an update succeeds.
+
+Each skipped update writes event **1004** (Warning) with the reason. `-Status` shows the policy, the task's next and
+last run and any block. Try the task once right away: `Start-ScheduledTask -TaskPath '\OfficeBooking\' -TaskName
+'Updater (OfficeBooking)'`, then `-Status`. Monitoring: alert on events 1004, 2001–2003 of source
+`OfficeBooking Updater` (or a non-zero last task result). The proxy, if any, is used with the computer account's
+credentials (SYSTEM).
+
+### Update by hand
 
 ```powershell
 C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -CheckOnly   # installed vs. newest version
@@ -267,6 +309,8 @@ The site is down from step 4 to the end of step 5 – usually a few minutes (bac
 |----------|-------|---------|
 | 1000 / 1001 | Information | Update started / finished |
 | 1003 | Information | A newer version is available (`-CheckOnly`) |
+| 1004 | Warning | A newer version is available but was not installed unattended (reason in the message) |
+| 1010 / 1011 / 1012 | Information | Updater configured / scheduled task registered / removed |
 | 2001 | Error | Update failed and was rolled back – the previous version runs |
 | 2002 | Error | Update failed **and** the rollback failed – manual action (below) |
 | 2003 | Error | Update failed before anything was changed |

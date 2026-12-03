@@ -156,7 +156,8 @@
   Release only from `main` (the workflow refuses other tags), protect `main` and `v*` tags, maintainers use 2FA.
   Workflows: GitHub actions pinned to commit SHAs, least `permissions`, `persist-credentials: false`, untrusted values
   (tag names) passed through `env`, never `${{ }}` inside `run`. Packages carry a SHA256 file and a build provenance
-  attestation.
+  attestation. The scheduled updater task (SYSTEM) runs only the copy in `<InstallRoot>\updater` (administrators +
+  SYSTEM only) and never installs a new major version or a pre-release unattended (T35c).
 
 ## 10. Security checklist per task (Definition of Done)
 

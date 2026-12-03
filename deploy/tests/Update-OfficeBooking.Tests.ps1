@@ -128,6 +128,112 @@ Describe 'Get-ReleasePackageInfo' {
     }
 }
 
+Describe 'Get-UnattendedDecision' {
+    It 'installs minor and patch releases with the default policy' {
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'MinorAndPatch' $null).Install | Should Be $true
+        (Get-UnattendedDecision '1.4.0' '1.5.0' 'MinorAndPatch' $null).Install | Should Be $true
+        (Get-UnattendedDecision '1.4.2' '1.10.0' 'MinorAndPatch' $null).Reason | Should BeNullOrEmpty
+    }
+    It 'never installs a new major version, a pre-release or over an unknown version' {
+        $d = Get-UnattendedDecision '1.9.0' '2.0.0' 'MinorAndPatch' $null
+        $d.Install | Should Be $false
+        $d.Reason | Should Match 'major'
+        (Get-UnattendedDecision '1.4.0' '1.5.0-rc.1' 'MinorAndPatch' $null).Reason | Should Match 'pre-release'
+        (Get-UnattendedDecision '0.0.0' '1.0.0' 'MinorAndPatch' $null).Reason | Should Match 'unknown'
+        (Get-UnattendedDecision '0.0.0-dev' '0.0.1' 'MinorAndPatch' $null).Install | Should Be $false
+    }
+    It 'follows PatchOnly and CheckOnly' {
+        (Get-UnattendedDecision '1.4.0' '1.4.3' 'PatchOnly' $null).Install | Should Be $true
+        (Get-UnattendedDecision '1.4.0' '1.5.0' 'PatchOnly' $null).Reason | Should Match 'PatchOnly'
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'CheckOnly' $null).Reason | Should Match 'CheckOnly'
+    }
+    It 'skips a release whose update was rolled back, but not a newer one' {
+        $state = [pscustomobject]@{ result = 'UpToDate'; blockedTarget = '1.5.0'; blockedResult = 'RolledBack' }
+        (Get-UnattendedDecision '1.4.0' '1.5.0' 'MinorAndPatch' $state).Reason | Should Match 'rolled back'
+        (Get-UnattendedDecision '1.4.0' '1.5.1' 'MinorAndPatch' $state).Install | Should Be $true
+    }
+    It 'installs nothing after a failed rollback' {
+        $state = [pscustomobject]@{ result = 'RollbackFailed'; blockedTarget = '1.5.0'; blockedResult = 'RollbackFailed' }
+        (Get-UnattendedDecision '1.4.0' '1.6.0' 'MinorAndPatch' $state).Reason | Should Match 'rollback'
+        (Get-UnattendedDecision '1.4.0' '1.6.0' 'MinorAndPatch' $state).Install | Should Be $false
+    }
+    It 'accepts an old state file without block fields and throws for an unknown policy' {
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'MinorAndPatch' ([pscustomobject]@{ result = 'Updated' })).Install | Should Be $true
+        { Get-UnattendedDecision '1.4.0' '1.4.1' 'Always' $null } | Should Throw
+    }
+}
+
+Describe 'New-StateRecord' {
+    $time = [datetime]::new(2026, 12, 3, 3, 0, 0, [DateTimeKind]::Utc)
+    It 'records a rollback as a block and carries it over later runs' {
+        $s1 = New-StateRecord $null 'RolledBack' '1.4.0' '1.5.0' 'health check failed' 'a.log' $time
+        $s1['blockedTarget'] | Should Be '1.5.0'
+        $s1['blockedResult'] | Should Be 'RolledBack'
+        $s1['time'] | Should Be '2026-12-03T03:00:00.0000000Z'
+        $s2 = New-StateRecord ([pscustomobject]$s1) 'UpToDate' '1.4.0' '1.4.0' '' 'b.log' $time
+        $s2['result'] | Should Be 'UpToDate'
+        $s2['blockedTarget'] | Should Be '1.5.0'
+    }
+    It 'clears the block after a successful update' {
+        $prev = [pscustomobject]@{ result = 'RolledBack'; blockedTarget = '1.5.0'; blockedResult = 'RolledBack' }
+        $s = New-StateRecord $prev 'Updated' '1.4.0' '1.5.0' '' 'c.log' $time
+        $s.Contains('blockedTarget') | Should Be $false
+    }
+    It 'writes no block fields without a failed update' {
+        (New-StateRecord $null 'UpdateAvailable' '1.4.0' '2.0.0' 'major' 'd.log' $time).Contains('blockedTarget') | Should Be $false
+    }
+}
+
+Describe 'Get-ScheduledTaskArguments' {
+    It 'runs the updater copy unattended with quoted paths' {
+        Get-ScheduledTaskArguments 'C:\inetpub\Office Booking\updater\Update-OfficeBooking.ps1' 'C:\inetpub\Office Booking' |
+            Should Be '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\inetpub\Office Booking\updater\Update-OfficeBooking.ps1" -Unattended -InstallRoot "C:\inetpub\Office Booking"'
+    }
+    It 'refuses paths that would break the quoting' {
+        { Get-ScheduledTaskArguments 'C:\x".ps1' 'C:\x' } | Should Throw
+        { Get-ScheduledTaskArguments 'C:\x\u.ps1' 'C:\x\' } | Should Throw
+    }
+}
+
+Describe 'Invoke-RegisterSchedule' {
+    $root = Join-Path $TestDrive 'OfficeBooking'
+    New-Item -ItemType Directory -Force (Join-Path $root 'updater') | Out-Null
+    Set-Content (Join-Path $root 'updater\migration.secret') 'x'
+    Set-Content (Join-Path $root 'updater\updater.json') '{ "SiteName": "OfficeBooking", "HostName": "booking.company.example", "Port": 443 }'
+    Mock Assert-Administrator { }
+    Mock Write-UpdaterEvent { }
+    Mock Copy-Item { }
+    Mock Register-ScheduledTask { $script:registered = @{ Path = $TaskPath; Name = $TaskName; Action = $Action; Trigger = $Trigger; Principal = $Principal; Settings = $Settings } }
+
+    It 'registers a daily SYSTEM task that runs the updater unattended and stores time and policy' {
+        $InstallRoot = $root; $At = '04:15'; $AutomaticUpdates = 'PatchOnly'
+        Invoke-RegisterSchedule
+        $script:registered.Path | Should Be '\OfficeBooking\'
+        $script:registered.Name | Should Be 'Updater (OfficeBooking)'
+        $script:registered.Action.Execute | Should Match 'WindowsPowerShell\\v1\.0\\powershell\.exe$'
+        $script:registered.Action.Arguments | Should Match ([regex]::Escape("-File ""$root\updater\Update-OfficeBooking.ps1"" -Unattended -InstallRoot ""$root"""))
+        $script:registered.Principal.UserId | Should Match 'S-1-5-18|SYSTEM'
+        $script:registered.Principal.RunLevel | Should Be 'Highest'
+        ([datetime]$script:registered.Trigger.StartBoundary).ToString('HH:mm') | Should Be '04:15'
+        $script:registered.Trigger.DaysInterval | Should Be 1
+        $script:registered.Settings.MultipleInstances | Should Be 'IgnoreNew'
+        $script:registered.Settings.StartWhenAvailable | Should Be $false
+        $config = Get-Content -Raw (Join-Path $root 'updater\updater.json') | ConvertFrom-Json
+        $config.ScheduleTime | Should Be '04:15'
+        $config.AutomaticUpdates | Should Be 'PatchOnly'
+    }
+    It 'keeps the stored time and policy when none is given' {
+        $InstallRoot = $root; $At = ''; $AutomaticUpdates = ''
+        Invoke-RegisterSchedule
+        ([datetime]$script:registered.Trigger.StartBoundary).ToString('HH:mm') | Should Be '04:15'
+        (Get-Content -Raw (Join-Path $root 'updater\updater.json') | ConvertFrom-Json).AutomaticUpdates | Should Be 'PatchOnly'
+    }
+    It 'refuses an updater that is not configured' {
+        $InstallRoot = Join-Path $TestDrive 'Missing'; $At = ''; $AutomaticUpdates = ''
+        { Invoke-RegisterSchedule } | Should Throw 'not configured'
+    }
+}
+
 Describe 'ConvertTo-PemBundle' {
     It 'writes each certificate as a PEM block with 64-character lines' {
         $certs = @(Get-ChildItem Cert:\LocalMachine\Root | Select-Object -First 2)

@@ -25,10 +25,16 @@
            restore in one transaction) and the previous app folder, start, health check.
         7. Success -> this script is replaced by the package's copy; old packages/backups/logs are pruned.
       Every run writes a log (updater\logs) and Windows event log entries (Application, "OfficeBooking Updater").
+    Automatic updates (scheduled task as SYSTEM that runs the updater with -Unattended once a day):
+        .\Update-OfficeBooking.ps1 -RegisterSchedule [-At 03:00] [-AutomaticUpdates MinorAndPatch|PatchOnly|CheckOnly]
+        .\Update-OfficeBooking.ps1 -UnregisterSchedule
+      -Unattended never asks and installs only what the policy allows: minor + patch releases (default), patch releases
+      only, or nothing (CheckOnly = report only). A new MAJOR version, a pre-release, an installation of unknown version
+      and a release whose update was rolled back are never installed unattended - an admin runs the updater by hand.
     Status:
         .\Update-OfficeBooking.ps1 -Status
 
-    Exit codes: 0 = updated / nothing to do / check done, 1 = failed (nothing changed or rolled back),
+    Exit codes: 0 = updated / nothing to do / check done / not allowed unattended, 1 = failed (nothing changed or rolled back),
     2 = failed and the rollback failed too (manual action needed - see the log).
 
 .EXAMPLE
@@ -44,6 +50,10 @@
     Updates to the newest release after a confirmation.
 
 .EXAMPLE
+    C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -RegisterSchedule -At 03:30
+    Installs minor and patch releases automatically every night at 03:30 (server time).
+
+.EXAMPLE
     C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -PackagePath D:\OfficeBooking-1.4.0.zip
     Updates from a copied package (checked against OfficeBooking-1.4.0.zip.sha256 when that file lies next to it).
 #>
@@ -51,6 +61,14 @@
 param(
     [Parameter(ParameterSetName = 'Configure', Mandatory)] [switch] $Configure,
     [Parameter(ParameterSetName = 'Status', Mandatory)] [switch] $Status,
+    [Parameter(ParameterSetName = 'Schedule', Mandatory)] [switch] $RegisterSchedule,
+    [Parameter(ParameterSetName = 'Unschedule', Mandatory)] [switch] $UnregisterSchedule,
+
+    # Daily time (server time, HH:mm) of the scheduled run; default: kept from updater.json, else 03:00.
+    [Parameter(ParameterSetName = 'Schedule')] [ValidatePattern('^([01]\d|2[0-3]):[0-5]\d$')] [string] $At,
+    # What an unattended run may install (stored in updater.json); default MinorAndPatch.
+    [Parameter(ParameterSetName = 'Schedule')] [Parameter(ParameterSetName = 'Configure')]
+    [ValidateSet('MinorAndPatch', 'PatchOnly', 'CheckOnly')] [string] $AutomaticUpdates,
 
     # -Configure: values not given are kept from updater.json or detected.
     [Parameter(ParameterSetName = 'Configure')] [string] $HostName,
@@ -73,6 +91,8 @@ param(
     # Reinstall the installed version (never a downgrade - restore a backup instead).
     [Parameter(ParameterSetName = 'Update')] [switch] $Force,
     [Parameter(ParameterSetName = 'Update')] [switch] $Yes,
+    # Scheduled task: never asks and applies the AutomaticUpdates policy (no major versions, no pre-releases).
+    [Parameter(ParameterSetName = 'Update')] [switch] $Unattended,
 
     # Default: the folder above this script when it runs from <InstallRoot>\updater, else C:\inetpub\<SiteName>.
     [string] $InstallRoot,
@@ -90,6 +110,9 @@ $script:SecretEntropy = [Text.Encoding]::UTF8.GetBytes('OfficeBooking.Updater.Mi
 $script:Administrators = '*S-1-5-32-544'
 $script:SystemSid = '*S-1-5-18'
 $script:VersionPattern = '^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$'
+$script:TaskPath = '\OfficeBooking\'
+$script:DefaultPolicy = 'MinorAndPatch'
+$script:DefaultScheduleTime = '03:00'
 
 # ================================================================================================================
 # Pure helpers (unit-tested: deploy/tests/Update-OfficeBooking.Tests.ps1)
@@ -207,6 +230,62 @@ function Get-ReleasePackageInfo($Release) {
         Page       = [string]$Release.html_url
         Prerelease = [bool]$Release.prerelease
     }
+}
+
+# Unattended run (scheduled task): may $Target be installed over $From? $Policy = MinorAndPatch | PatchOnly | CheckOnly.
+# $State = the previous state.json (blockedTarget/blockedResult remember a failed update). Returns Install + Reason.
+function Get-UnattendedDecision([string] $From, [string] $Target, [string] $Policy, $State) {
+    $f = ConvertTo-SemVer $From; $t = ConvertTo-SemVer $Target
+    if (-not $f -or -not $t) { throw "Not a version: '$From' / '$Target'." }
+    $blockedTarget = $null; $blockedResult = $null
+    if ($State) {
+        if ($State.PSObject.Properties['blockedTarget']) { $blockedTarget = [string]$State.blockedTarget }
+        if ($State.PSObject.Properties['blockedResult']) { $blockedResult = [string]$State.blockedResult }
+    }
+    $reason = $null
+    if ($blockedResult -eq 'RollbackFailed') {
+        $reason = "the update to $blockedTarget failed and so did its rollback - repair the installation and run the updater by hand"
+    }
+    elseif ($blockedTarget -and (ConvertTo-SemVer $blockedTarget) -and (Compare-SemVer $Target $blockedTarget) -le 0) {
+        $reason = "the update to $blockedTarget failed and was rolled back - fix the cause and run the updater by hand, or wait for a newer release"
+    }
+    elseif ($t.Pre) { $reason = 'it is a pre-release' }
+    elseif ($f.Major -eq 0 -and $f.Minor -eq 0 -and $f.Patch -eq 0) {
+        $reason = 'the installed version is unknown (installed before versioned packages) - run the first update by hand'
+    }
+    elseif ($t.Major -ne $f.Major) { $reason = 'it is a new major version - read the release notes and run the updater by hand' }
+    else {
+        switch ($Policy) {
+            'MinorAndPatch' { }
+            'PatchOnly' { if ($t.Minor -ne $f.Minor) { $reason = 'it is a minor release and AutomaticUpdates is PatchOnly' } }
+            'CheckOnly' { $reason = 'AutomaticUpdates is CheckOnly' }
+            default { throw "Unknown AutomaticUpdates policy '$Policy'." }
+        }
+    }
+    return [pscustomobject]@{ Install = (-not $reason); Reason = $reason }
+}
+
+# state.json content. A rolled-back (or failed rollback) update blocks unattended runs for that release
+# (blockedTarget/blockedResult); the block is carried over by later runs and cleared by a successful update.
+function New-StateRecord($Previous, [string] $Result, [string] $From, [string] $To, [string] $Message, [string] $LogFile, [datetime] $Time) {
+    $blockedTarget = $null; $blockedResult = $null
+    if ($Previous -and $Previous.PSObject.Properties['blockedTarget']) {
+        $blockedTarget = $Previous.blockedTarget; $blockedResult = $Previous.blockedResult
+    }
+    if ($Result -eq 'Updated') { $blockedTarget = $null; $blockedResult = $null }
+    elseif ($Result -eq 'RolledBack' -or $Result -eq 'RollbackFailed') { $blockedTarget = $To; $blockedResult = $Result }
+    $state = [ordered]@{
+        time = $Time.ToUniversalTime().ToString('o'); result = $Result; installedBefore = $From; target = $To
+        message = $Message; log = $LogFile
+    }
+    if ($blockedTarget) { $state['blockedTarget'] = $blockedTarget; $state['blockedResult'] = $blockedResult }
+    return $state
+}
+
+# Command line of the scheduled task (Windows PowerShell 5.1, runs the copy in <InstallRoot>\updater).
+function Get-ScheduledTaskArguments([string] $ScriptPath, [string] $Root) {
+    foreach ($value in $ScriptPath, $Root) { if ($value -match '"' -or $value.EndsWith('\')) { throw "Unsupported path for the scheduled task: $value" } }
+    return "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$ScriptPath"" -Unattended -InstallRoot ""$Root"""
 }
 
 # PEM bundle for libpq's sslrootcert (it does not read the Windows certificate store).
@@ -495,11 +574,14 @@ function Test-Health($Config) {
     return $false
 }
 
+function Read-State($Paths) {
+    if (-not (Test-Path $Paths.State)) { return $null }
+    try { return Get-Content -Raw $Paths.State | ConvertFrom-Json }
+    catch { Write-Warning "Unreadable $($Paths.State): $($_.Exception.Message)"; return $null }
+}
+
 function Save-State($Paths, [string] $Result, [string] $From, [string] $To, [string] $Message, [string] $LogFile) {
-    $state = [ordered]@{
-        time = (Get-Date).ToUniversalTime().ToString('o'); result = $Result; installedBefore = $From; target = $To
-        message = $Message; log = $LogFile
-    }
+    $state = New-StateRecord (Read-State $Paths) $Result $From $To $Message $LogFile (Get-Date)
     [IO.File]::WriteAllText($Paths.State, (ConvertTo-Json -InputObject $state), (New-Object Text.UTF8Encoding($false)))
 }
 
@@ -577,6 +659,8 @@ function Invoke-Configure {
     if (-not $config.Contains('Repository')) { $config['Repository'] = '' }
     if ($PSBoundParameters.ContainsKey('Proxy')) { $config['Proxy'] = $Proxy }
     if (-not $config.Contains('Proxy')) { $config['Proxy'] = '' }
+    if ($AutomaticUpdates) { $config['AutomaticUpdates'] = $AutomaticUpdates }
+    if (-not $config['AutomaticUpdates']) { $config['AutomaticUpdates'] = $script:DefaultPolicy }
 
     Write-Step "Updater folder $($paths.Updater) (administrators + SYSTEM only)"
     New-PrivateDirectory $paths.Updater
@@ -609,6 +693,60 @@ function Invoke-Configure {
     $config.GetEnumerator() | ForEach-Object { Write-Host ("    {0,-22} {1}" -f $_.Key, $_.Value) }
     Write-Host ''
     Write-Host "Next: $($paths.Script) -CheckOnly"
+    if (-not (Get-UpdaterTask $config)) { Write-Host "      $($paths.Script) -RegisterSchedule   (automatic updates)" }
+}
+
+# ================================================================================================================
+# -RegisterSchedule / -UnregisterSchedule
+# ================================================================================================================
+
+function Get-UpdaterTaskName($Config) { return "Updater ($($Config['SiteName']))" }
+
+function Get-UpdaterTask($Config) {
+    return Get-ScheduledTask -TaskPath $script:TaskPath -TaskName (Get-UpdaterTaskName $Config) -ErrorAction SilentlyContinue
+}
+
+function Invoke-RegisterSchedule {
+    Assert-Administrator
+    $paths = Get-UpdaterPaths (Resolve-InstallRoot)
+    if (-not (Test-Path $paths.Config) -or -not (Test-Path $paths.Secret)) {
+        throw "The updater is not configured for $($paths.InstallRoot) - run Update-OfficeBooking.ps1 -Configure first."
+    }
+    $config = Read-UpdaterConfig $paths.Config
+    if ($AutomaticUpdates) { $config['AutomaticUpdates'] = $AutomaticUpdates }
+    if (-not $config['AutomaticUpdates']) { $config['AutomaticUpdates'] = $script:DefaultPolicy }
+    if ($At) { $config['ScheduleTime'] = $At }
+    if (-not $config['ScheduleTime']) { $config['ScheduleTime'] = $script:DefaultScheduleTime }
+    # The task always runs the copy in the updater folder (only administrators/SYSTEM can change it).
+    if ($PSCommandPath -ne $paths.Script) { Copy-Item $PSCommandPath $paths.Script -Force }
+
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $action = New-ScheduledTaskAction -Execute $powershell -Argument (Get-ScheduledTaskArguments $paths.Script $paths.InstallRoot) -WorkingDirectory $paths.Updater
+    $time = [datetime]::ParseExact($config['ScheduleTime'], 'HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    $trigger = New-ScheduledTaskTrigger -Daily -At $time
+    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    # Not StartWhenAvailable: a missed night is not caught up during office hours.
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances IgnoreNew `
+        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $description = "Installs OfficeBooking releases ($($config['AutomaticUpdates'])) for https://$($config['HostName'])/ - Update-OfficeBooking.ps1 -Unattended. Log: $($paths.Logs)"
+    Register-ScheduledTask -TaskPath $script:TaskPath -TaskName (Get-UpdaterTaskName $config) -Action $action -Trigger $trigger `
+        -Principal $principal -Settings $settings -Description $description -Force | Out-Null
+
+    [IO.File]::WriteAllText($paths.Config, (ConvertTo-Json -InputObject $config), (New-Object Text.UTF8Encoding($false)))
+    Write-UpdaterEvent Information 1011 "OfficeBooking automatic updates scheduled daily at $($config['ScheduleTime']) ($($config['AutomaticUpdates']))."
+    Write-Host "Scheduled task $($script:TaskPath)$(Get-UpdaterTaskName $config): daily at $($config['ScheduleTime']) as SYSTEM, policy $($config['AutomaticUpdates'])." -ForegroundColor Green
+    Write-Host "    Test it now: Start-ScheduledTask -TaskPath '$($script:TaskPath)' -TaskName '$(Get-UpdaterTaskName $config)'; then -Status"
+}
+
+function Invoke-UnregisterSchedule {
+    Assert-Administrator
+    $paths = Get-UpdaterPaths (Resolve-InstallRoot)
+    $config = Read-UpdaterConfig $paths.Config
+    if (-not $config['SiteName']) { $config['SiteName'] = $(if ($SiteName) { $SiteName } else { 'OfficeBooking' }) }
+    if (-not (Get-UpdaterTask $config)) { Write-Host 'No scheduled task - nothing to remove.'; return }
+    Unregister-ScheduledTask -TaskPath $script:TaskPath -TaskName (Get-UpdaterTaskName $config) -Confirm:$false
+    Write-UpdaterEvent Information 1012 'OfficeBooking automatic updates removed (scheduled task unregistered).'
+    Write-Host 'Scheduled task removed - updates only when the updater is run by hand.' -ForegroundColor Green
 }
 
 # ================================================================================================================
@@ -624,10 +762,21 @@ function Invoke-Status {
     $config = Read-UpdaterConfig $paths.Config
     Write-Host "Site:          https://$($config['HostName']):$($config['Port'])/ (site $($config['SiteName']), pool $($config['AppPoolName']))"
     Write-Host "Backups:       $($config['BackupDirectory']) (keep $($config['BackupRetention'])): $(@(Get-ChildItem $config['BackupDirectory'] -Filter 'officebooking-*.dump' -ErrorAction SilentlyContinue).Count) file(s)"
-    if (Test-Path $paths.State) {
-        $state = Get-Content -Raw $paths.State | ConvertFrom-Json
+    $policy = $(if ($config['AutomaticUpdates']) { $config['AutomaticUpdates'] } else { $script:DefaultPolicy })
+    $task = Get-UpdaterTask $config
+    if ($task) {
+        $info = $task | Get-ScheduledTaskInfo
+        $lastRun = if ($info.LastRunTime -and $info.LastRunTime.Year -gt 2000) { "$($info.LastRunTime) (exit code $($info.LastTaskResult))" } else { 'never' }
+        Write-Host "Automatic:     $policy, daily at $($config['ScheduleTime']) ($($task.State)); next $($info.NextRunTime), last $lastRun"
+    }
+    else { Write-Host 'Automatic:     off (no scheduled task; turn on with -RegisterSchedule)' }
+    $state = Read-State $paths
+    if ($state) {
         Write-Host "Last run:      $($state.time) $($state.result) ($($state.installedBefore) -> $($state.target)) $($state.message)"
         Write-Host "               $($state.log)"
+        if ($state.PSObject.Properties['blockedTarget']) {
+            Write-Host "Blocked:       $($state.blockedTarget) ($($state.blockedResult)) is not installed automatically until an update succeeds (run the updater by hand)." -ForegroundColor Yellow
+        }
     }
 }
 
@@ -639,6 +788,7 @@ function Invoke-Update {
     Assert-Administrator
     $paths = Get-UpdaterPaths (Resolve-InstallRoot)
     if (-not (Test-Path $paths.Config)) { throw "The updater is not configured for $($paths.InstallRoot) - run Update-OfficeBooking.ps1 -Configure first." }
+    if ($Unattended -and ($Version -or $Force)) { throw '-Unattended installs the newest allowed release - it cannot be combined with -Version or -Force.' }
     $config = Read-UpdaterConfig $paths.Config
     New-Item -ItemType Directory -Force $paths.Logs, $paths.Packages, $paths.Downloads | Out-Null
 
@@ -699,8 +849,19 @@ function Invoke-Update {
             Write-UpdaterEvent Information 1003 "OfficeBooking $target is available (installed: $from)."
             return 0
         }
+        if ($Unattended) {
+            $policy = $(if ($config['AutomaticUpdates']) { $config['AutomaticUpdates'] } else { $script:DefaultPolicy })
+            $decision = Get-UnattendedDecision $from $target $policy (Read-State $paths)
+            if (-not $decision.Install) {
+                Write-Host "Update available: $from -> $target - not installed automatically: $($decision.Reason)." -ForegroundColor Yellow
+                Save-State $paths 'UpdateAvailable' $from $target "Not installed automatically: $($decision.Reason)." $logFile
+                Write-UpdaterEvent Warning 1004 "OfficeBooking $target is available (installed: $from) but was not installed automatically: $($decision.Reason). Log: $logFile"
+                return 0
+            }
+            Write-Host "    unattended: $from -> $target allowed by AutomaticUpdates = $policy"
+        }
         if ($major) { Write-Warning "$target is a new MAJOR version - it may need manual steps. Read the release notes first." }
-        if (-not $Yes) {
+        if (-not $Yes -and -not $Unattended) {
             $answer = Read-Host -Prompt "Install $target now? The site is down for a few minutes (backup + migrations). [y/N]"
             if ($answer -notmatch '^(y|yes|j|ja)$') { Write-Host 'Cancelled.'; return 0 }
         }
@@ -820,5 +981,7 @@ if ($LoadFunctionsOnly) { return }
 switch ($PSCmdlet.ParameterSetName) {
     'Configure' { Invoke-Configure; exit 0 }
     'Status' { Invoke-Status; exit 0 }
+    'Schedule' { Invoke-RegisterSchedule; exit 0 }
+    'Unschedule' { Invoke-UnregisterSchedule; exit 0 }
     default { $code = @(Invoke-Update); exit ([int]$code[-1]) }
 }
