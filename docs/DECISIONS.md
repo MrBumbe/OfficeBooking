@@ -1500,7 +1500,8 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     re-checked at send time, retries like ADR-056 (`holiday_reminder_deliveries`).
 
 ## ADR-064 – Automatic server updates from GitHub Releases (T35)
-- **Date:** 2026-12-03 · **Status:** Accepted (T35a–c implemented 2026-12-03; T35d–e pending)
+- **Date:** 2026-12-03 · **Status:** Accepted (T35a–c implemented and verified in the lab (T35d) 2026-12-03; T35e
+  pending)
 - **Context:** Updating a server meant building a package on a developer machine, copying it to the server, taking a
   database backup by hand, running the installer and checking the result (DEPLOYMENT.md §7). The owner wants updates to
   need as little hands-on work by a server admin as possible, for every organization that runs the app.
@@ -1547,6 +1548,26 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   the IIS server. Downtime per update = backup + migrations (minutes at the scheduled time). A release that breaks
   without failing the health check is not rolled back automatically – the previous package and backup stay on the
   server for a manual rollback.
+
+---
+
+## ADR-065 – Turning automatic updates off: server ceiling + Global Admin switch (T35f)
+- **Date:** 2026-12-03 · **Status:** Accepted (owner 2026-12-03), not implemented yet (TODO T35f)
+- **Context:** The owner wants automatic updates easy to turn off – by a Global Admin in the app and/or in a
+  configuration file; when the file says no, a Global Admin must not be able to turn them on (updates then only by
+  running the updater on the server).
+- **Decision:** Two settings, the stricter one wins.
+  - **Server ceiling** – `AutomaticUpdates` in `<InstallRoot>\updater\updater.json` (administrators/SYSTEM only), set
+    with `-Configure` / `-RegisterSchedule`: `MinorAndPatch` | `PatchOnly` | `CheckOnly` | `Off` (new). With
+    `CheckOnly`/`Off` nothing is installed unattended. Root of trust as in ADR-025: the server configuration decides.
+  - **Global Admin switch** – a database setting on System settings (audited). It can only pause/turn off automatic
+    installs within the ceiling, never raise it; when the ceiling forbids them the switch is disabled with a hint to run
+    the updater on the server.
+  - The SYSTEM updater reads the switch from the database with its migration account before an unattended install. The
+    app pool gets no write access to anything the updater acts on, so a compromised app or admin account can only
+    stop updates, never trigger one. The app learns the ceiling from the status file the updater writes (T35e).
+- **Consequences:** Turning updates off needs no server access; turning them on beyond the ceiling does. A paused
+  switch shows up as event 1004 ("paused by a Global Admin") on every scheduled run.
 
 ---
 

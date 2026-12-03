@@ -234,6 +234,21 @@ Describe 'Invoke-RegisterSchedule' {
     }
 }
 
+Describe 'Copy-Mirror' {
+    It 'copies files with equal size and time but other content, and removes extra files (lab finding T35d)' {
+        $src = Join-Path $TestDrive 'src'; $dst = Join-Path $TestDrive 'dst'
+        [void][IO.Directory]::CreateDirectory($src); [void][IO.Directory]::CreateDirectory($dst)
+        $time = Get-Date '2026-12-03T10:46:50'
+        [IO.File]::WriteAllText((Join-Path $src 'version.txt'), 'version=1.0.1')
+        [IO.File]::WriteAllText((Join-Path $dst 'version.txt'), 'version=1.0.0')
+        [IO.File]::WriteAllText((Join-Path $dst 'stale.dll'), 'old')
+        foreach ($f in (Join-Path $src 'version.txt'), (Join-Path $dst 'version.txt')) { [IO.File]::SetLastWriteTime($f, $time) }
+        Copy-Mirror $src $dst 'test'
+        Get-Content (Join-Path $dst 'version.txt') | Should Be 'version=1.0.1'
+        Test-Path (Join-Path $dst 'stale.dll') | Should Be $false
+    }
+}
+
 Describe 'ConvertTo-PemBundle' {
     It 'writes each certificate as a PEM block with 64-character lines' {
         $certs = @(Get-ChildItem Cert:\LocalMachine\Root | Select-Object -First 2)

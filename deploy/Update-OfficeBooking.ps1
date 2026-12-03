@@ -554,10 +554,20 @@ function Restore-DatabaseBackup($Db, [string] $BackupFile, $Paths) {
     finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
 }
 
+# Mirror a folder, copying every file even when size and time are equal (/IS /IT /IM). /IM is unknown to older robocopy
+# versions (exit 16) - then without it.
+function Copy-Mirror([string] $Source, [string] $Target, [string] $What) {
+    & robocopy.exe $Source $Target /MIR /IS /IT /IM /NFL /NDL /NJH /NJS /NP /R:3 /W:2 | Out-Null
+    if ($LASTEXITCODE -eq 16) { & robocopy.exe $Source $Target /MIR /IS /IT /NFL /NDL /NJH /NJS /NP /R:3 /W:2 | Out-Null }
+    if ($LASTEXITCODE -ge 8) { throw "robocopy ($What) failed ($LASTEXITCODE)." }
+}
+
 function Stop-AppPoolAndWait([string] $Name) {
     if ((Get-WebAppPoolState -Name $Name).Value -eq 'Stopped') { return }
     Stop-WebAppPool -Name $Name
-    $deadline = (Get-Date).AddSeconds(60)
+    # IIS ends the worker process at the pool's shutdownTimeLimit (default 90 s) at the latest - wait a bit longer.
+    $limit = [int](Get-Item "IIS:\AppPools\$Name").processModel.shutdownTimeLimit.TotalSeconds
+    $deadline = (Get-Date).AddSeconds([Math]::Max(60, $limit + 30))
     while ((Get-WebAppPoolState -Name $Name).Value -ne 'Stopped') {
         if ((Get-Date) -gt $deadline) { throw "App pool $Name did not stop." }
         Start-Sleep -Milliseconds 500
@@ -821,6 +831,11 @@ function Invoke-Update {
             else { Write-Warning "No $([IO.Path]::GetFileName($shaFile)) next to the package - integrity not checked." }
             $packageDir = Expand-Package $zip $paths 'local'
             $target = Get-PackageVersion $packageDir
+            # packages\<version> like a downloaded release, so the previous package stays for a manual rollback.
+            $named = Join-Path $paths.Packages $target
+            if (Test-Path $named) { Remove-Item -Recurse -Force $named }
+            Rename-Item $packageDir $target
+            $packageDir = $named
             Write-Step "Package $zip = version $target"
         }
         else {
@@ -898,8 +913,7 @@ function Invoke-Update {
         $backup = New-DatabaseBackup $db $config $paths $from
         $historyBefore = Get-MigrationHistory $db $paths
         Write-Step "Copy of the current app folder -> $($paths.Snapshot)"
-        & robocopy.exe $paths.App $paths.Snapshot /MIR /NFL /NDL /NJH /NJS /NP /R:3 /W:2 | Out-Null
-        if ($LASTEXITCODE -ge 8) { throw "robocopy (snapshot) failed ($LASTEXITCODE)." }
+        Copy-Mirror $paths.App $paths.Snapshot 'snapshot'
 
         # --- 5. Install the new package with its own installer -------------------------------------------------
         $installerStarted = $true
@@ -929,7 +943,7 @@ function Invoke-Update {
     }
     catch {
         $failure = $_
-        $message = $failure.Exception.Message
+        $message = $failure.Exception.Message.TrimEnd('.')
         Write-Host "FAILED: $message" -ForegroundColor Red
         if (-not $installerStarted) {
             # Nothing was changed: start the app again if it was stopped.
@@ -948,8 +962,7 @@ function Invoke-Update {
                 Restore-DatabaseBackup $db $backup $paths
             }
             else { Write-Host '    database unchanged (same migration history) - not restored' }
-            & robocopy.exe $paths.Snapshot $paths.App /MIR /NFL /NDL /NJH /NJS /NP /R:3 /W:2 | Out-Null
-            if ($LASTEXITCODE -ge 8) { throw "robocopy (restore app) failed ($LASTEXITCODE)." }
+            Copy-Mirror $paths.Snapshot $paths.App 'restore app'
             Start-WebAppPool -Name $config['AppPoolName']
             if (-not (Test-Health $config)) { throw 'the previous version does not answer /health either.' }
             Save-State $paths 'RolledBack' $from $target $message $logFile
@@ -958,7 +971,7 @@ function Invoke-Update {
             return 1
         }
         catch {
-            $rollbackError = $_.Exception.Message
+            $rollbackError = $_.Exception.Message.TrimEnd('.')
             Save-State $paths 'RollbackFailed' $from $target "$message / rollback: $rollbackError" $logFile
             Write-UpdaterEvent Error 2002 "OfficeBooking update $from -> $target failed AND the rollback failed: $rollbackError. Manual action needed: restore $backup (docs/DEPLOYMENT.md), previous app files in $($paths.Snapshot). Log: $logFile"
             Write-Host "ROLLBACK FAILED: $rollbackError" -ForegroundColor Red

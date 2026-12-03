@@ -289,13 +289,18 @@ if ($previousIdentity -ne $PoolIdentity) {
 Write-Step "Deploy app to $AppDirectory"
 if ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
     Stop-WebAppPool -Name $AppPoolName
-    $deadline = (Get-Date).AddSeconds(60)
+    # IIS ends the worker process at the pool's shutdownTimeLimit (default 90 s) at the latest - wait a bit longer.
+    $limit = [int](Get-Item "IIS:\AppPools\$AppPoolName").processModel.shutdownTimeLimit.TotalSeconds
+    $deadline = (Get-Date).AddSeconds([Math]::Max(60, $limit + 30))
     while ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
         if ((Get-Date) -gt $deadline) { throw "App pool $AppPoolName did not stop." }
         Start-Sleep -Milliseconds 500
     }
 }
-& robocopy.exe $packageApp $AppDirectory /MIR /NFL /NDL /NJH /NP /R:3 /W:2 | Out-Host
+# /IS /IT /IM: copy every file, also when size and time are equal (the package's files are always what gets
+# installed). /IM is unknown to older robocopy versions (exit 16) - then without it.
+& robocopy.exe $packageApp $AppDirectory /MIR /IS /IT /IM /NFL /NDL /NJH /NP /R:3 /W:2 | Out-Host
+if ($LASTEXITCODE -eq 16) { & robocopy.exe $packageApp $AppDirectory /MIR /IS /IT /NFL /NDL /NJH /NP /R:3 /W:2 | Out-Host }
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 Remove-Item (Join-Path $AppDirectory 'appsettings.Development.json') -ErrorAction SilentlyContinue
 

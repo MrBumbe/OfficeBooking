@@ -217,6 +217,8 @@ Requirements on the IIS server:
 
 - **PostgreSQL client tools** (`pg_dump`, `pg_restore`, `psql`) of the server's major version or newer – e.g. the
   "Command Line Tools" component of the PostgreSQL Windows installer (found under `C:\Program Files\PostgreSQL\<n>\bin`).
+  The EDB "binaries" zip works too (copy `pgsql\bin` to `C:\Program Files\PostgreSQL\<n>\bin`), but it needs the
+  Microsoft Visual C++ 2015–2022 x64 runtime – `pg_dump --version` exiting with `-1073741515` means it is missing.
 - Outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com` (directly or through a proxy) –
   or copy packages by hand (`-PackagePath`, below).
 - The migration (owner) account must own schema `public` (it does after `New-OfficeBookingDatabase.sql`).
@@ -302,7 +304,8 @@ A run:
    (schema `public` dropped and recreated and the backup restored in **one** transaction), the previous `app` folder is
    copied back and started, and `/health` is checked again.
 
-The site is down from step 4 to the end of step 5 – usually a few minutes (backup + migrations). Every run writes
+The site is down from step 4 to the end of step 5 – usually a few minutes (backup + migrations; stopping the app
+pool can take up to its `shutdownTimeLimit`, 90 s by default – TODO T35g). Every run writes
 `updater\logs\update-<time>.log` and entries in the Windows **Application** event log, source `OfficeBooking Updater`:
 
 | Event ID | Level | Meaning |

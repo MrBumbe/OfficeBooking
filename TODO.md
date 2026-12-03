@@ -782,16 +782,40 @@ backup, install, health check and rollback included. ADR-064.
     Unattended also skips an unknown installed version and a rolled-back release (`blockedTarget` in `state.json`
     until an update succeeds); event 1004. Pester: 40 tests (decision rules, state block, task definition with
     mocked `Register-ScheduledTask`). **Real task registration as SYSTEM not run yet** (needs elevation) – T35d.
-- [ ] **T35d – Verify the update flow in the lab** *(deps: T35c; owner's go-ahead for the lab)*
+- [x] **T35d – Verify the update flow in the lab** *(deps: T35c; owner's go-ahead for the lab)*
   - Install an older release, update to a newer one (scheduled + manual), force a failing update and check the rollback.
   - Needs PostgreSQL client tools on the lab's IIS server; `-PackagePath` if the lab has no route to GitHub. Check
     `VerifyFull` with the generated `trusted-roots.pem`, the event log entries and a gMSA-free re-run (identity kept).
   - Scheduled task (T35c): `-RegisterSchedule`, `Start-ScheduledTask` → runs as SYSTEM (proxy/GitHub access as the
     computer account, transcript log written), a major release is skipped with event 1004, a forced rollback blocks
     the same release on the next run, `-UnregisterSchedule`.
+  - Done 2026-12-03 in the lab (WS2022, PostgreSQL 17.12 with VerifyFull, test packages 1.0.0–2.0.0 via
+    `-PackagePath`, the real task against GitHub): `-Configure`, 0.0.0 → 1.0.0 → 1.0.1 by hand, 1.1.0 installed and
+    2.0.0 skipped (1004) unattended as SYSTEM, probe 1.1.1 (extra migration + broken app) rolled back **with database
+    restore** (migration history and tables as before), 1.1.1 then skipped unattended, 1.1.2 installed (block lifted),
+    `-Force` reinstall, `-UnregisterSchedule`. Identity, log path and certificate binding kept every time.
+    Bugs found and fixed: pool stop timeout 60 s < IIS `shutdownTimeLimit` 90 s (rollback failed) → wait limit + 30 s
+    in installer and updater; robocopy skipped files with equal size/time (`/IS /IT /IM`, fallback without `/IM`);
+    `-PackagePath` packages now kept as `packages\<version>`. Follow-up T35g (slow worker process exit).
 - [ ] **T35e – Version and update status in the app** *(deps: T35b)*
   - System settings shows the installed version, last update result (from the updater's state file) and whether a
     newer release exists.
+  - The updater writes a status file the app pool can read (version, policy, schedule, last result, newest release) –
+    `state.json` stays admin-only. Also used by T35f.
+- [ ] **T35f – Turn automatic updates off: server ceiling + Global Admin switch** *(deps: T35e; owner 2026-12-03, ADR-065)*
+  - Server (ceiling, `updater.json`, `-Configure`/`-RegisterSchedule -AutomaticUpdates`): new value `Off` besides
+    `MinorAndPatch`/`PatchOnly`/`CheckOnly`. `CheckOnly`/`Off` → nothing is installed unattended, whatever the app says.
+  - App: Global Admin switch "Automatic updates" on System settings (DB setting, audited). It can only pause/turn off
+    within the server ceiling, never raise it. When the server says no, the switch is disabled with "Turned off on the
+    server – run the updater on the server".
+  - The updater reads the switch from the database (migration account) before an unattended install – the app pool
+    gets no write path to anything the SYSTEM task acts on. Skips → event 1004 with the reason.
+  - Tests: allowed/forbidden (only Global Admin), decision rules (Pester), switch disabled when the ceiling forbids.
+- [ ] **T35g – App pool stop takes up to `shutdownTimeLimit` (90 s)** *(found in T35d)*
+  - In the lab, ANCM logs "Application has shutdown" 1–6 s after `Stop-WebAppPool`, but w3wp only exits when WAS kills
+    it at the 90 s limit (System event 5013) – adds up to 1.5 min downtime per update/recycle. Find what keeps the
+    process alive (foreground thread? sink? Negotiate/LDAP?) – reproduce with a local IIS or a dump of the lingering
+    w3wp. Workaround in place: the installer/updater wait `shutdownTimeLimit + 30 s`.
 
 ## Backlog (future – not scheduled)
 
