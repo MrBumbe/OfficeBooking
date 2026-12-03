@@ -4,8 +4,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using OfficeBooking.Domain.Logging;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Infrastructure.Persistence.PostgreSql;
@@ -168,6 +170,22 @@ public partial class SystemLogTests(PostgresWebApplicationFactory factory)
         var lines = ReadLogFileLines(logDirectory);
         Assert.Contains(lines, l => l.Contains("pending migration", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, l => l.Contains("| ERR |", StringComparison.Ordinal) || l.Contains("| FTL |", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(nameof(RelationalEventId.CommandError))]
+    [InlineData(nameof(RelationalEventId.ConnectionError))]
+    [InlineData(nameof(RelationalEventId.TransactionError))]
+    [InlineData(nameof(CoreEventId.SaveChangesFailed))]
+    [InlineData(nameof(CoreEventId.QueryIterationFailed))]
+    public void EfFailureEvents_AreDebug_TheCallerLogsTheException(string eventName)
+    {
+        // A connection cancelled while the host shuts down (background job) logged ConnectionError at Error (CI, T35g).
+        var eventId = (EventId)(typeof(RelationalEventId).GetField(eventName) ?? typeof(CoreEventId).GetField(eventName))!.GetValue(null)!;
+        var warnings = new DbContextOptionsBuilder().ConfigureAppLogging().Options
+            .FindExtension<Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension>()!.WarningsConfiguration;
+
+        Assert.Equal(LogLevel.Debug, warnings.GetLevel(eventId));
     }
 
     [Fact]

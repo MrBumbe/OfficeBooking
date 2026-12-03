@@ -329,7 +329,8 @@ Lightweight ADRs. Append new decisions at the bottom; never rewrite history – 
   - EF Core's `CommandError`, `SaveChangesFailed` and `QueryIterationFailed` events are downgraded to Debug: EF logs them
     before the caller can handle the exception, which produced Error noise for expected cases (booking overlap,
     provisioning races, migrations-history probe on an empty database – T04 follow-up). Rule: whoever catches an
-    exception logs it; unhandled ones reach the global handler.
+    exception logs it; unhandled ones reach the global handler. 2026-12-03: `ConnectionError` and `TransactionError` too (a background
+    job's connection cancelled during host shutdown logged Error – flaky CI test `MigratingAnEmptyDatabase_LogsNoErrors`).
   - `/Dev/Throw` (Development/Testing, signed-in users) forces an exception for verification.
 - **Consequences:** File log path is relative to the working directory by default – production sets an absolute path
   and gives the app pool write access (T08b/T24). Events logged before the schema exists (migrate at startup on an empty
