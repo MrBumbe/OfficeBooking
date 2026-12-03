@@ -1500,7 +1500,7 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     re-checked at send time, retries like ADR-056 (`holiday_reminder_deliveries`).
 
 ## ADR-064 – Automatic server updates from GitHub Releases (T35)
-- **Date:** 2026-12-03 · **Status:** Accepted (T35a implemented 2026-12-03; T35b–e pending)
+- **Date:** 2026-12-03 · **Status:** Accepted (T35a + T35b implemented 2026-12-03; T35c–e pending)
 - **Context:** Updating a server meant building a package on a developer machine, copying it to the server, taking a
   database backup by hand, running the installer and checking the result (DEPLOYMENT.md §7). The owner wants updates to
   need as little hands-on work by a server admin as possible, for every organization that runs the app.
@@ -1524,7 +1524,11 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     database (drop + recreate schema `public` and restore the dump in **one** transaction) and the previous `app\`,
     start, check health, report. After a successful update the updater replaces itself with the package's copy. Log file
     per run, Windows event log entries, `state.json` with the last result. The installer reuses the existing
-    certificate binding when no thumbprint is given (renewed certificates are picked up by re-running `-Configure`).
+    certificate binding when no thumbprint is given, keeps an existing gMSA app pool identity when `-AppPoolIdentity`
+    is not given (`ApplicationPoolIdentity` switches back) and keeps a configured log path – before T35b a plain re-run
+    switched a gMSA back to ApplicationPoolIdentity and reset the log path. The database is restored only when the
+    migration history changed (or the migration bundle failed), so a failed start keeps its log entries. The release
+    repository comes from `repository=` in `version.txt` (written by the package script) – nothing is hard-coded.
   - **Unattended updates (T35c).** A scheduled task (SYSTEM, daily maintenance time) runs the updater; by default it
     installs **minor and patch** releases automatically, a new **major** only when an admin runs the updater by hand;
     pre-releases never automatically.

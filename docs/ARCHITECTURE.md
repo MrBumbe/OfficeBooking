@@ -49,6 +49,8 @@ deploy/
   docker-compose.dev.yml       # local PostgreSQL for development
   New-OfficeBookingPackage.ps1 # build: publish + migration bundle -> artifacts/package.zip (ADR-028)
   Install-OfficeBooking.ps1    # server: IIS site/app pool/ACLs/settings/migrations, idempotent (ADR-028)
+  Update-OfficeBooking.ps1     # server: update from GitHub Releases, backup, rollback (ADR-064)
+  tests/                       # Pester tests of the updater's helpers
 scripts/                       # dev helper scripts (PowerShell)
 .github/workflows/             # ci.yml (build + all tests), release.yml (tag vX.Y.Z -> GitHub Release, ADR-064)
 docs/                          # this documentation

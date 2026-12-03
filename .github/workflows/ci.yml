@@ -32,3 +32,25 @@ jobs:
 
       - name: Test
         run: dotnet test OfficeBooking.sln -c Release --no-build
+
+  # Server scripts run in Windows PowerShell 5.1: parse them there and run the updater's unit tests (in-box Pester 3.4).
+  deploy-scripts:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Parse and test deploy scripts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in Get-ChildItem deploy -Filter *.ps1 -Recurse) {
+            $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { $errors | ForEach-Object { Write-Host "$($file.Name):$($_.Extent.StartLineNumber) $($_.Message)" }; exit 1 }
+          }
+          Import-Module Pester -RequiredVersion 3.4.0
+          $result = Invoke-Pester deploy/tests -PassThru
+          if ($result.FailedCount -gt 0 -or $result.TotalCount -eq 0) { exit 1 }

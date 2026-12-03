@@ -20,7 +20,8 @@ Built for companies with one or many offices, running on your own Windows Server
 - **Single sign-on** – Windows Authentication against Active Directory; roles from AD groups.
 - **Insight for managers** – occupancy dashboard, team attendance and a monthly report as PDF/CSV or e-mail.
 - **Your brand** – set your own app name and logo; used in the header, browser tab, reports and e-mails.
-- **Built for IT** – audit trail, system log viewer, retention rules and a scripted IIS install.
+- **Built for IT** – audit trail, system log viewer, retention rules, a scripted IIS install and one-command updates
+  from GitHub Releases with automatic backup and rollback.
 
 ## A closer look
 
@@ -74,7 +75,7 @@ No external services or CDNs – everything runs inside your network.
 | I want to… | Read |
 |------------|------|
 | Run it locally and contribute | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
-| Install it on a server (IIS + AD) | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| Install it on a server (IIS + AD) and keep it updated | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | Understand the design | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) |
 | Review security | [docs/SECURITY.md](docs/SECURITY.md) |
 | Look at the database | [docs/DATABASE.md](docs/DATABASE.md) |

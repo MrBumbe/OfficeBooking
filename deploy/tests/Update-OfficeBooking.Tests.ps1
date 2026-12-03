@@ -1,0 +1,207 @@
+# Unit tests for the pure helpers of deploy/Update-OfficeBooking.ps1 (ADR-064).
+# Windows PowerShell 5.1 with its built-in Pester 3.4 (syntax also works with Pester 4/5):
+#   powershell -NoProfile -Command "Invoke-Pester deploy/tests"
+# The server flow (IIS, pg_dump, rollback) is verified in the lab (TODO T35d).
+
+$scriptPath = Join-Path $PSScriptRoot '..\Update-OfficeBooking.ps1'
+. $scriptPath -LoadFunctionsOnly
+
+Describe 'ConvertTo-SemVer' {
+    It 'parses a release, a pre-release, a leading v and build metadata' {
+        (ConvertTo-SemVer '1.4.0').Text | Should Be '1.4.0'
+        (ConvertTo-SemVer 'v2.0.1').Major | Should Be 2
+        (ConvertTo-SemVer '1.5.0-rc.1').Pre | Should Be 'rc.1'
+        (ConvertTo-SemVer '1.5.0-rc.1+abc123').Text | Should Be '1.5.0-rc.1'
+        (ConvertTo-SemVer '0.0.0-dev').Text | Should Be '0.0.0-dev'
+    }
+    It 'rejects text that is not a version' {
+        ConvertTo-SemVer '1.4' | Should BeNullOrEmpty
+        ConvertTo-SemVer 'latest' | Should BeNullOrEmpty
+        ConvertTo-SemVer '' | Should BeNullOrEmpty
+    }
+}
+
+Describe 'Compare-SemVer' {
+    It 'orders numbers numerically, not as text' {
+        Compare-SemVer '1.10.0' '1.9.0' | Should Be 1
+        Compare-SemVer '1.9.9' '2.0.0' | Should Be -1
+        Compare-SemVer '1.4.0' 'v1.4.0' | Should Be 0
+    }
+    It 'puts a pre-release below its release and orders pre-releases' {
+        Compare-SemVer '1.5.0-rc.1' '1.5.0' | Should Be -1
+        Compare-SemVer '1.5.0-rc.2' '1.5.0-rc.10' | Should Be -1
+        Compare-SemVer '1.5.0-alpha' '1.5.0-alpha.1' | Should Be -1
+        Compare-SemVer '1.5.0-beta' '1.5.0-alpha.9' | Should Be 1
+        Compare-SemVer '1.5.0-1' '1.5.0-alpha' | Should Be -1
+    }
+    It 'treats a local dev build and an old installation as older than every release' {
+        Compare-SemVer '0.0.1' '0.0.0-dev' | Should Be 1
+        Compare-SemVer '1.0.0' '0.0.0' | Should Be 1
+    }
+    It 'throws for an invalid version' {
+        { Compare-SemVer 'x' '1.0.0' } | Should Throw
+    }
+}
+
+Describe 'ConvertFrom-KeyValueText' {
+    It 'reads version.txt with LF or CRLF and lower-cases keys' {
+        $kv = ConvertFrom-KeyValueText "version=1.4.0`r`ncommit=abc1234`nBuilt=2026-12-03T07:27:32Z`nrepository=owner/OfficeBooking`n"
+        $kv['version'] | Should Be '1.4.0'
+        $kv['commit'] | Should Be 'abc1234'
+        $kv['built'] | Should Be '2026-12-03T07:27:32Z'
+        $kv['repository'] | Should Be 'owner/OfficeBooking'
+    }
+    It 'returns no version for a package from before versioning' {
+        (ConvertFrom-KeyValueText "commit=abc`nbuilt=x")['version'] | Should BeNullOrEmpty
+    }
+}
+
+Describe 'ConvertFrom-ConnectionString' {
+    It 'reads the installer''s connection string incl. a quoted password with ; and doubled quotes' {
+        $cs = ConvertFrom-ConnectionString "Host=db01.company.example;Port=5433;Database=officebooking;Username=officebooking_app;Password='a;b''c=d';SSL Mode=VerifyFull;Application Name=OfficeBooking"
+        $cs['host'] | Should Be 'db01.company.example'
+        $cs['port'] | Should Be '5433'
+        $cs['database'] | Should Be 'officebooking'
+        $cs['password'] | Should Be "a;b'c=d"
+        $cs['sslmode'] | Should Be 'VerifyFull'
+        $cs['applicationname'] | Should Be 'OfficeBooking'
+    }
+    It 'accepts spaces around keys and values and a missing trailing part' {
+        $cs = ConvertFrom-ConnectionString ' Host = db ; Database = ob '
+        $cs['host'] | Should Be 'db'
+        $cs['database'] | Should Be 'ob'
+        $cs.ContainsKey('port') | Should Be $false
+    }
+}
+
+Describe 'SSL mode names' {
+    It 'maps Npgsql names to libpq names' {
+        ConvertTo-LibpqSslMode 'VerifyFull' | Should Be 'verify-full'
+        ConvertTo-LibpqSslMode 'VerifyCA' | Should Be 'verify-ca'
+        ConvertTo-LibpqSslMode 'Require' | Should Be 'require'
+        ConvertTo-LibpqSslMode 'disable' | Should Be 'disable'
+    }
+    It 'maps any spelling to the installer''s names' {
+        ConvertTo-NpgsqlSslMode 'verify-full' | Should Be 'VerifyFull'
+        ConvertTo-NpgsqlSslMode 'VERIFYCA' | Should Be 'VerifyCA'
+        ConvertTo-NpgsqlSslMode 'prefer' | Should Be 'Prefer'
+    }
+    It 'throws for an unknown mode' {
+        { ConvertTo-LibpqSslMode 'sometimes' } | Should Throw
+        { ConvertTo-NpgsqlSslMode 'sometimes' } | Should Throw
+    }
+}
+
+Describe 'Get-ExpectedSha256' {
+    $hash = 'A' * 64
+    It 'reads the sha256sum format written by the release workflow' {
+        Get-ExpectedSha256 "$hash  OfficeBooking-1.4.0.zip`n" 'OfficeBooking-1.4.0.zip' | Should Be ('a' * 64)
+    }
+    It 'accepts the binary marker and a bare hash' {
+        Get-ExpectedSha256 "$hash *OfficeBooking-1.4.0.zip" 'OfficeBooking-1.4.0.zip' | Should Be ('a' * 64)
+        Get-ExpectedSha256 $hash 'OfficeBooking-1.4.0.zip' | Should Be ('a' * 64)
+    }
+    It 'refuses a checksum for another file and a malformed file' {
+        { Get-ExpectedSha256 "$hash  OfficeBooking-1.3.0.zip" 'OfficeBooking-1.4.0.zip' } | Should Throw
+        { Get-ExpectedSha256 'not a hash' 'OfficeBooking-1.4.0.zip' } | Should Throw
+    }
+}
+
+Describe 'Get-ReleasePackageInfo' {
+    function New-Release([string] $Tag, [string[]] $AssetNames) {
+        [pscustomobject]@{
+            tag_name = $Tag; html_url = "https://github.com/owner/OfficeBooking/releases/tag/$Tag"; prerelease = $false
+            assets = @($AssetNames | ForEach-Object { [pscustomobject]@{ name = $_; browser_download_url = "https://github.com/dl/$_" } })
+        }
+    }
+    It 'finds the zip and its checksum for the tag''s version' {
+        $info = Get-ReleasePackageInfo (New-Release 'v1.4.0' @('OfficeBooking-1.4.0.zip', 'OfficeBooking-1.4.0.zip.sha256', 'other.txt'))
+        $info.Version | Should Be '1.4.0'
+        $info.Tag | Should Be 'v1.4.0'
+        $info.ZipUrl | Should Be 'https://github.com/dl/OfficeBooking-1.4.0.zip'
+        $info.ShaUrl | Should Be 'https://github.com/dl/OfficeBooking-1.4.0.zip.sha256'
+    }
+    It 'refuses a release without checksum, with a zip of another version, or with a non-version tag' {
+        { Get-ReleasePackageInfo (New-Release 'v1.4.0' @('OfficeBooking-1.4.0.zip')) } | Should Throw
+        { Get-ReleasePackageInfo (New-Release 'v1.4.0' @('OfficeBooking-1.3.0.zip', 'OfficeBooking-1.3.0.zip.sha256')) } | Should Throw
+        { Get-ReleasePackageInfo (New-Release 'nightly' @('OfficeBooking-1.4.0.zip', 'OfficeBooking-1.4.0.zip.sha256')) } | Should Throw
+    }
+}
+
+Describe 'ConvertTo-PemBundle' {
+    It 'writes each certificate as a PEM block with 64-character lines' {
+        $certs = @(Get-ChildItem Cert:\LocalMachine\Root | Select-Object -First 2)
+        $pem = ConvertTo-PemBundle $certs
+        ([regex]::Matches($pem, '-----BEGIN CERTIFICATE-----')).Count | Should Be $certs.Count
+        ([regex]::Matches($pem, '-----END CERTIFICATE-----')).Count | Should Be $certs.Count
+        $longest = ($pem -split "`n" | Where-Object { $_ -notlike '-----*' } | Measure-Object -Property Length -Maximum).Maximum
+        $longest | Should Be 64
+        $first = [regex]::Match($pem, '(?s)-----BEGIN CERTIFICATE-----\n(.+?)-----END').Groups[1].Value -replace '\s', ''
+        [Convert]::ToBase64String($certs[0].RawData) | Should Be $first
+    }
+}
+
+Describe 'Machine secret (DPAPI)' {
+    It 'round-trips a password and does not store it readable' {
+        $plain = "p@ss;w'ord-" + [guid]::NewGuid()
+        $protected = Protect-MachineSecret (ConvertTo-SecureString $plain -AsPlainText -Force)
+        $protected | Should Not Match ([regex]::Escape($plain))
+        [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($protected)) | Should Not Match ([regex]::Escape($plain))
+        ConvertTo-PlainText (Unprotect-MachineSecret $protected) | Should Be $plain
+    }
+    It 'fails for a tampered secret' {
+        $protected = Protect-MachineSecret (ConvertTo-SecureString 'secret' -AsPlainText -Force)
+        $bytes = [Convert]::FromBase64String($protected)
+        $bytes[$bytes.Length - 1] = $bytes[$bytes.Length - 1] -bxor 0xFF
+        { Unprotect-MachineSecret ([Convert]::ToBase64String($bytes)) } | Should Throw
+    }
+}
+
+Describe 'Invoke-Native' {
+    It 'does not stop on stderr output (PostgreSQL notices) and returns all lines' {
+        $out = Invoke-Native "$env:windir\System32\cmd.exe" @('/c', 'echo out & echo notice 1>&2 & exit 0')
+        ($out -join '|') | Should Match 'out'
+        ($out -join '|') | Should Match 'notice'
+    }
+    It 'throws with the exit code and the last lines on failure' {
+        { Invoke-Native "$env:windir\System32\cmd.exe" @('/c', 'echo boom 1>&2 & exit 3') } | Should Throw 'cmd.exe failed (3): boom'
+    }
+    It 'returns the output on failure with -AllowFailure' {
+        Invoke-Native "$env:windir\System32\cmd.exe" @('/c', 'echo x & exit 1') -AllowFailure | Should Be 'x '
+    }
+}
+
+Describe 'Invoke-Pg' {
+    $paths = [pscustomobject]@{ RootCerts = Join-Path $TestDrive 'roots.pem' }
+    function New-Db([string] $SslMode) {
+        [pscustomobject]@{
+            Bin = 'C:\pg\bin'; Password = (ConvertTo-SecureString "pw'with;chars" -AsPlainText -Force)
+            Env = [ordered]@{ PGHOST = 'db01.company.example'; PGPORT = '5432'; PGDATABASE = 'officebooking'; PGUSER = 'officebooking'; PGSSLMODE = $SslMode }
+        }
+    }
+
+    It 'passes the connection and the password through the environment only while the tool runs' {
+        $env:PGPASSWORD = 'outer'
+        Mock Invoke-Native {
+            $script:seen = @{ File = $FilePath; Args = $Arguments; Host = $env:PGHOST; Password = $env:PGPASSWORD; Root = $env:PGSSLROOTCERT }
+            return 'ok'
+        }
+        Invoke-Pg (New-Db 'require') 'psql.exe' @('-c', 'select 1') $paths | Should Be 'ok'
+        $script:seen.File | Should Be 'C:\pg\bin\psql.exe'
+        ($script:seen.Args -join ' ') | Should Be '-c select 1'
+        $script:seen.Host | Should Be 'db01.company.example'
+        $script:seen.Password | Should Be "pw'with;chars"
+        $script:seen.Root | Should BeNullOrEmpty
+        $env:PGPASSWORD | Should Be 'outer'
+        $env:PGHOST | Should BeNullOrEmpty
+        Remove-Item Env:\PGPASSWORD
+    }
+    It 'writes the trusted roots for verify-full and restores the environment after a failure' {
+        Mock Invoke-Native { $script:root = $env:PGSSLROOTCERT; throw 'connection refused' }
+        { Invoke-Pg (New-Db 'verify-full') 'psql.exe' @('-c', 'select 1') $paths } | Should Throw 'connection refused'
+        $script:root | Should Be $paths.RootCerts
+        (Get-Content -Raw $paths.RootCerts) | Should Match 'BEGIN CERTIFICATE'
+        $env:PGPASSWORD | Should BeNullOrEmpty
+        $env:PGSSLROOTCERT | Should BeNullOrEmpty
+    }
+}

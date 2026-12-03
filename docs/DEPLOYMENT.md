@@ -19,6 +19,7 @@ Scripts (in `deploy/` and in the installation package):
 | `New-OfficeBookingDatabase.sql` | DBA, once, `psql` as superuser | Database, owner (migration) role, DML-only app role, privileges |
 | `New-OfficeBookingPackage.ps1` | Release workflow / build machine (repository) | `OfficeBooking-X.Y.Z.zip` (GitHub Releases) or `artifacts/package.zip`: published app (publish profile `IIS`), migration bundle `efbundle.exe`, scripts |
 | `Install-OfficeBooking.ps1` | IIS server, administrator, Windows PowerShell 5.1 | Install **and** update: certificate, folders, app pool, settings file, ACLs, files, migrations, site, health check |
+| `Update-OfficeBooking.ps1` | IIS server, administrator, Windows PowerShell 5.1 | Updates from GitHub Releases: download + SHA256, database backup, installer, health check, automatic rollback ([§7](#7-updates)) |
 | `appsettings.Email.example.json` | Optional | Template for the monthly report e-mail ([below](#12-monthly-report-e-mail-smtp)) |
 
 The installer is idempotent – run it again for every update or setting change. Its full help:
@@ -42,7 +43,8 @@ The installer is idempotent – run it again for every update or setting change.
 - A TLS certificate for the host name (SAN must contain it), as PFX file or already in `LocalMachine\My`.
   The installer refuses a certificate that does not cover the host name.
 - A DNS record `booking.company.example` → the IIS server.
-- Outbound: TCP to PostgreSQL (5432), LDAP to the domain controllers, optionally SMTP.
+- Outbound: TCP to PostgreSQL (5432), LDAP to the domain controllers, optionally SMTP; for the updater HTTPS to
+  GitHub and the PostgreSQL client tools ([§7](#7-updates)).
 
 **PostgreSQL**
 
@@ -171,6 +173,8 @@ per site in `applicationHost.config` – not in the app's `web.config` (ADR-028)
 **Hosting:** in-process in `w3wp.exe` (ASP.NET Core Module V2); `stdoutLogEnabled` stays off – the app writes its own
 log files to `data\logs` and to the database.
 
+**Next:** set up the updater ([§7](#7-updates)) – later versions are then installed with one command.
+
 ## 6. First run
 
 1. **Reference data** is created automatically shortly after the first start: the **global default booking policy**
@@ -197,27 +201,117 @@ log files to `data\logs` and to the database.
 
 ## 7. Updates
 
+Updates come as releases of the repository (`OfficeBooking-X.Y.Z.zip`, [§4](#4-get-the-installation-package)) and are
+installed by **`Update-OfficeBooking.ps1`** (in every package, ADR-064). It takes a database backup, installs, checks
+the result and rolls back by itself if the new version does not come up.
+
+### Set up the updater (once)
+
+Requirements on the IIS server:
+
+- **PostgreSQL client tools** (`pg_dump`, `pg_restore`, `psql`) of the server's major version or newer – e.g. the
+  "Command Line Tools" component of the PostgreSQL Windows installer (found under `C:\Program Files\PostgreSQL\<n>\bin`).
+- Outbound HTTPS to `api.github.com`, `github.com` and `objects.githubusercontent.com` (directly or through a proxy) –
+  or copy packages by hand (`-PackagePath`, below).
+- The migration (owner) account must own schema `public` (it does after `New-OfficeBookingDatabase.sql`).
+
+From the unpacked package, in an elevated Windows PowerShell 5.1:
+
+```powershell
+.\Update-OfficeBooking.ps1 -Configure
+    # optional: -MigrationDatabaseUser officebooking  -PgBinDirectory 'C:\Program Files\PostgreSQL\17\bin'
+    #           -BackupDirectory D:\OfficeBookingBackups  -BackupRetention 5  -Proxy http://proxy.company.example:8080
+```
+
+It finds the site, host name and database in the existing installation, asks once for the **migration account's
+password**, tests the connection, pg_dump's version and the schema owner, and stores everything in
+`C:\inetpub\OfficeBooking\updater` – a folder that only administrators and SYSTEM can read (not the app pool):
+
+| File | Content |
+|------|---------|
+| `updater.json` | Settings (no secrets). Run `-Configure` again with a parameter to change one. |
+| `migration.secret` | The migration password, encrypted with DPAPI for this machine. Needed because updates run the migrations; change it with `-Configure -MigrationDatabasePassword (Read-Host -AsSecureString)`. |
+| `Update-OfficeBooking.ps1` | The updater itself – run it from here; it replaces itself with each new version. |
+| `backups\`, `logs\`, `packages\`, `state.json` | Database backups (newest 5 kept), one log per run, the installed and the previous package, the last result. |
+
+### Update
+
+```powershell
+C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -CheckOnly   # installed vs. newest version
+C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1              # update (asks first; -Yes does not)
+C:\inetpub\OfficeBooking\updater\Update-OfficeBooking.ps1 -Status      # installed version, last result, backups
+```
+
+Without internet: copy `OfficeBooking-X.Y.Z.zip` **and** its `.sha256` to the server and run
+`...\Update-OfficeBooking.ps1 -PackagePath D:\OfficeBooking-X.Y.Z.zip`. A specific release: `-Version X.Y.Z`.
+
+A run:
+
+1. Finds the newest release (not drafts or pre-releases); nothing to do when it is not newer than the installed version
+   (`app\version.txt`). Downgrades are refused. A new **major** version gets a warning – read its release notes.
+2. Downloads the zip, checks its SHA256, unpacks it.
+3. Pre-flight (nothing has changed yet): database reachable with the migration account, pg_dump new enough, free disk
+   space for the backup.
+4. Stops the app pool, takes a `pg_dump` backup (custom format; the app is stopped, so it is consistent) and copies the
+   current `app` folder.
+5. Runs the **new** package's `Install-OfficeBooking.ps1` with the stored settings (files, migrations, start,
+   `/health`). Certificate, app pool identity (gMSA), log path, admin groups and the app's connection string are kept.
+6. **On failure it rolls back by itself:** if the migration history changed, the database is restored from the backup
+   (schema `public` dropped and recreated and the backup restored in **one** transaction), the previous `app` folder is
+   copied back and started, and `/health` is checked again.
+
+The site is down from step 4 to the end of step 5 – usually a few minutes (backup + migrations). Every run writes
+`updater\logs\update-<time>.log` and entries in the Windows **Application** event log, source `OfficeBooking Updater`:
+
+| Event ID | Level | Meaning |
+|----------|-------|---------|
+| 1000 / 1001 | Information | Update started / finished |
+| 1003 | Information | A newer version is available (`-CheckOnly`) |
+| 2001 | Error | Update failed and was rolled back – the previous version runs |
+| 2002 | Error | Update failed **and** the rollback failed – manual action (below) |
+| 2003 | Error | Update failed before anything was changed |
+
+Exit codes: `0` done / nothing to do, `1` failed (unchanged or rolled back), `2` rollback failed.
+
+**Manual rollback** (exit code 2, or a release that starts but misbehaves): stop the app pool; restore the backup the
+log names (`updater\backups\officebooking-<old version>-<time>.dump`) as the migration account, in one transaction
+(`-1`):
+
+```powershell
+$bin = 'C:\Program Files\PostgreSQL\17\bin'
+& "$bin\pg_restore.exe" -f restore.sql <backup.dump>
+"DROP SCHEMA public CASCADE; CREATE SCHEMA public; COMMENT ON SCHEMA public IS 'standard public schema';" | Set-Content reset.sql
+& "$bin\psql.exe" -h db01.company.example -U officebooking -d officebooking -1 -v ON_ERROR_STOP=1 -f reset.sql -f restore.sql
+```
+
+then run `Install-OfficeBooking.ps1 -SkipMigrations` from the previous package (`updater\packages\<old version>`), or
+copy `updater\previous-app` back to `app` and start the app pool.
+
+### Without the updater
+
 1. Back up the database (`pg_dump -Fc -f officebooking-before-<version>.dump …`).
-2. Build a new package, copy and unzip it into a new staging folder on the server.
-3. Run the installer again with the host name, the database host and both database users (it asks only for the
-   migration password; the app connection string and admin settings are kept unless you give new values):
+2. Copy and unzip the new package into a new staging folder on the server.
+3. Run the installer again with the database host and the migration user (it asks only for the migration password;
+   certificate, app pool identity, log path, the app connection string and admin settings are kept unless you give
+   new values):
 
    ```powershell
-   .\Install-OfficeBooking.ps1 -HostName booking.company.example -CertificateThumbprint <thumbprint> `
-       -DatabaseHost db01.company.example -MigrationDatabaseUser officebooking
+   .\Install-OfficeBooking.ps1 -HostName booking.company.example -DatabaseHost db01.company.example -MigrationDatabaseUser officebooking
    ```
 
-   The site is down while the app pool is stopped (file copy + migrations, usually under a minute). Users see IIS's
-   503 page meanwhile.
 4. Check `/health`, sign in, look at **Admin → System logs**.
 
 **Rollback:** migrations are not reversed automatically. Restore the database dump taken in step 1 and run the
 installer from the previous package with `-SkipMigrations`.
 
-**Changing a setting** (admin groups, database password, log path, gMSA): run the installer with only the changed
-parameter (plus `-HostName` and `-CertificateThumbprint`, and `-SkipMigrations` if you do not want to migrate).
-Rotating the app's database password: `ALTER ROLE officebooking_app PASSWORD …` (or `\password`) on the database,
-then re-run the installer with `-DatabaseHost` and `-AppDatabaseUser` – it asks for the new password.
+### Changing a setting
+
+Admin groups, database password, log path, gMSA: run the installer with only the changed parameter (plus `-HostName`,
+and `-SkipMigrations` if you do not want to migrate). `-AppPoolIdentity ApplicationPoolIdentity` switches from a gMSA
+back to the built-in identity. A renewed certificate: `-CertificateThumbprint <new>` (or `-PfxPath`) once; later runs
+keep the bound certificate. Rotating the app's database password: `ALTER ROLE officebooking_app PASSWORD …` (or
+`\password`) on the database, then re-run the installer with `-DatabaseHost` and `-AppDatabaseUser` – it asks for the
+new password. Rotating the **migration** password: also `-Configure -MigrationDatabasePassword …` for the updater.
 
 ## 8. Protecting the configuration
 

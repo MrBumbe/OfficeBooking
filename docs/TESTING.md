@@ -103,6 +103,15 @@ dotnet test --filter "Category!=Integration&Category!=E2E"  # fast unit tests on
 dotnet test --filter "Category!=E2E"          # everything except the browser tests
 ```
 
+Server scripts (`deploy/*.ps1`, Windows PowerShell 5.1): unit tests of the updater's helpers with the in-box Pester 3.4
+(also run by CI on Windows, which first parses every deploy script):
+
+```powershell
+powershell -NoProfile -Command "Invoke-Pester deploy/tests"
+```
+
+The server flow itself (IIS, pg_dump, rollback) needs a real server – lab check (TODO T35d).
+
 Authentication in tests: integration and E2E tests run in the `Testing` environment with `DevImpersonation` enabled
 (see SECURITY.md §2) and `DevImpersonation:DefaultUser = DOMAIN\test.user1`, so every client is signed in as that seeded
 user. Switch user per client with the header `X-Dev-Impersonate: DOMAIN\test.globaladmin`. To simulate a real Windows

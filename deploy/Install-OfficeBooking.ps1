@@ -6,12 +6,15 @@
     Idempotent: creates what is missing, updates the app, never touches IIS sites, app pools, certificate
     bindings or folders other than the ones named by the parameters.
 
-      1. Certificate     imports -PfxPath into LocalMachine\My (or uses -CertificateThumbprint)
+      1. Certificate     imports -PfxPath into LocalMachine\My (or uses -CertificateThumbprint; neither = keep the
+                         certificate already bound to <HostName>:<Port>)
       2. Folders         <InstallRoot>\app (binaries), \config (server settings), \data\logs (log files)
       3. App pool        No Managed Code, ApplicationPoolIdentity or a gMSA (-AppPoolIdentity),
-                         OFFICEBOOKING_SETTINGS_FILE environment variable
+                         OFFICEBOOKING_SETTINGS_FILE environment variable. Without -AppPoolIdentity an existing gMSA
+                         is kept (-AppPoolIdentity ApplicationPoolIdentity switches back).
       4. Settings        <InstallRoot>\config\appsettings.Server.json - connection string, Global Admin AD groups,
-                         bootstrap admins, log path (ADR-025, ADR-028). Asks for the Global Admin group(s) when they
+                         bootstrap admins, log path (ADR-025, ADR-028; without -LogDirectory the configured path is
+                         kept). Asks for the Global Admin group(s) when they
                          are neither given nor already configured. Values not given are kept from the existing file.
       5. ACLs            app: administrators/SYSTEM full, app pool read; config: same (read only for the app pool);
                          logs: administrators/SYSTEM full, app pool modify (nobody else can read the logs)
@@ -23,7 +26,8 @@
                          with a gMSA, Kerberos tickets are decrypted with the gMSA (useAppPoolCredentials)
       9. Start + check   starts app pool and site, GET https://<HostName>/health must return 200
 
-    The migration password is only used for step 7 and is not stored. The app connects with the DML-only account.
+    The migration password is only used for step 7 and is not stored by this script. The app connects with the
+    DML-only account. Updates: Update-OfficeBooking.ps1 runs this script from each new package (ADR-064).
 
 .EXAMPLE
     .\Install-OfficeBooking.ps1 -HostName officebooking.company.example -PfxPath .\officebooking.pfx `
@@ -45,8 +49,9 @@ param(
     [string] $AppPoolName,
     [string] $InstallRoot,
     [int] $Port = 443,
-    # Empty = ApplicationPoolIdentity (IIS AppPool\<pool>, computer account on the network). Or a gMSA 'DOMAIN\name$'.
-    [ValidatePattern('^$|^[^\\]+\\[^\\]+\$$')]
+    # Not given = keep the current identity (new pool: ApplicationPoolIdentity). A gMSA 'DOMAIN\name$', or
+    # 'ApplicationPoolIdentity' (IIS AppPool\<pool>, the computer account on the network).
+    [ValidatePattern('^$|^ApplicationPoolIdentity$|^[^\\]+\\[^\\]+\$$')]
     [string] $AppPoolIdentity,
     [string] $PackagePath = $PSScriptRoot,
 
@@ -83,13 +88,11 @@ Set-StrictMode -Version Latest
 
 if (-not $AppPoolName) { $AppPoolName = $SiteName }
 if (-not $InstallRoot) { $InstallRoot = Join-Path $env:SystemDrive "inetpub\$SiteName" }
-if (-not $LogDirectory) { $LogDirectory = Join-Path $InstallRoot 'data\logs' }
 
 $AppDirectory = Join-Path $InstallRoot 'app'
 $ConfigDirectory = Join-Path $InstallRoot 'config'
 $DataDirectory = Join-Path $InstallRoot 'data'
 $SettingsFile = Join-Path $ConfigDirectory 'appsettings.Server.json'
-$PoolIdentity = if ($AppPoolIdentity) { $AppPoolIdentity } else { "IIS AppPool\$AppPoolName" }
 $Administrators = '*S-1-5-32-544'
 $System = '*S-1-5-18'
 
@@ -156,6 +159,14 @@ $conflict = Get-WebBinding | Where-Object {
 }
 if ($conflict) { throw "Binding https *:${Port}:$HostName belongs to another site ($($conflict.ItemXPath))." }
 
+$existing = $null
+if (Test-Path $SettingsFile) { $existing = Get-Content -Raw $SettingsFile | ConvertFrom-Json }
+if (-not $LogDirectory) {
+    # Keep a log path chosen at installation; default <InstallRoot>\data\logs.
+    $existingLogFile = [string](Get-JsonValue $existing 'Serilog', 'WriteTo', 'File', 'Args', 'path')
+    $LogDirectory = if ($existingLogFile) { Split-Path $existingLogFile -Parent } else { Join-Path $InstallRoot 'data\logs' }
+}
+
 # --- 1. Certificate -----------------------------------------------------------------------------------------------
 Write-Step 'Certificate'
 if ($PfxPath) {
@@ -163,7 +174,12 @@ if ($PfxPath) {
     $imported = Import-PfxCertificate -FilePath $PfxPath -CertStoreLocation Cert:\LocalMachine\My -Password $pfxSecret
     $CertificateThumbprint = ($imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1).Thumbprint
 }
-if (-not $CertificateThumbprint) { throw 'Give -CertificateThumbprint or -PfxPath.' }
+if (-not $CertificateThumbprint) {
+    # Update: keep the certificate already bound to hostname:port (e.g. renewed and re-bound by the admin).
+    $bound = & netsh.exe http show sslcert hostnameport="${HostName}:$Port" 2>&1 | Out-String
+    if ($bound -match 'Certificate Hash\s+:\s+([0-9a-fA-F]+)') { $CertificateThumbprint = $Matches[1].ToUpperInvariant() }
+}
+if (-not $CertificateThumbprint) { throw 'Give -CertificateThumbprint or -PfxPath (no certificate is bound to this host name yet).' }
 $certificate = Get-Item "Cert:\LocalMachine\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
 if (-not $certificate -or -not $certificate.HasPrivateKey) { throw "Certificate $CertificateThumbprint with private key not found in LocalMachine\My." }
 $dnsNames = @($certificate.DnsNameList | ForEach-Object { $_.Unicode })
@@ -184,6 +200,11 @@ if (-not (Test-Path "IIS:\AppPools\$AppPoolName")) {
 $poolPath = "IIS:\AppPools\$AppPoolName"
 $previousModel = Get-ItemProperty $poolPath -Name processModel
 $previousIdentity = if ($previousModel.identityType -eq 'SpecificUser') { $previousModel.userName } else { "IIS AppPool\$AppPoolName" }
+if (-not $PSBoundParameters.ContainsKey('AppPoolIdentity') -and $previousModel.identityType -eq 'SpecificUser' -and $previousModel.userName -like '*$') {
+    $AppPoolIdentity = $previousModel.userName   # an update keeps the gMSA
+}
+if ($AppPoolIdentity -eq 'ApplicationPoolIdentity') { $AppPoolIdentity = '' }
+$PoolIdentity = if ($AppPoolIdentity) { $AppPoolIdentity } else { "IIS AppPool\$AppPoolName" }
 Set-ItemProperty $poolPath -Name managedRuntimeVersion -Value ''
 if ($AppPoolIdentity) {
     # gMSA: no password is stored; Windows fetches it from AD. The account must be installed on this server.
@@ -206,8 +227,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Setting the app pool environment variable fail
 
 # --- 4. Server settings -------------------------------------------------------------------------------------------
 Write-Step "Server settings $SettingsFile"
-$existing = $null
-if (Test-Path $SettingsFile) { $existing = Get-Content -Raw $SettingsFile | ConvertFrom-Json }
 
 $connectionString = Get-JsonValue $existing 'ConnectionStrings', 'OfficeBooking'
 if ($DatabaseHost -and $AppDatabaseUser) {

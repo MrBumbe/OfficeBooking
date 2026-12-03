@@ -757,19 +757,30 @@ backup, install, health check and rollback included. ADR-064.
     workflows pass `actionlint`, the full test suite passes in a Linux .NET 10 container (228 + 274 + 715 + 10 E2E with
     Chromium). Not yet run on GitHub – the first tag push is the real test (owner).
   - Follow-up: protect `main` and `v*` tags with a ruleset on GitHub (owner, SECURITY.md §9).
-- [~] **T35b – Server updater `Update-OfficeBooking.ps1`** *(deps: T35a)*
+- [x] **T35b – Server updater `Update-OfficeBooking.ps1`** *(deps: T35a)*
   - One-time `-Configure`: stores the non-secret install parameters (`<InstallRoot>\updater\updater.json`) and the
     migration password encrypted with DPAPI (folder readable by administrators/SYSTEM only – not by the app pool).
   - Run: check the latest release (or `-PackagePath` zip for servers without internet) → download + verify SHA256 →
     stop app pool → `pg_dump` backup (retention) → snapshot `app\` → the **new** package's installer → health check.
     On failure: restore database + previous app automatically, report. Self-updates from the new package. Log file +
     Windows event log. The installer reuses the existing certificate binding when no thumbprint is given.
+  - Done 2026-12-03 (ADR-064, DEPLOYMENT.md §7 rewritten): `-Configure` / update / `-CheckOnly` / `-Status` /
+    `-PackagePath` / `-Version`, lock against parallel runs, exit codes 0/1/2, event IDs 1000–2003. Installer fixes
+    found on the way: a re-run kept neither a gMSA identity nor a custom log path – both are kept now.
+    `repository=` in `version.txt` (no hard-coded repository). Pester tests `deploy/tests` (26, in-box Pester 3.4) +
+    CI job on Windows (parse all deploy scripts + Pester).
+  - Verified: the backup → simulated migration → one-transaction restore SQL against PostgreSQL 17 with the production
+    role model (non-superuser owner + DML role): schema, ACLs, default privileges, extension and data identical
+    afterwards, the app role can write. Package expansion, status and GitHub lookups (404 messages) smoke-tested.
+    **Not yet run end to end on a Windows server with IIS and the Windows pg tools** – T35d.
 - [ ] **T35c – Scheduled automatic updates** *(deps: T35b)*
   - `-RegisterSchedule` (scheduled task as SYSTEM, daily maintenance time), policy for unattended installs
     (default: minor + patch automatically, a major only when run by hand), `-UnregisterSchedule`, status command.
     DEPLOYMENT.md §7 rewritten around the updater.
 - [ ] **T35d – Verify the update flow in the lab** *(deps: T35c; owner's go-ahead for the lab)*
   - Install an older release, update to a newer one (scheduled + manual), force a failing update and check the rollback.
+  - Needs PostgreSQL client tools on the lab's IIS server; `-PackagePath` if the lab has no route to GitHub. Check
+    `VerifyFull` with the generated `trusted-roots.pem`, the event log entries and a gMSA-free re-run (identity kept).
 - [ ] **T35e – Version and update status in the app** *(deps: T35b)*
   - System settings shows the installed version, last update result (from the updater's state file) and whether a
     newer release exists.
