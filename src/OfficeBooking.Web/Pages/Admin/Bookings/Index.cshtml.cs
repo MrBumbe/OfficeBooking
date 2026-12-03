@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Admin;
 using OfficeBooking.Application.Admin.Bookings;
 using OfficeBooking.Application.Bookings;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Users;
 using OfficeBooking.Web.Ui;
 
@@ -11,13 +12,15 @@ namespace OfficeBooking.Web.Pages.Admin.Bookings;
 /// <summary>
 /// Bookings of a site (T17n, ADR-049) for its Site Managers, Site Admins and Global Admins: filter by date range, floor,
 /// status and name; cancel or move any active booking (<see cref="IBookingService"/> – managers are not bound by the
-/// cutoff). The site comes from the query string and is authorized by the service against the database.
+/// cutoff). The site comes from the query string and is authorized by the service against the database. Bookings on a
+/// holiday nobody confirmed are marked and can be kept (T34, <see cref="IHolidayBookingFlags"/>).
 /// </summary>
 public class IndexModel(
     ISiteBookingsQueries queries,
     IAdminOverviewQueries overview,
     IProfileService profile,
-    IBookingService bookings) : PageModel
+    IBookingService bookings,
+    IHolidayBookingFlags holidayFlags) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "site")]
     public Guid? SiteId { get; set; }
@@ -43,6 +46,10 @@ public class IndexModel(
     [BindProperty(SupportsGet = true, Name = "p")]
     public int PageNumber { get; set; } = 1;
 
+    /// <summary>Only unconfirmed bookings on holidays (T34).</summary>
+    [BindProperty(SupportsGet = true, Name = "holiday")]
+    public bool HolidayOnly { get; set; }
+
     /// <summary>Sites the user manages (site picker).</summary>
     public IReadOnlyList<AdministeredSite> Sites { get; private set; } = [];
 
@@ -63,7 +70,7 @@ public class IndexModel(
         }
 
         var result = await queries.GetBookingsAsync(
-            new SiteBookingsFilter(SiteId.Value, From, To, FloorId, Status ?? SiteBookingStatusFilter.Active, Query, UserId, PageNumber),
+            new SiteBookingsFilter(SiteId.Value, From, To, FloorId, Status ?? SiteBookingStatusFilter.Active, Query, UserId, PageNumber, HolidayOnly),
             cancellationToken);
         if (this.ToHttpFailure(result) is { } failure)
         {
@@ -91,6 +98,12 @@ public class IndexModel(
         return RedirectToPage(RouteFor());
     }
 
+    public async Task<IActionResult> OnPostKeepAsync(Guid bookingId, string? rowVersion, CancellationToken cancellationToken) =>
+        this.Toast(
+            await holidayFlags.KeepAsync(bookingId, rowVersion, cancellationToken),
+            "Booking kept – it is no longer flagged for the holiday.",
+            () => RedirectToPage(RouteFor()));
+
     /// <summary>Query values of the current list with changes (for links and redirects); empty values are left out.</summary>
     public Dictionary<string, string> RouteFor(int? page = null, Guid? user = null, bool clearUser = false)
     {
@@ -111,6 +124,7 @@ public class IndexModel(
         Set("status", (List?.Status ?? Status)?.ToString());
         Set("q", List?.Search ?? Query);
         Set("user", clearUser ? null : (user ?? List?.UserId ?? UserId)?.ToString());
+        Set("holiday", (List?.HolidayOnly ?? HolidayOnly) ? "true" : null);
         Set("p", page is > 1 ? page.Value.ToString(inv) : null);
         return values;
     }

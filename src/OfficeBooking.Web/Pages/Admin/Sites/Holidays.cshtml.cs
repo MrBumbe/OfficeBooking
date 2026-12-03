@@ -10,9 +10,12 @@ namespace OfficeBooking.Web.Pages.Admin.Sites;
 /// site's own closure days. Site Admins of the site and Global Admins (folder policy + service check on the site from the
 /// database). Every action redirects back to the same year with a toast.
 /// </summary>
-public class HolidaysModel(ISiteHolidayAdminService service) : PageModel
+public class HolidaysModel(ISiteHolidayAdminService service, IHolidayBookingFlags holidayBookings) : PageModel
 {
     public SiteHolidaySettings Settings { get; private set; } = null!;
+
+    /// <summary>Unconfirmed bookings on the site's holidays (T34).</summary>
+    public IReadOnlyList<HolidayBookingFlag> HolidayBookings { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(Guid siteId, int? year, CancellationToken cancellationToken)
     {
@@ -23,6 +26,7 @@ public class HolidaysModel(ISiteHolidayAdminService service) : PageModel
         }
 
         Settings = result.Value!;
+        HolidayBookings = await holidayBookings.GetAsync(Settings.SiteId, cancellationToken: cancellationToken);
         return Page();
     }
 

@@ -16,7 +16,7 @@ Built for companies with one or many offices, running on your own Windows Server
 - **Book for others** – a colleague, or an external guest with name and company.
 - **Find a colleague** – see where someone sits in the next two weeks.
 - **Many sites, one app** – each office has its own buildings, floors, rules and time zone.
-- **Public holidays** – built-in calendars for Sweden and Germany (per state), or import your own; booking a holiday asks first.
+- **Public holidays** – built-in calendars for Sweden and Germany (per state), or import your own; booking a holiday asks first, and admins see bookings made before a day became a holiday.
 - **Single sign-on** – Windows Authentication against Active Directory; roles from AD groups.
 - **Insight for managers** – occupancy dashboard, team attendance and a monthly report as PDF/CSV or e-mail.
 - **Your brand** – set your own app name and logo; used in the header, browser tab, reports and e-mails.

@@ -736,10 +736,13 @@
   - Done 2026-12-02 (ADR-063): migration `Holidays`; `/Admin/Holidays` (Global Admin), `/Admin/Sites/{id}/Holidays`
     (Site Admin); DE one calendar per state, English names; reminder on admin pages + opt-in e-mail.
 
-- [ ] **T34 – Flag bookings on newly added holidays for admins** *(deps: T33)*
+- [x] **T34 – Flag bookings on newly added holidays for admins** *(deps: T33)*
   - When a holiday/closure day is added (or a year generated) and active bookings exist that day, show them to the
     site's admins (e.g. a notice on the site page / dashboard with a link to the site bookings list). No automatic
     cancellation, no user notification (owner 2026-12-02, may change later).
+  - Done 2026-12-03 (ADR-063): `bookings.holiday_confirmed` (migration `BookingHolidayConfirmed`), only unconfirmed
+    bookings are flagged (owner), notice on Administration / site Holidays / calendar page for Site + Global Admins,
+    site bookings list filter "Only unconfirmed on holidays" + holiday chip + **Keep** (managers of the booking, audited).
 
 ### T35 – Automatic server updates (owner request 2026-12-03: "the less hands-on for a server admin, the better")
 

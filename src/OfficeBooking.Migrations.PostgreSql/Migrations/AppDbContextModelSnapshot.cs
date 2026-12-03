@@ -149,6 +149,10 @@ namespace OfficeBooking.Migrations.PostgreSql.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("guest_name");
 
+                    b.Property<bool>("HolidayConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("holiday_confirmed");
+
                     b.Property<DateTimeOffset?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at");

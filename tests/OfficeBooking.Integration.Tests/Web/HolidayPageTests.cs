@@ -157,6 +157,53 @@ public class HolidayPageTests(PostgresWebApplicationFactory factory)
         Assert.DoesNotContain(world.CalendarName, await siteAdmin.GetPageAsync("/Admin"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task UnconfirmedHolidayBookings_AreShownToTheSitesAdmins_AndAManagerKeepsOne()
+    {
+        var world = await ArrangeAsync();
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Stockholm");
+        var start = new DateTimeOffset(Day.ToDateTime(new TimeOnly(8, 0)), zone.GetUtcOffset(Day.ToDateTime(new TimeOnly(8, 0))));
+        Guid bookingId;
+        string rowVersion;
+        {
+            // Made before the day became a holiday: never confirmed.
+            var (scope, db) = factory.CreateDbContext();
+            await using var _ = scope;
+            var booking = Booking.Create(world.Desks[0].Id, world.User.Id, start, start.AddHours(9), DateTimeOffset.UtcNow);
+            db.Bookings.Add(booking);
+            await db.SaveChangesAsync();
+            (bookingId, rowVersion) = (booking.Id, OfficeBooking.Application.Common.Persistence.RowVersions.Get(db.Entry(booking)));
+        }
+
+        using var admin = new PageClient(factory, world.Admin.DomainUsername);
+        using var foreign = new PageClient(factory, world.ForeignAdmin.DomainUsername);
+        using var manager = new PageClient(factory, world.Manager.DomainUsername);
+
+        var start1 = await admin.GetPageAsync("/Admin");
+        Assert.Contains("data-testid=\"holiday-bookings\"", start1, StringComparison.Ordinal);
+        Assert.Contains($"data-date=\"{DayText}\"", start1, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"holiday-bookings\"", await admin.GetPageAsync($"/Admin/Sites/{world.Site.Id}/Holidays"), StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"holiday-bookings\"", await manager.GetPageAsync("/Admin"), StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"holiday-bookings\"", await foreign.GetPageAsync("/Admin"), StringComparison.Ordinal);
+
+        var listUrl = $"/Admin/Bookings?site={world.Site.Id}&from={DayText}&to={DayText}&holiday=true";
+        var list = await manager.GetPageAsync(listUrl);
+        Assert.Contains("data-testid=\"site-booking-holiday-unconfirmed\"", list, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"site-booking-keep\"", list, StringComparison.Ordinal);
+
+        var byForeign = await foreign.PostAsync($"/Admin/Bookings?handler=Keep&site={world.Site.Id}", await foreign.GetPageAsync("/Profile"),
+            ("bookingId", bookingId.ToString()), ("rowVersion", rowVersion));
+        Assert.Equal(HttpStatusCode.Forbidden, byForeign.Status);
+
+        var kept = await manager.PostAsync($"/Admin/Bookings?handler=Keep&site={world.Site.Id}&holiday=true", list,
+            ("bookingId", bookingId.ToString()), ("rowVersion", rowVersion));
+        Assert.Equal(HttpStatusCode.Redirect, kept.Status);
+        Assert.Contains("holiday=true", kept.Location, StringComparison.Ordinal);
+        Assert.True(await QueryAsync(db => db.Bookings.Where(b => b.Id == bookingId).Select(b => b.HolidayConfirmed).SingleAsync()));
+        Assert.DoesNotContain("data-testid=\"holiday-bookings\"", await admin.GetPageAsync("/Admin"), StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"site-bookings-empty\"", await manager.GetPageAsync(listUrl), StringComparison.Ordinal);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private sealed record World(

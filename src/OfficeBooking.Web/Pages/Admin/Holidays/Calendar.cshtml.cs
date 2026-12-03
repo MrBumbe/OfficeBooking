@@ -17,12 +17,15 @@ namespace OfficeBooking.Web.Pages.Admin.Holidays;
 [Authorize(Policy = AppPolicies.RequireGlobalAdmin)]
 [RequestSizeLimit(UploadRequestLimit)]
 [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
-public class CalendarModel(IHolidayCalendarAdminService service) : PageModel
+public class CalendarModel(IHolidayCalendarAdminService service, IHolidayBookingFlags holidayBookings) : PageModel
 {
     /// <summary>The import file limit plus room for the multipart envelope.</summary>
     public const long UploadRequestLimit = HolidayImportParser.MaxFileBytes + (64 * 1024);
 
     public HolidayCalendarDetails Calendar { get; private set; } = null!;
+
+    /// <summary>Unconfirmed bookings on holidays of the sites following this calendar (T34).</summary>
+    public IReadOnlyList<HolidayBookingFlag> HolidayBookings { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(Guid id, int? year, CancellationToken cancellationToken)
     {
@@ -33,6 +36,7 @@ public class CalendarModel(IHolidayCalendarAdminService service) : PageModel
         }
 
         Calendar = result.Value!;
+        HolidayBookings = await holidayBookings.GetAsync(calendarId: Calendar.Id, cancellationToken: cancellationToken);
         return Page();
     }
 

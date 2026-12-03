@@ -58,6 +58,13 @@ public sealed class Booking : AuditableEntity, IAudited
     /// <summary>Outlook/Graph event id once calendar sync exists.</summary>
     public string? ExternalCalendarEventId { get; private set; }
 
+    /// <summary>
+    /// The booking is on a public holiday or closure day of its site and that was accepted (T34, ADR-063): the booker
+    /// confirmed "Book anyway", or an administrator kept the booking after the day became a holiday. An active upcoming
+    /// booking on such a day without this flag is shown to the site's administrators.
+    /// </summary>
+    public bool HolidayConfirmed { get; private set; }
+
     public bool IsActive => Status == BookingStatus.Active;
 
     public TimeSpan Duration => EndUtc - StartUtc;
@@ -104,6 +111,16 @@ public sealed class Booking : AuditableEntity, IAudited
         EnsureActiveAndNotEnded(now, "rescheduled");
         DeskId = Guard.NotEmpty(deskId, nameof(DeskId));
         SetInterval(startUtc, endUtc, now);
+    }
+
+    /// <summary>
+    /// Sets <see cref="HolidayConfirmed"/>: when the booking is made or moved (whether its day is a holiday the booker
+    /// confirmed), or when an administrator keeps it. Only for active bookings that have not ended.
+    /// </summary>
+    public void SetHolidayConfirmed(bool confirmed, DateTimeOffset now)
+    {
+        EnsureActiveAndNotEnded(now, "changed");
+        HolidayConfirmed = confirmed;
     }
 
     /// <summary>True for a guest booking whose name and company have been removed (<see cref="AnonymizeGuest"/>).</summary>

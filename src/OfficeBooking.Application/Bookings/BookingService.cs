@@ -149,10 +149,10 @@ public sealed partial class BookingService(
             return ended;
         }
 
-        if (!input.ConfirmHoliday
-            && await UnconfirmedHolidayAsync(desk, input.Request.Date, action, cancellationToken).ConfigureAwait(false) is { } holiday)
+        var holidayName = await HolidayNameAsync(desk, input.Request.Date, cancellationToken).ConfigureAwait(false);
+        if (holidayName is not null && !input.ConfirmHoliday)
         {
-            return holiday;
+            return HolidayNotConfirmed(input.Request.Date, holidayName, action);
         }
 
         var overlap = await FindOverlapAsync(desk.Id, quotaUser, startUtc, endUtc, null, cancellationToken).ConfigureAwait(false);
@@ -168,6 +168,7 @@ public sealed partial class BookingService(
             booking = guest is null
                 ? Booking.Create(desk.Id, userId, startUtc, endUtc, now)
                 : Booking.CreateForGuest(desk.Id, userId, guest.Name, guest.Company, startUtc, endUtc, now);
+            booking.SetHolidayConfirmed(holidayName is not null, now);
         }
         catch (DomainValidationException ex)
         {
@@ -335,10 +336,10 @@ public sealed partial class BookingService(
         // A booking that already is on the holiday (at the same site) was confirmed when it was made.
         var zone = TimeZoneInfo.FindSystemTimeZoneById(desk.TimeZoneId);
         var sameDay = currentDesk.SiteId == desk.SiteId && SiteReach.DayOf(booking.StartUtc, zone) == input.Request.Date;
-        if (!input.ConfirmHoliday && !sameDay
-            && await UnconfirmedHolidayAsync(desk, input.Request.Date, action, cancellationToken).ConfigureAwait(false) is { } holiday)
+        var holidayName = sameDay ? null : await HolidayNameAsync(desk, input.Request.Date, cancellationToken).ConfigureAwait(false);
+        if (holidayName is not null && !input.ConfirmHoliday)
         {
-            return holiday;
+            return HolidayNotConfirmed(input.Request.Date, holidayName, action);
         }
 
         var overlap = await FindOverlapAsync(desk.Id, quotaUser, startUtc, endUtc, booking.Id, cancellationToken).ConfigureAwait(false);
@@ -351,6 +352,11 @@ public sealed partial class BookingService(
         try
         {
             booking.Reschedule(desk.Id, startUtc, endUtc, now);
+            if (!sameDay)
+            {
+                // On another day the confirmation is the one given now (T34); on the same day it is kept as it was.
+                booking.SetHolidayConfirmed(holidayName is not null, now);
+            }
         }
         catch (BusinessRuleException ex)
         {
@@ -386,17 +392,18 @@ public sealed partial class BookingService(
     }
 
     /// <summary>
-    /// A failure when <paramref name="date"/> is a public holiday or closure day of the desk's site (T33, ADR-063) – the
-    /// caller asks the user and repeats with the confirmation.
+    /// The name of the public holiday or closure day of the desk's site on <paramref name="date"/> (T33, ADR-063), or
+    /// <c>null</c> on an ordinary day.
     /// </summary>
-    private async Task<BookingResult?> UnconfirmedHolidayAsync(DeskInfo desk, DateOnly date, string action, CancellationToken cancellationToken)
+    private async Task<string?> HolidayNameAsync(DeskInfo desk, DateOnly date, CancellationToken cancellationToken)
     {
         var found = await holidays.GetAsync(desk.SiteId, date, date, cancellationToken).ConfigureAwait(false);
-        if (!found.TryGetValue(date, out var name))
-        {
-            return null;
-        }
+        return found.GetValueOrDefault(date);
+    }
 
+    /// <summary>The day is a holiday and the booker has not confirmed it – the caller asks and repeats with the confirmation.</summary>
+    private BookingResult HolidayNotConfirmed(DateOnly date, string name, string action)
+    {
         LogHolidayNotConfirmed(action, date);
         return BookingResult.HolidayNotConfirmed(date, name);
     }

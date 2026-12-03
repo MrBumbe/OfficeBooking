@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IHolidayCalendarAdminService, HolidayCalendarAdminService>();
         services.AddScoped<ISiteHolidayAdminService, SiteHolidayAdminService>();
         services.AddScoped<IHolidayReminderService, HolidayReminderService>();
+        services.AddScoped<IHolidayBookingFlags, HolidayBookingFlags>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IDeskAvailabilityQueries, DeskAvailabilityQueries>();
         services.AddScoped<IMyBookingsQueries, MyBookingsQueries>();

@@ -27,6 +27,23 @@ public class BookingTests
     }
 
     [Fact]
+    public void HolidayConfirmed_StartsOff_AndIsSetOnlyOnAChangeableBooking()
+    {
+        var booking = NewBooking();
+        Assert.False(booking.HolidayConfirmed);
+
+        booking.SetHolidayConfirmed(true, Now);
+        Assert.True(booking.HolidayConfirmed);
+        booking.SetHolidayConfirmed(false, Now);
+        Assert.False(booking.HolidayConfirmed);
+
+        Assert.Throws<BusinessRuleException>(() => booking.SetHolidayConfirmed(true, End));
+        booking.Cancel(UserId, Now);
+        Assert.Throws<BusinessRuleException>(() => booking.SetHolidayConfirmed(true, Now));
+        Assert.False(booking.HolidayConfirmed);
+    }
+
+    [Fact]
     public void Create_IsNotAGuestBooking()
     {
         var booking = NewBooking();

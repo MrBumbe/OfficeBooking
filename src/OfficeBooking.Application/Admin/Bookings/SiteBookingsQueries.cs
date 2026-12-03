@@ -4,6 +4,7 @@ using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Common.Logging;
 using OfficeBooking.Application.Common.Persistence;
 using OfficeBooking.Application.Common.Security;
+using OfficeBooking.Application.Holidays;
 using OfficeBooking.Application.Policies;
 using OfficeBooking.Domain.Bookings;
 using OfficeBooking.Domain.Common;
@@ -35,6 +36,7 @@ public sealed partial class SiteBookingsQueries(
     IAccessScope scope,
     ICurrentActor actor,
     IBookingPolicyResolver policies,
+    ISiteHolidays holidays,
     IClock clock,
     ILogger<SiteBookingsQueries> logger) : ISiteBookingsQueries
 {
@@ -137,6 +139,15 @@ public sealed partial class SiteBookingsQueries(
             _ => query,
         };
 
+        var holidayNames = await holidays.GetAsync(site.Id, from, to, cancellationToken).ConfigureAwait(false);
+        if (filter.HolidayOnly)
+        {
+            query = query
+                .Where(r => r.Booking.Status == BookingStatus.Active && !r.Booking.HolidayConfirmed && r.Booking.EndUtc > now)
+                .Where(HolidayDayFilter.StartsWithin<Row>(
+                    r => r.Booking.StartUtc, holidayNames.Keys.Select(date => Occupancy.DayUtc(date, zone))));
+        }
+
         string? userName = null;
         if (filter.UserId is { } userId)
         {
@@ -178,10 +189,10 @@ public sealed partial class SiteBookingsQueries(
             .ConfigureAwait(false);
 
         var actors = await ActorNamesAsync(rows, cancellationToken).ConfigureAwait(false);
-        var items = rows.Select(r => ToItem(r, zone, now, actors)).ToList();
+        var items = rows.Select(r => ToItem(r, zone, now, actors, holidayNames)).ToList();
         return AdminResult<SiteBookingsList>.Ok(new SiteBookingsList(
             site.Id, site.Name, site.TimeZoneId, today, from, to, floorId, filter.Status, search, filter.UserId, userName,
-            floors, items, total, page, PageSize) { TeamOnly = teamOnly });
+            floors, items, total, page, PageSize) { TeamOnly = teamOnly, HolidayOnly = filter.HolidayOnly });
     }
 
     public async Task<MyBookingDetails?> GetManagedBookingAsync(Guid bookingId, CancellationToken cancellationToken = default)
@@ -278,10 +289,13 @@ public sealed partial class SiteBookingsQueries(
         return new ActorNames(byUsername, byId);
     }
 
-    private SiteBookingItem ToItem(Row r, TimeZoneInfo zone, DateTimeOffset now, ActorNames actors)
+    private SiteBookingItem ToItem(
+        Row r, TimeZoneInfo zone, DateTimeOffset now, ActorNames actors, IReadOnlyDictionary<DateOnly, string> holidayNames)
     {
         var b = r.Booking;
         var state = StateOf(b, now);
+        var changeable = state is MyBookingState.Upcoming or MyBookingState.InProgress;
+        var holidayName = holidayNames.GetValueOrDefault(SiteReach.DayOf(b.StartUtc, zone));
         var bookedBy = b.CreatedBy is null ? null
             : actors.ByUsername.TryGetValue(User.NormalizeUsername(b.CreatedBy), out var name) ? name
             : b.CreatedBy;
@@ -307,7 +321,11 @@ public sealed partial class SiteBookingsQueries(
             b.CancelledAt is { } cancelled ? TimeZoneInfo.ConvertTime(cancelled, zone).DateTime : null,
             cancelledBy,
             RowVersions.Get(db.Bookings.Entry(b)),
-            state is MyBookingState.Upcoming or MyBookingState.InProgress);
+            changeable)
+        {
+            HolidayName = holidayName,
+            HolidayUnconfirmed = holidayName is not null && changeable && !b.HolidayConfirmed,
+        };
     }
 
     private static MyBookingState StateOf(Booking booking, DateTimeOffset now) => booking.Status switch

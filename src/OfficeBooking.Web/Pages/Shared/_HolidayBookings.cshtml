@@ -1,0 +1,29 @@
+@model IReadOnlyList<OfficeBooking.Application.Holidays.HolidayBookingFlag>
+@* T34 (ADR-063): active upcoming bookings on a site's public holidays / closure days that nobody confirmed – usually made
+   before the day became a holiday. For the site's administrators on the Administration, site Holidays and calendar
+   pages; each day links to the site bookings list filtered to these bookings (cancel, move or keep them there). *@
+@using System.Globalization
+@if (Model.Count > 0)
+{
+    var inv = CultureInfo.InvariantCulture;
+    var total = Model.Sum(f => f.Count);
+    <div class="alert alert-warning" role="status" data-testid="holiday-bookings">
+        <div class="fw-semibold mb-1">
+            <i class="bi bi-flag-fill me-1" aria-hidden="true"></i>
+            @total @(total == 1 ? "booking" : "bookings") on holidays or closure days
+        </div>
+        <p class="small mb-1">Made before the day became a holiday and not confirmed by the booker. The people are not notified – cancel, move or keep them.</p>
+        <ul class="mb-0 ps-3">
+            @foreach (var f in Model)
+            {
+                var iso = f.Date.ToString("yyyy-MM-dd", inv);
+                <li data-testid="holiday-bookings-day" data-date="@iso">
+                    <a asp-page="/Admin/Bookings/Index" asp-route-site="@f.SiteId" asp-route-from="@iso" asp-route-to="@iso" asp-route-holiday="true">
+                        @f.Date.ToString("ddd d MMM yyyy", inv) – @f.HolidayName</a>:
+                    @f.Count @(f.Count == 1 ? "booking" : "bookings")
+                    <span class="text-body-secondary small">(@f.SiteName)</span>
+                </li>
+            }
+        </ul>
+    </div>
+}

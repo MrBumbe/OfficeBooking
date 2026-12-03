@@ -20,7 +20,7 @@ public sealed record AdminSection(string Group, string Icon, string Title, strin
 }
 
 /// <summary>Admin start page: what the user administers and the available admin sections. Requires any admin role (folder policy).</summary>
-public class IndexModel(IAdminOverviewQueries queries, IHolidayCalendarAdminService holidays) : PageModel
+public class IndexModel(IAdminOverviewQueries queries, IHolidayCalendarAdminService holidays, IHolidayBookingFlags holidayBookings) : PageModel
 {
     /// <summary>All admin sections; later tasks set <see cref="AdminSection.Page"/> as the pages arrive.</summary>
     public static readonly IReadOnlyList<AdminSection> AllSections =
@@ -47,6 +47,9 @@ public class IndexModel(IAdminOverviewQueries queries, IHolidayCalendarAdminServ
 
     /// <summary>Holiday years missing from calendars in use (T33) – Global Admins only, empty for everyone else.</summary>
     public IReadOnlyList<MissingHolidayYear> MissingHolidays { get; private set; } = [];
+
+    /// <summary>Unconfirmed bookings on holidays of the sites the user administers (T34) – empty below Site Admin.</summary>
+    public IReadOnlyList<HolidayBookingFlag> HolidayBookings { get; private set; } = [];
 
     /// <summary>Sections visible to a user with the given admin level (and Group Manager ownership).</summary>
     public static IReadOnlyList<AdminSection> VisibleSections(AdminLevel level, bool isGroupManager = false) =>
@@ -85,5 +88,6 @@ public class IndexModel(IAdminOverviewQueries queries, IHolidayCalendarAdminServ
         Sites = await queries.ListAdministeredSitesAsync(cancellationToken);
         Sections = VisibleSections(User);
         MissingHolidays = await holidays.GetMissingAsync(cancellationToken);
+        HolidayBookings = await holidayBookings.GetAsync(cancellationToken: cancellationToken);
     }
 }

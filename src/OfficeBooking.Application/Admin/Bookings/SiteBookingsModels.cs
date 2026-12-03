@@ -26,6 +26,9 @@ public enum SiteBookingStatusFilter
 /// <param name="Search">Part of the person's name / sign-in name, or of a guest's name or company.</param>
 /// <param name="UserId">Only bookings that belong to this user (own bookings and guests they host).</param>
 /// <param name="Page">1-based page; out-of-range pages are clamped.</param>
+/// <param name="HolidayOnly">
+/// Only active, not yet ended bookings on the site's public holidays and closure days that nobody confirmed (T34).
+/// </param>
 public sealed record SiteBookingsFilter(
     Guid SiteId,
     DateOnly? From = null,
@@ -34,7 +37,8 @@ public sealed record SiteBookingsFilter(
     SiteBookingStatusFilter Status = SiteBookingStatusFilter.Active,
     string? Search = null,
     Guid? UserId = null,
-    int Page = 1);
+    int Page = 1,
+    bool HolidayOnly = false);
 
 /// <summary>A floor of the site for the floor filter.</summary>
 public sealed record SiteFloorOption(Guid Id, string Name, string BuildingName, bool IsActive);
@@ -64,6 +68,9 @@ public sealed record SiteBookingsList(
     /// Group Manager view (T27): only the bookings of the members of the user's teams and the guests the user hosts.
     /// </summary>
     public bool TeamOnly { get; init; }
+
+    /// <summary>The list shows only unconfirmed bookings on holidays (<see cref="SiteBookingsFilter.HolidayOnly"/>).</summary>
+    public bool HolidayOnly { get; init; }
 }
 
 /// <summary>
@@ -96,6 +103,14 @@ public sealed record SiteBookingItem(
     public string DeskLabel => string.IsNullOrEmpty(DeskName) ? DeskCode : $"{DeskCode} ({DeskName})";
 
     public bool IsGuest => GuestName is not null;
+
+    /// <summary>Name of the public holiday or closure day the booking is on (T33/T34), or <c>null</c>.</summary>
+    public string? HolidayName { get; init; }
+
+    /// <summary>
+    /// On a holiday, still changeable and nobody confirmed it (T34): flagged for the site's administrators, who can keep it.
+    /// </summary>
+    public bool HolidayUnconfirmed { get; init; }
 }
 
 /// <summary>How a user reaches a site for booking.</summary>

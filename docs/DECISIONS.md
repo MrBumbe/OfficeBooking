@@ -1451,7 +1451,7 @@ chose the month calendar and asked for clearer markings for colour-blind users (
 rule change – which days can be picked is still decided by `GetDeskDaysAsync` and the booking service.
 
 ## ADR-063 – Public holidays and site closure days (T33, T34)
-- **Date:** 2026-12-02 · **Status:** Accepted (T33 implemented 2026-12-02; T34 pending)
+- **Date:** 2026-12-02 · **Status:** Accepted (T33 implemented 2026-12-02; T34 implemented 2026-12-03)
 - **Context:** The app has no notion of public holidays – a day is only "Closed" by policy (weekends, booking window)
   or the end of a site-access grant. The app will be used in several countries, whose public holidays differ (also per
   region, e.g. German federal states), and movable holidays (Easter, Ascension, Midsummer) change every year.
@@ -1498,6 +1498,24 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     Admin** on the Public holidays page (like the report e-mail – there is no list of Global Admins, they come from AD
     groups), one e-mail per missing year, sent by the report e-mail job (`ReportMail:Enabled`, same SMTP), right
     re-checked at send time, retries like ADR-056 (`holiday_reminder_deliveries`).
+- **Owner answers when T34 started (2026-12-03):** flag **only bookings nobody confirmed** (not those made with
+  "Book anyway"), and administrators can **keep** a flagged booking so it leaves the list without being cancelled.
+- **Decision (T34):**
+  - `bookings.holiday_confirmed` (migration `BookingHolidayConfirmed`, default false): set when a booking is made or
+    moved to another day on a holiday with the confirmation; cleared when moved to an ordinary day; unchanged by a move
+    within the same day. Existing rows start unconfirmed – bookings confirmed under T33 show up once and can be kept.
+  - `IHolidayBookingFlags` computes the flags on the fly (no stored "new holiday" event): active, not ended, unconfirmed
+    bookings whose site-local start day is a holiday/closure day of the site *now* – so adding a closure day, generating
+    or importing a year, linking a calendar or switching a holiday back on all count. A day that passed or a booking
+    cancelled/moved/kept disappears by itself. The query only looks as far ahead as unconfirmed bookings go.
+  - **Who sees the notice:** Site Admins of the site and Global Admins (`WhereAdministrable`) – on Administration, the
+    site's Holidays page and the calendar page (sites following it). Each day links to the site bookings list with the
+    new filter "Only unconfirmed on holidays" (`holiday=true`).
+  - **Who keeps:** everyone who may cancel/move the booking as a manager (`CanManageBookingsOf`, also Site Managers,
+    Power Users, Group Managers for their teams) – the list where the button sits is theirs too; the booker cannot keep
+    it themselves. Keep needs the row version, refuses an ordinary day and a cancelled/ended booking; audited (tracked
+    change of the booking). The booking list shows a holiday chip on every holiday booking and "Not confirmed" + Keep
+    on flagged ones. Still no automatic cancellation and no notification of the booker.
 
 ## ADR-064 – Automatic server updates from GitHub Releases (T35)
 - **Date:** 2026-12-03 · **Status:** Accepted (T35a–c implemented and verified in the lab (T35d) 2026-12-03; T35e

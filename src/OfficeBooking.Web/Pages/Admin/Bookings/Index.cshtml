@@ -103,6 +103,14 @@
         {
             <input type="hidden" name="user" value="@filteredUser" />
         }
+        <div class="col-12 col-md-auto">
+            <div class="form-check mb-md-2">
+                <input class="form-check-input" type="checkbox" name="holiday" value="true" id="f-holiday" checked="@list.HolidayOnly" data-testid="filter-holiday" />
+                <label class="form-check-label small" for="f-holiday">
+                    <i class="bi bi-flag-fill ob-holiday-flag" aria-hidden="true"></i> Only unconfirmed on holidays
+                </label>
+            </div>
+        </div>
         <div class="col-auto">
             <button type="submit" class="btn btn-primary" data-testid="filter-apply"><i class="bi bi-funnel" aria-hidden="true"></i> Show</button>
         </div>
@@ -153,6 +161,12 @@
                         <td class="text-nowrap">
                             <div class="fw-medium">@BookingDisplay.FormatDate(b.StartLocal)</div>
                             <div class="small">@BookingDisplay.FormatTimes(b.StartLocal, b.EndLocal)</div>
+                            @if (b.HolidayName is { } holiday)
+                            {
+                                <span class="ob-holiday-chip ms-0 mt-1 small" data-testid="site-booking-holiday">
+                                    <i class="bi bi-flag-fill" aria-hidden="true"></i> @holiday
+                                </span>
+                            }
                         </td>
                         <td class="min-w-0">
                             <div class="fw-medium">@b.DeskLabel</div>
@@ -179,6 +193,11 @@
                         <td class="d-none d-lg-table-cell small">@(b.BookedBy ?? "–")</td>
                         <td>
                             <span class="badge @BookingDisplay.StateBadge(b.State)">@BookingDisplay.StateLabel(b.State)</span>
+                            @if (b.HolidayUnconfirmed)
+                            {
+                                <span class="badge text-bg-warning" data-testid="site-booking-holiday-unconfirmed"
+                                      title="Booked before the day became a holiday or closure day – nobody confirmed it">Not confirmed</span>
+                            }
                             @if (b.State == MyBookingState.Cancelled && b.CancelledLocal is { } cancelledAt)
                             {
                                 <div class="small text-body-secondary" data-testid="site-booking-cancelled">
@@ -190,6 +209,17 @@
                             @if (b.CanChange)
                             {
                                 <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                    @if (b.HolidayUnconfirmed)
+                                    {
+                                        <form method="post" asp-page-handler="Keep" asp-all-route-data="Model.RouteFor(list.Page)">
+                                            <input type="hidden" name="bookingId" value="@b.Id" />
+                                            <input type="hidden" name="rowVersion" value="@b.RowVersion" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" data-testid="site-booking-keep"
+                                                    title="Keep the booking on @b.HolidayName – it is no longer flagged">
+                                                <i class="bi bi-check2" aria-hidden="true"></i> Keep
+                                            </button>
+                                        </form>
+                                    }
                                     <a class="btn btn-sm btn-outline-primary" asp-page="/MyBookings/Reschedule" asp-route-id="@b.Id"
                                        asp-route-returnUrl="@Model.CurrentUrl" data-testid="site-booking-move">
                                         <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Move
