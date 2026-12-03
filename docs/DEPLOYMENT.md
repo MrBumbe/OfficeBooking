@@ -271,6 +271,7 @@ An unattended run never asks and installs only what `AutomaticUpdates` allows:
 | `MinorAndPatch` (default) | 1.4.0 → 1.4.1 and 1.4.0 → 1.5.0 |
 | `PatchOnly` | 1.4.0 → 1.4.1 only |
 | `CheckOnly` | nothing – only reports a new version (event 1004) |
+| `Off` | nothing – the scheduled run does not even check (event 1005); the status file still says `Off` |
 
 Never installed unattended, whatever the policy – run the updater by hand for these:
 
@@ -280,6 +281,15 @@ Never installed unattended, whatever the policy – run the updater by hand for 
 - a release whose update **failed and was rolled back** – so a broken release does not take the site down every night.
   A newer release is tried again; a successful update (by hand or automatic) lifts the block. After a **failed
   rollback** (exit code 2) nothing is installed automatically until the installation is repaired and an update succeeds.
+
+**Pausing from the app (T35f, ADR-065).** `AutomaticUpdates` is the server's **ceiling**. A Global Admin can
+additionally **pause** automatic updates on *System settings → Version and updates* (stored in `app_settings`,
+key `Updates:AutomaticInstalls`, audited). Before an unattended install the updater reads that switch from the database
+with the migration account; when it is paused the release is skipped (event 1004, "paused by a Global Admin") – the
+nightly check still runs. The switch can never allow more than the server: with `CheckOnly`, `Off` or no scheduled task
+the app's "Allow" button is disabled ("Turned off on the server"). If the switch cannot be read (database down), nothing
+is installed and the run fails before any change (event 2003). Turning automatic updates **off on the server**:
+`-RegisterSchedule -AutomaticUpdates Off` (or `CheckOnly`), or `-UnregisterSchedule`.
 
 Each skipped update writes event **1004** (Warning) with the reason. `-Status` shows the policy, the task's next and
 last run and any block. Try the task once right away: `Start-ScheduledTask -TaskPath '\OfficeBooking\' -TaskName
@@ -322,6 +332,7 @@ pool can take up to its `shutdownTimeLimit`, 90 s by default – TODO T35g). Eve
 | 1000 / 1001 | Information | Update started / finished |
 | 1003 | Information | A newer version is available (`-CheckOnly`) |
 | 1004 | Warning | A newer version is available but was not installed unattended (reason in the message) |
+| 1005 | Information | Scheduled run with `AutomaticUpdates = Off` – nothing checked |
 | 1010 / 1011 / 1012 | Information | Updater configured / scheduled task registered / removed |
 | 2001 | Error | Update failed and was rolled back – the previous version runs |
 | 2002 | Error | Update failed **and** the rollback failed – manual action (below) |

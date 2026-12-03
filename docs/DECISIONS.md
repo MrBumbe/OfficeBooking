@@ -1580,7 +1580,7 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 ---
 
 ## ADR-065 – Turning automatic updates off: server ceiling + Global Admin switch (T35f)
-- **Date:** 2026-12-03 · **Status:** Accepted (owner 2026-12-03), not implemented yet (TODO T35f)
+- **Date:** 2026-12-03 · **Status:** Accepted (owner 2026-12-03), implemented in T35f
 - **Context:** The owner wants automatic updates easy to turn off – by a Global Admin in the app and/or in a
   configuration file; when the file says no, a Global Admin must not be able to turn them on (updates then only by
   running the updater on the server).
@@ -1596,6 +1596,15 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
     stop updates, never trigger one. The app learns the ceiling from the status file the updater writes (T35e).
 - **Consequences:** Turning updates off needs no server access; turning them on beyond the ceiling does. A paused
   switch shows up as event 1004 ("paused by a Global Admin") on every scheduled run.
+- **Implementation (T35f):** `app_settings` row `Updates:AutomaticInstalls` (`true`/`false`; no row = on; any other value
+  = paused, fail closed – same rule in `AutomaticUpdateSetting.Allows` and the updater's `Get-AppSwitchAllows`).
+  `IAutomaticUpdateSwitchService` (Global Admin only, row-version conflict check); the ceiling comes from
+  `update-status.json`: `MinorAndPatch`/`PatchOnly` with a scheduled task = may be allowed, `CheckOnly`/`Off`/unknown
+  values or no task = "Allow" refused (pausing is always possible), no readable file = unknown (switch usable, the
+  updater decides). UI: "Pause automatic updates" / "Allow automatic updates" buttons instead of a toggle (works without
+  JavaScript, clear what a click does). The updater reads the switch only when the policy would install (one query with
+  the migration account); a read error fails the run before any change. `Off` (new) differs from `CheckOnly`: the
+  scheduled run does not contact GitHub at all (event 1005).
 
 ---
 

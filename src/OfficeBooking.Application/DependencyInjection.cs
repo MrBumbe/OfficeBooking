@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IReportMailService, ReportMailService>();
         services.AddScoped<IEmailTestService, EmailTestService>();
         services.AddScoped<IUpdateStatusService, UpdateStatusService>();
+        services.AddScoped<IAutomaticUpdateSwitchService, AutomaticUpdateSwitchService>();
         services.AddScoped<ISiteUsersQueries, SiteUsersQueries>();
         services.AddScoped<IBookingPolicyResolver, BookingPolicyResolver>();
         services.AddScoped<ISiteHolidays, SiteHolidays>();

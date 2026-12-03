@@ -391,6 +391,10 @@ Location entities are deactivated, not deleted, once referenced by bookings.
   combines `IAppVersion` (assembly informational version) with `IUpdaterStatusSource` – Infrastructure
   `UpdaterStatusFileReader` reads the server updater's `update-status.json` (`Updater:StatusFile`, default next to the
   server settings file via `ServerSettings`). Shown read-only on System settings.
+- **Pausing automatic updates (T35f, ADR-065):** `IAutomaticUpdateSwitchService` (Application/Admin/Updates, Global
+  Admin only) stores `Updates:AutomaticInstalls` in `app_settings` (audited) and derives the server's ceiling from the
+  status file; the SYSTEM updater reads the row with its migration account before an unattended install. The app can
+  only pause, never trigger or widen updates.
 - Holiday reminder (T33, ADR-063): the same job then runs `IHolidayReminderService` (own scope; module `Holidays`,
   action `SendHolidayReminder`): calendars used by an active site that lack the current year – or, from 1 October, next
   year (`HolidayCoverage`) – are e-mailed once per year to the Global Admins who opted in

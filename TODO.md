@@ -817,7 +817,7 @@ backup, install, health check and rollback included. ADR-064.
     the updater (backup, migration, health); `-CheckOnly` wrote the status file (app pool: inherited read only); the
     card shows 1.1.0 for a Global Admin, 403 for user and Site Admin. The first status appears on the run after the
     update to this version (the old updater copy runs the update itself).
-- [ ] **T35f – Turn automatic updates off: server ceiling + Global Admin switch** *(deps: T35e; owner 2026-12-03, ADR-065)*
+- [x] **T35f – Turn automatic updates off: server ceiling + Global Admin switch** *(deps: T35e; owner 2026-12-03, ADR-065)*
   - Server (ceiling, `updater.json`, `-Configure`/`-RegisterSchedule -AutomaticUpdates`): new value `Off` besides
     `MinorAndPatch`/`PatchOnly`/`CheckOnly`. `CheckOnly`/`Off` → nothing is installed unattended, whatever the app says.
   - App: Global Admin switch "Automatic updates" on System settings (DB setting, audited). It can only pause/turn off
@@ -826,6 +826,13 @@ backup, install, health check and rollback included. ADR-064.
   - The updater reads the switch from the database (migration account) before an unattended install – the app pool
     gets no write path to anything the SYSTEM task acts on. Skips → event 1004 with the reason.
   - Tests: allowed/forbidden (only Global Admin), decision rules (Pester), switch disabled when the ceiling forbids.
+  - Done 2026-12-03 (ADR-065 implementation): `AutomaticUpdates = Off` (scheduled run does not even check, event 1005);
+    app switch `Updates:AutomaticInstalls` in `app_settings` (audited) via `IAutomaticUpdateSwitchService`, buttons
+    "Pause / Allow automatic updates" on System settings, "Allow" refused + disabled with `CheckOnly`/`Off`/no task.
+    Updater reads the switch with the migration account only when its policy would install (read error = run fails
+    before any change); paused = event 1004. Pester 51, unit + integration tests. **Not run on IIS yet** – the lab
+    gets it with the next release (its 1.1.0 updater copy does not know the switch; the new copy is used from the
+    run after the update).
 - [ ] **T35g – App pool stop takes up to `shutdownTimeLimit` (90 s)** *(found in T35d)*
   - In the lab, ANCM logs "Application has shutdown" 1–6 s after `Stop-WebAppPool`, but w3wp only exits when WAS kills
     it at the 90 s limit (System event 5013) – adds up to 1.5 min downtime per update/recycle. Find what keeps the

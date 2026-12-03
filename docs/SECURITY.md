@@ -160,6 +160,10 @@
   SYSTEM only) and never installs a new major version or a pre-release unattended (T35c). The app only **reads** the
   updater's status file (`config\update-status.json`, written by the updater, read-only for the app pool; no secrets)
   and shows it to Global Admins – it has no way to start or configure an update (T35e).
+- **Pausing updates from the app (T35f, ADR-065):** a Global Admin can only *pause* automatic installs (`app_settings`
+  row, audited). The updater reads it with its own migration account; the app pool gets no write path to anything the
+  SYSTEM task acts on, and the server's `AutomaticUpdates` policy stays the ceiling (an unreadable or unknown value =
+  no install). A compromised app or admin account can therefore stop updates, never start one.
 
 ## 10. Security checklist per task (Definition of Done)
 

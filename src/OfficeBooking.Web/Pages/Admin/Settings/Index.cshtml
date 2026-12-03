@@ -264,6 +264,7 @@
 @{
     var update = Model.UpdateStatus;
     var updater = update.Updater.Status;
+    var autoSwitch = Model.UpdateSwitch;
     string Utc(DateTimeOffset? at) => at is { } value ? value.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "unknown time";
     string Policy(string? policy) => policy switch
     {
@@ -290,7 +291,7 @@
         <h2 class="h5 mb-1">Version and updates</h2>
         <p class="mb-3">
             The server updater (<code>Update-OfficeBooking.ps1</code>) installs new releases and reports here. It runs on the
-            server only – see <code>docs/DEPLOYMENT.md</code> (§7); nothing can be changed on this page.
+            server only – see <code>docs/DEPLOYMENT.md</code> (§7). From here you can only pause automatic updates.
         </p>
 
         <dl class="row small mb-3">
@@ -330,9 +331,14 @@
 
                 <dt class="col-sm-4 col-lg-3">Automatic updates</dt>
                 <dd class="col-sm-8 col-lg-9" data-testid="update-policy">
-                    @if (updater.ScheduleTime is not null)
+                    @if (updater.ScheduleTime is not null && autoSwitch.Server == ServerUpdatePermission.Allowed && !autoSwitch.Enabled)
                     {
-                        <span class="badge text-bg-success">On</span>
+                        <span class="badge text-bg-warning">Paused</span>
+                        <span>by a global administrator (below). The server would install: @Policy(updater.AutomaticUpdates).</span>
+                    }
+                    else if (updater.ScheduleTime is not null)
+                    {
+                        <span class="badge @(autoSwitch.Server == ServerUpdatePermission.Allowed ? "text-bg-success" : "text-bg-secondary")">@(autoSwitch.Server == ServerUpdatePermission.Allowed ? "On" : updater.AutomaticUpdates == "CheckOnly" ? "Check only" : "Off")</span>
                         <span>daily at @updater.ScheduleTime (server time). @Policy(updater.AutomaticUpdates).</span>
                     }
                     else
@@ -413,6 +419,48 @@
                 The updater last saw version @updater!.InstalledVersion installed. The status is refreshed on its next run.
             </div>
         }
+
+        <form method="post" asp-page-handler="AutomaticUpdates" class="border-top pt-3 mt-3" data-testid="update-switch">
+            <input type="hidden" name="SwitchVersionStamp" value="@autoSwitch.VersionStamp" />
+            <h3 class="h6 mb-1">Automatic updates</h3>
+            @if (autoSwitch.Enabled)
+            {
+                <p class="small mb-2" data-testid="update-switch-state">
+                    <span class="badge text-bg-success">Allowed</span>
+                    The server updater may install releases as its policy allows. Pause it here, for example during an
+                    important period – updates then wait until you allow them again or an administrator runs the updater by hand.
+                </p>
+                <button type="submit" name="enabled" value="false" class="btn btn-outline-warning" data-testid="update-pause">
+                    <i class="bi bi-pause-circle" aria-hidden="true"></i> Pause automatic updates
+                </button>
+            }
+            else
+            {
+                <p class="small mb-2" data-testid="update-switch-state">
+                    <span class="badge text-bg-warning">Paused</span>
+                    The scheduled updater still checks for new releases but installs nothing.
+                </p>
+                <button type="submit" name="enabled" value="true" class="btn btn-outline-primary" data-testid="update-resume" disabled="@(!autoSwitch.CanEnable)">
+                    <i class="bi bi-play-circle" aria-hidden="true"></i> Allow automatic updates
+                </button>
+            }
+            @if (!autoSwitch.CanEnable)
+            {
+                <div class="form-text" data-testid="update-switch-server-off">
+                    @(autoSwitch.Server == ServerUpdatePermission.NotScheduled
+                        ? "No scheduled task on the server – automatic updates are turned on with the updater on the server (-RegisterSchedule)."
+                        : "Turned off on the server – run the updater on the server to allow automatic updates (-RegisterSchedule -AutomaticUpdates).")
+                </div>
+            }
+            else if (autoSwitch.Server == ServerUpdatePermission.Unknown)
+            {
+                <div class="form-text">The server's own setting is not known here; the updater follows this switch whenever it runs unattended.</div>
+            }
+            @if (autoSwitch.IsStored)
+            {
+                <div class="form-text" data-testid="update-switch-meta">Changed @Utc(autoSwitch.ModifiedAt) by @(autoSwitch.ModifiedBy ?? "unknown").</div>
+            }
+        </form>
     </div>
 </div>
 

@@ -15,7 +15,7 @@ namespace OfficeBooking.Web.Pages.Admin.Settings;
 /// <summary>
 /// System settings (T20, ADR-051): branding – app name and logo (T31, ADR-061), retention periods + a manual cleanup run,
 /// the e-mail (SMTP) status with a test e-mail (T30b, ADR-056), and the installed version + server updater status
-/// (T35e, ADR-064). Global Admins only – policy here, on top of the
+/// (T35e, ADR-064) with the switch that pauses automatic updates (T35f, ADR-065). Global Admins only – policy here, on top of the
 /// /Admin folder policy, plus the role check in the services. The branding and retention forms post separately; each
 /// handler refills the other form from the database.
 /// </summary>
@@ -26,7 +26,8 @@ public class IndexModel(
     ISystemSettingsService service,
     IEmailTestService email,
     IBrandingAdminService brandingService,
-    IUpdateStatusService updates) : PageModel
+    IUpdateStatusService updates,
+    IAutomaticUpdateSwitchService updateSwitch) : PageModel
 {
     /// <summary>The logo limit plus room for the multipart envelope and the other fields.</summary>
     public const long UploadRequestLimit = BrandLogo.MaxBytes + (64 * 1024);
@@ -119,6 +120,36 @@ public class IndexModel(
 
     /// <summary>Running version and what the server updater reported (read-only).</summary>
     public UpdateStatusDetails UpdateStatus { get; private set; } = null!;
+
+    /// <summary>The Global Admin switch for automatic updates (T35f).</summary>
+    public AutomaticUpdateSwitchDetails UpdateSwitch { get; private set; } = null!;
+
+    /// <summary>Pauses (<paramref name="enabled"/> = false) or allows automatic updates by the server updater.</summary>
+    public async Task<IActionResult> OnPostAutomaticUpdatesAsync(bool enabled, string? switchVersionStamp, CancellationToken cancellationToken)
+    {
+        var result = await updateSwitch.SetAsync(enabled, switchVersionStamp, cancellationToken);
+        if (this.ToHttpFailure(result) is { } failure)
+        {
+            return failure;
+        }
+
+        if (result.Succeeded)
+        {
+            TempData.AddStatusMessage(
+                StatusLevel.Success,
+                enabled ? "Automatic updates allowed again." : "Automatic updates paused. The server updater installs nothing until you allow them again.");
+        }
+        else if (result.Outcome == AdminOutcome.Conflict)
+        {
+            TempData.AddStatusMessage(StatusLevel.Warning, "The automatic updates setting was changed by someone else meanwhile. Check it and try again.");
+        }
+        else
+        {
+            TempData.AddStatusMessage(StatusLevel.Danger, result.Errors.Values.FirstOrDefault() ?? "The setting could not be changed.");
+        }
+
+        return RedirectToPage();
+    }
 
     /// <summary>Sends a test e-mail to the signed-in Global Admin and shows the outcome.</summary>
     public async Task<IActionResult> OnPostTestEmailAsync(CancellationToken cancellationToken)
@@ -258,6 +289,14 @@ public class IndexModel(
         }
 
         UpdateStatus = updateStatus.Value!;
+
+        var switchState = await updateSwitch.GetAsync(cancellationToken);
+        if (this.ToHttpFailure(switchState) is { } switchFailure)
+        {
+            return switchFailure;
+        }
+
+        UpdateSwitch = switchState.Value!;
         return null;
     }
 

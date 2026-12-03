@@ -157,9 +157,38 @@ Describe 'Get-UnattendedDecision' {
         (Get-UnattendedDecision '1.4.0' '1.6.0' 'MinorAndPatch' $state).Reason | Should Match 'rollback'
         (Get-UnattendedDecision '1.4.0' '1.6.0' 'MinorAndPatch' $state).Install | Should Be $false
     }
+    It 'installs nothing with Off on the server, whatever the app switch says' {
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'Off' $null).Reason | Should Match 'Off'
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'Off' $null $true).Install | Should Be $false
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'CheckOnly' $null $true).Install | Should Be $false
+    }
+    It 'lets the Global Admin switch pause an install the policy allows, never allow more (T35f)' {
+        $d = Get-UnattendedDecision '1.4.0' '1.4.1' 'MinorAndPatch' $null $false
+        $d.Install | Should Be $false
+        $d.Reason | Should Match 'paused by a Global Admin'
+        (Get-UnattendedDecision '1.4.0' '1.4.1' 'MinorAndPatch' $null $true).Install | Should Be $true
+        (Get-UnattendedDecision '1.4.0' '1.5.0' 'PatchOnly' $null $true).Reason | Should Match 'PatchOnly'
+        (Get-UnattendedDecision '1.9.0' '2.0.0' 'MinorAndPatch' $null $false).Reason | Should Match 'major'
+    }
     It 'accepts an old state file without block fields and throws for an unknown policy' {
         (Get-UnattendedDecision '1.4.0' '1.4.1' 'MinorAndPatch' ([pscustomobject]@{ result = 'Updated' })).Install | Should Be $true
         { Get-UnattendedDecision '1.4.0' '1.4.1' 'Always' $null } | Should Throw
+    }
+}
+
+Describe 'Get-AppSwitchAllows' {
+    It 'allows without a row or with true (any case), pauses for anything else (fail closed)' {
+        Get-AppSwitchAllows '0|' | Should Be $true
+        Get-AppSwitchAllows "1|true`n" | Should Be $true
+        Get-AppSwitchAllows '1|True' | Should Be $true
+        Get-AppSwitchAllows '1|false' | Should Be $false
+        Get-AppSwitchAllows '1|' | Should Be $false
+        Get-AppSwitchAllows '1|yes' | Should Be $false
+        Get-AppSwitchAllows '' | Should Be $false
+        Get-AppSwitchAllows 'garbage' | Should Be $false
+    }
+    It 'queries the key the app stores (AutomaticUpdateSetting.NormalizedKey)' {
+        $script:AppSwitchKey | Should BeExactly 'UPDATES:AUTOMATICINSTALLS'
     }
 }
 

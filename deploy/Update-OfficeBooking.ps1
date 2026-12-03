@@ -29,11 +29,15 @@
         <InstallRoot>\config\update-status.json   installed version, policy, schedule, last result, newest release
       (no secrets; the app pool may read it, only administrators/SYSTEM write it). Global Admins see it on System settings.
     Automatic updates (scheduled task as SYSTEM that runs the updater with -Unattended once a day):
-        .\Update-OfficeBooking.ps1 -RegisterSchedule [-At 03:00] [-AutomaticUpdates MinorAndPatch|PatchOnly|CheckOnly]
+        .\Update-OfficeBooking.ps1 -RegisterSchedule [-At 03:00] [-AutomaticUpdates MinorAndPatch|PatchOnly|CheckOnly|Off]
         .\Update-OfficeBooking.ps1 -UnregisterSchedule
       -Unattended never asks and installs only what the policy allows: minor + patch releases (default), patch releases
-      only, or nothing (CheckOnly = report only). A new MAJOR version, a pre-release, an installation of unknown version
-      and a release whose update was rolled back are never installed unattended - an admin runs the updater by hand.
+      only, or nothing (CheckOnly = report only, Off = not even a check). A new MAJOR version, a pre-release, an
+      installation of unknown version and a release whose update was rolled back are never installed unattended - an
+      admin runs the updater by hand.
+      The policy is the server's ceiling (T35f): a Global Admin can additionally PAUSE automatic installs on the app's
+      System settings page (app_settings 'Updates:AutomaticInstalls', read with the migration account before an
+      unattended install), but never allow more than the policy here.
     Status:
         .\Update-OfficeBooking.ps1 -Status
 
@@ -71,7 +75,7 @@ param(
     [Parameter(ParameterSetName = 'Schedule')] [ValidatePattern('^([01]\d|2[0-3]):[0-5]\d$')] [string] $At,
     # What an unattended run may install (stored in updater.json); default MinorAndPatch.
     [Parameter(ParameterSetName = 'Schedule')] [Parameter(ParameterSetName = 'Configure')]
-    [ValidateSet('MinorAndPatch', 'PatchOnly', 'CheckOnly')] [string] $AutomaticUpdates,
+    [ValidateSet('MinorAndPatch', 'PatchOnly', 'CheckOnly', 'Off')] [string] $AutomaticUpdates,
 
     # -Configure: values not given are kept from updater.json or detected.
     [Parameter(ParameterSetName = 'Configure')] [string] $HostName,
@@ -117,6 +121,8 @@ $script:TaskPath = '\OfficeBooking\'
 $script:DefaultPolicy = 'MinorAndPatch'
 $script:DefaultScheduleTime = '03:00'
 $script:LatestRelease = $null   # newest GitHub release seen by this run (state.json, update-status.json)
+# The Global Admin switch in app_settings (T35f) - same key and rule as AutomaticUpdateSetting in the app.
+$script:AppSwitchKey = 'UPDATES:AUTOMATICINSTALLS'
 
 # ================================================================================================================
 # Pure helpers (unit-tested: deploy/tests/Update-OfficeBooking.Tests.ps1)
@@ -236,9 +242,10 @@ function Get-ReleasePackageInfo($Release) {
     }
 }
 
-# Unattended run (scheduled task): may $Target be installed over $From? $Policy = MinorAndPatch | PatchOnly | CheckOnly.
-# $State = the previous state.json (blockedTarget/blockedResult remember a failed update). Returns Install + Reason.
-function Get-UnattendedDecision([string] $From, [string] $Target, [string] $Policy, $State) {
+# Unattended run (scheduled task): may $Target be installed over $From? $Policy = MinorAndPatch | PatchOnly | CheckOnly | Off.
+# $State = the previous state.json (blockedTarget/blockedResult remember a failed update). $AppAllows = the Global Admin
+# switch in the app (T35f; $false = paused) - it can only stop an install the policy allows. Returns Install + Reason.
+function Get-UnattendedDecision([string] $From, [string] $Target, [string] $Policy, $State, [bool] $AppAllows = $true) {
     $f = ConvertTo-SemVer $From; $t = ConvertTo-SemVer $Target
     if (-not $f -or -not $t) { throw "Not a version: '$From' / '$Target'." }
     $blockedTarget = $null; $blockedResult = $null
@@ -263,10 +270,23 @@ function Get-UnattendedDecision([string] $From, [string] $Target, [string] $Poli
             'MinorAndPatch' { }
             'PatchOnly' { if ($t.Minor -ne $f.Minor) { $reason = 'it is a minor release and AutomaticUpdates is PatchOnly' } }
             'CheckOnly' { $reason = 'AutomaticUpdates is CheckOnly' }
+            'Off' { $reason = 'AutomaticUpdates is Off' }
             default { throw "Unknown AutomaticUpdates policy '$Policy'." }
+        }
+        if (-not $reason -and -not $AppAllows) {
+            $reason = 'automatic updates are paused by a Global Admin (System settings in the app) - allow them there or run the updater by hand'
         }
     }
     return [pscustomobject]@{ Install = (-not $reason); Reason = $reason }
+}
+
+# The Global Admin switch (T35f) from the query "<row count>|<value>": allowed when there is no row or the value is
+# 'true' (any case); anything else pauses automatic installs (fail closed). Same rule as AutomaticUpdateSetting.Allows.
+function Get-AppSwitchAllows([string] $QueryResult) {
+    $count, $value = ([string]$QueryResult).Trim().Split('|', 2)
+    if ($count -eq '0') { return $true }
+    if ($count -ne '1' -or $null -eq $value) { return $false }
+    return $value.Trim() -eq 'true'
 }
 
 # state.json content. A rolled-back (or failed rollback) update blocks unattended runs for that release
@@ -558,6 +578,19 @@ function Get-MigrationHistory($Db, $Paths) {
     $exists = Get-PgQueryValue $Db "select to_regclass('public.__ef_migrations_history') is not null" $Paths
     if ($exists -ne 't') { return '' }
     return Get-PgQueryValue $Db 'select coalesce(string_agg(migration_id, '','' order by migration_id), '''') from __ef_migrations_history' $Paths
+}
+
+# The Global Admin switch in the app's database (T35f), read with the migration account. Throws when it cannot be read.
+function Read-AppSwitch($Config, $Paths) {
+    try {
+        if (-not (Test-Path $Paths.Secret)) { throw 'no stored migration password - run -Configure' }
+        $db = Get-DatabaseContext $Config (Unprotect-MachineSecret (Get-Content -Raw $Paths.Secret))
+        $result = Get-PgQueryValue $db "select count(*) || '|' || coalesce(max(value), '') from app_settings where normalized_key = '$($script:AppSwitchKey)'" $Paths
+    }
+    catch { throw "Could not read the Global Admin switch for automatic updates from the database: $($_.Exception.Message.TrimEnd('.'))" }
+    $allows = Get-AppSwitchAllows $result
+    Write-Host "    Global Admin switch in the app: $(if ($allows) { 'automatic updates allowed' } else { 'PAUSED' })"
+    return $allows
 }
 
 # Connection, server/tool versions, schema owner, free space. Throws with a clear message - before anything changes.
@@ -893,6 +926,14 @@ function Invoke-Update {
     try {
         Import-Module WebAdministration
         Write-Step "Installed version $from"
+        $policy = $(if ($config['AutomaticUpdates']) { $config['AutomaticUpdates'] } else { $script:DefaultPolicy })
+        if ($Unattended -and $policy -eq 'Off') {
+            # Off on the server: no check either (CheckOnly checks and reports). The status file still shows the policy.
+            Write-Host 'Automatic updates are turned off on this server (AutomaticUpdates = Off) - nothing checked or installed.'
+            Save-StatusFile $paths
+            Write-UpdaterEvent Information 1005 "OfficeBooking automatic updates are turned off on this server (AutomaticUpdates = Off) - nothing was checked. Log: $logFile"
+            return 0
+        }
 
         # --- 1. What to install -------------------------------------------------------------------------------
         $release = $null
@@ -944,8 +985,11 @@ function Invoke-Update {
             return 0
         }
         if ($Unattended) {
-            $policy = $(if ($config['AutomaticUpdates']) { $config['AutomaticUpdates'] } else { $script:DefaultPolicy })
             $decision = Get-UnattendedDecision $from $target $policy (Read-State $paths)
+            if ($decision.Install) {
+                # The policy allows it - ask the app's Global Admin switch (T35f). Unreadable = not installed (fails the run).
+                $decision = Get-UnattendedDecision $from $target $policy (Read-State $paths) (Read-AppSwitch $config $paths)
+            }
             if (-not $decision.Install) {
                 Write-Host "Update available: $from -> $target - not installed automatically: $($decision.Reason)." -ForegroundColor Yellow
                 Save-State $paths 'UpdateAvailable' $from $target "Not installed automatically: $($decision.Reason)." $logFile
