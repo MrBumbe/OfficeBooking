@@ -70,13 +70,23 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 Write-Host 'Building migration bundle...'
 Push-Location $root
+# Building the bundle creates the app's host (to find the DbContext), which requires a connection string - none
+# exists on a build machine (CI). Placeholder only: nothing connects; the installer passes the real one at run time.
+$savedConnection = $env:ConnectionStrings__OfficeBooking
+$savedSystemLogs = $env:SystemLogs__Enabled
 try {
+    $env:ConnectionStrings__OfficeBooking = 'Host=localhost;Database=officebooking_design_time'
+    $env:SystemLogs__Enabled = 'false'
     dotnet tool restore | Out-Null
     dotnet ef migrations bundle -p $migrations -s $web --configuration $Configuration -r $Runtime `
         -o (Join-Path $OutputDirectory 'migrations\efbundle.exe') --force --no-color
     if ($LASTEXITCODE -ne 0) { throw "dotnet ef migrations bundle failed ($LASTEXITCODE)" }
 }
-finally { Pop-Location }
+finally {
+    $env:ConnectionStrings__OfficeBooking = $savedConnection
+    $env:SystemLogs__Enabled = $savedSystemLogs
+    Pop-Location
+}
 
 # Development-only files must not reach a server.
 Remove-Item (Join-Path $OutputDirectory 'app\appsettings.Development.json') -ErrorAction SilentlyContinue
