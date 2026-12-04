@@ -862,9 +862,21 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     Admin, demo cookie not accepted on other host names; containers reach both targets; ZAP 2.17.1 authenticated
     baseline (as test.user1) and testssl.sh 3.2.5 run. Not seeded: floor plan images, holiday entries (upload/create
     them through the app in T36d – that is part of the test).
-- [ ] **T36b – Inventory, automated scans, configuration checks** *(deps: T36a)* – PENTEST.md §5.1–5.2, §6.6.
+- [x] **T36b – Inventory, automated scans, configuration checks** *(deps: T36a)* – PENTEST.md §5.1–5.2, §6.6.
   - Endpoint inventory from code (page × handler × verb × policy) vs ZAP spider per role; ZAP active scan on A;
     headers/error leakage/`/health` on A and B; package + vendored library advisories.
+  - Done 2026-12-04: `EndpointInventoryTests` (inventory as Markdown via `OB_ENDPOINT_INVENTORY`, pins the anonymous
+    and antiforgery-exempt endpoints), `scripts/pentest/zap-scan.ps1` (baseline/active per impersonated user).
+    ZAP active scans as User, Site Admin, Global Admin: nothing above Low. NuGet + vendored libraries: no advisories.
+    Results (Low/Info only) in `.local/pentest/findings.md`. Scan coverage limited by slow DB round trips (T36b1):
+    the spider did not reach the `/Admin/Sites/*` detail/edit pages, floor plan pages and `/Admin/Holidays/Calendar`
+    – T36c's scripted matrix must cover every route of the inventory.
+- [ ] **T36b1 – Fast database path for the pentest targets** *(deps: T36b; before T36d's race tests)*
+  - Docker Desktop's proxy for ports bound to `127.0.0.1` adds ~300 ms (sometimes 0.9–2 s) to ~20 % of round trips
+    on this dev machine (a `0.0.0.0` port is not affected; Docker Desktop restart did not help). Pages on targets A/B
+    take 1–15 s and parallel load hits Npgsql's connect timeout. Options: WSL networking mode / Docker Desktop
+    update, a `[::1]` binding, or running the targets in a container on the DB's network. Never bind the DB to
+    `0.0.0.0`.
 - [ ] **T36c – Authorization and IDOR** *(deps: T36b)* – PENTEST.md §6.1.
   - Scripted role × endpoint matrix (own/other site, all roles incl. deactivated/unprovisioned), id tampering,
     overposting, role-grant escalation, read-path scoping (logs, audit, attendance, reports, floor plans).

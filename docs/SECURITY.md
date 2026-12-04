@@ -167,7 +167,8 @@
 
 ## 10. Security checklist per task (Definition of Done)
 
-- [ ] New endpoints require authentication (fallback policy) and the right role/scope.
+- [ ] New endpoints require authentication (fallback policy) and the right role/scope. A new anonymous endpoint or
+  antiforgery exemption fails `EndpointInventoryTests` until it is added to its allowlist on purpose.
 - [ ] Forbidden-path test exists for new admin/site-scoped functionality.
 - [ ] No secrets or personal data added to tracked files (`git diff --cached` reviewed).
 - [ ] User input validated server-side; no `Html.Raw` on user data; no interpolated raw SQL.
