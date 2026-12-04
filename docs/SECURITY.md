@@ -1,7 +1,7 @@
 # Security
 
 > Living document. Every task that touches auth, input handling, data access, logging or deployment
-> must re-check the relevant checklist items below.
+> must re-check the relevant checklist items below. Penetration test plan and results: [PENTEST.md](PENTEST.md).
 
 ## 1. Threat model (summary)
 

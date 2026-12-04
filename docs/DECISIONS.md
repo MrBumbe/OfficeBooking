@@ -1628,6 +1628,21 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 - **Consequences:** A pool stop takes ~3–4 s instead of up to 90 s (verified in the lab: no WAS error events, pool starts
   normally). Only processes of our own pool are ended, and only after the app reported a completed shutdown.
 
+## ADR-067 – Internal penetration test: local targets first, lab in a window, findings kept out of git (T36)
+- **Date:** 2026-12-04 · **Status:** Accepted
+- **Context:** The owner asked for a penetration test of the service. The lab's IIS server is shared with another
+  project, and the PoC test with real test users through the Cloudflare tunnel is still running (T50). The repository
+  may become public.
+- **Decision (owner, 2026-12-04):** Claude carries out the test itself (tools + manual review), plan in
+  `docs/PENTEST.md`. Destructive and high-volume tests run only against local targets: a Testing stack with
+  impersonation (role matrix) and a Production-configured stack (DML-only DB role, demo login on a test host name).
+  The lab gets only non-destructive IIS/TLS/AD/ACL/DB-privilege checks in a time window the owner agrees to. The demo
+  login is tested locally; the public tunnel URL only passively. Findings stay in the git-ignored `.local/pentest/`
+  until fixed; the committed record is the fix, its regression test and a summary in PENTEST.md §9.
+- **Consequences:** The PoC users and the other project are not disturbed outside the agreed window. IIS- and
+  AD-specific behaviour is covered by spot checks only. An external test before a production rollout is still
+  possible later with the same plan as its scope document.
+
 ---
 
 ## Open questions (to clarify with product owner)

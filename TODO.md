@@ -842,6 +842,38 @@ backup, install, health check and rollback included. ADR-064.
     `IIS:\AppPools` item blocks while the pool stops) and use `-DisableKeepAlive` for health checks. Lab: stop 90 s ->
     3–4 s, no WAS error events. Pester 57.
 
+### T36 – Internal penetration test (owner request 2026-12-04, ADR-067, plan: docs/PENTEST.md)
+
+Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.md). Findings only in the git-ignored
+`.local/pentest/` until fixed. Every confirmed finding of Medium or higher becomes its own fix task with a regression test.
+
+- [ ] **T36a – Pentest environment and tooling** *(deps: T35g)*
+  - `scripts/pentest-env.ps1 up|reset|down`: database `officebooking_pentest` in the dev container, seeded with
+    fictional data covering every role on two sites (different time zones), a closed site, teams, guests, holidays,
+    floor plans. Target A = Testing + impersonation, target B = Production + server settings file + DML-only app role
+    (`deploy/New-OfficeBookingDatabase.sql`) + demo login on `pentest.localhost` with fictional accounts.
+  - Tools: ZAP (`zaproxy/zap-stable`), `testssl.sh` (Docker), `nmap` (installed); versions recorded.
+  - `.local/pentest/findings.md` template (PT-nnn, risk, target, repro, evidence, status).
+- [ ] **T36b – Inventory, automated scans, configuration checks** *(deps: T36a)* – PENTEST.md §5.1–5.2, §6.6.
+  - Endpoint inventory from code (page × handler × verb × policy) vs ZAP spider per role; ZAP active scan on A;
+    headers/error leakage/`/health` on A and B; package + vendored library advisories.
+- [ ] **T36c – Authorization and IDOR** *(deps: T36b)* – PENTEST.md §6.1.
+  - Scripted role × endpoint matrix (own/other site, all roles incl. deactivated/unprovisioned), id tampering,
+    overposting, role-grant escalation, read-path scoping (logs, audit, attendance, reports, floor plans).
+- [ ] **T36d – Business logic, injection and files** *(deps: T36b)* – PENTEST.md §6.2–6.4.
+  - Booking rule bypass, parallel-booking races, stored XSS in every free-text field, dashboard JSON breakout, CSV and
+    e-mail header injection, upload polyglots/bombs, iCal/CSV import abuse.
+- [ ] **T36e – Authentication and session incl. demo login** *(deps: T36a)* – PENTEST.md §6.5, target B only.
+  - Impersonation/`/Dev` absent in Production, demo login brute force + `X-Forwarded-For` rate-limit bypass + Host
+    spoofing + expiry, open redirects, antiforgery on every POST.
+- [ ] **T36f – Lab window** *(deps: T36c, T36d, T36e; **owner's go-ahead and time window first** – PoC users on the
+  tunnel may notice)* – PENTEST.md §6.7.
+  - TLS/headers via IIS, Kerberos vs NTLM, matrix spot-check with `ob-*` users, NTFS ACLs (config, logs, updater),
+    DB role privileges, tunnel passive checks. Only OfficeBooking resources; nothing of the other project.
+- [ ] **T36g – Report, fix tasks, retest** *(deps: T36f)*
+  - Rate findings, add fix tasks (Medium+ one each, Low/Info as one hardening task), retest fixed ones, write the
+    summary in PENTEST.md §9 (no details of open issues), update SECURITY.md where a rule was missing.
+
 ## Later – only when the product owner confirms
 
 - [ ] **T50 – End the external PoC test: tear down demo login and tunnel** *(deps: T17c; **ask the product owner
