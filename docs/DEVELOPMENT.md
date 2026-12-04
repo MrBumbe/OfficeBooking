@@ -108,6 +108,11 @@ in other environments the friendly `/Error` page with the correlation id that is
   `gh attestation verify OfficeBooking-X.Y.Z.zip -R <owner>/OfficeBooking`.
 - Local package without a tag: `./deploy/New-OfficeBookingPackage.ps1` (version `0.0.0-dev`).
 
+## Penetration test targets
+
+`./scripts/pentest-env.ps1 up|down|reset|status` starts two local targets for the penetration test (T36) from one
+Release publish, each with its own database in the dev container – see [PENTEST.md §3](PENTEST.md#3-targets).
+
 ## Screenshots
 
 - Visual review: `./scripts/screenshot.ps1` (desktop + mobile, console-error check) – see [TESTING.md](TESTING.md).

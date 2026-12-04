@@ -1632,7 +1632,7 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 - **Date:** 2026-12-04 · **Status:** Accepted
 - **Context:** The owner asked for a penetration test of the service. The lab's IIS server is shared with another
   project, and the PoC test with real test users through the Cloudflare tunnel is still running (T50). The repository
-  may become public.
+  is public.
 - **Decision (owner, 2026-12-04):** Claude carries out the test itself (tools + manual review), plan in
   `docs/PENTEST.md`. Destructive and high-volume tests run only against local targets: a Testing stack with
   impersonation (role matrix) and a Production-configured stack (DML-only DB role, demo login on a test host name).

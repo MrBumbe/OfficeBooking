@@ -847,13 +847,21 @@ backup, install, health check and rollback included. ADR-064.
 Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.md). Findings only in the git-ignored
 `.local/pentest/` until fixed. Every confirmed finding of Medium or higher becomes its own fix task with a regression test.
 
-- [ ] **T36a – Pentest environment and tooling** *(deps: T35g)*
+- [x] **T36a – Pentest environment and tooling** *(deps: T35g)*
   - `scripts/pentest-env.ps1 up|reset|down`: database `officebooking_pentest` in the dev container, seeded with
     fictional data covering every role on two sites (different time zones), a closed site, teams, guests, holidays,
     floor plans. Target A = Testing + impersonation, target B = Production + server settings file + DML-only app role
     (`deploy/New-OfficeBookingDatabase.sql`) + demo login on `pentest.localhost` with fictional accounts.
   - Tools: ZAP (`zaproxy/zap-stable`), `testssl.sh` (Docker), `nmap` (installed); versions recorded.
   - `.local/pentest/findings.md` template (PT-nnn, risk, target, repro, evidence, status).
+  - Done 2026-12-04: `scripts/pentest-env.ps1 up|down|reset|status` (one Release publish, A :7443, B :7444, state in
+    `.local/pentest/`), `scripts/pentest/seed-pentest.sql` (users per role incl. deactivated/no-grant, team, guest,
+    closed Site Gamma, user-level grants, bookings). B: DB + roles from the deployment script, migrated as the owner,
+    data copied from A, demo accounts with A's SIDs. Verified: role smoke matrix on A, B ignores the impersonation
+    header (401), `/Dev/Impersonate` 404, `/templogin` 404 on 127.0.0.1 and 200 on the demo host, demo login as Global
+    Admin, demo cookie not accepted on other host names; containers reach both targets; ZAP 2.17.1 authenticated
+    baseline (as test.user1) and testssl.sh 3.2.5 run. Not seeded: floor plan images, holiday entries (upload/create
+    them through the app in T36d – that is part of the test).
 - [ ] **T36b – Inventory, automated scans, configuration checks** *(deps: T36a)* – PENTEST.md §5.1–5.2, §6.6.
   - Endpoint inventory from code (page × handler × verb × policy) vs ZAP spider per role; ZAP active scan on A;
     headers/error leakage/`/health` on A and B; package + vendored library advisories.
