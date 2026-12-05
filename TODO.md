@@ -871,12 +871,17 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     Results (Low/Info only) in `.local/pentest/findings.md`. Scan coverage limited by slow DB round trips (T36b1):
     the spider did not reach the `/Admin/Sites/*` detail/edit pages, floor plan pages and `/Admin/Holidays/Calendar`
     – T36c's scripted matrix must cover every route of the inventory.
-- [ ] **T36b1 – Fast database path for the pentest targets** *(deps: T36b; before T36d's race tests)*
+- [x] **T36b1 – Fast database path for the pentest targets** *(deps: T36b; before T36d's race tests)*
   - Docker Desktop's proxy for ports bound to `127.0.0.1` adds ~300 ms (sometimes 0.9–2 s) to ~20 % of round trips
     on this dev machine (a `0.0.0.0` port is not affected; Docker Desktop restart did not help). Pages on targets A/B
     take 1–15 s and parallel load hits Npgsql's connect timeout. Options: WSL networking mode / Docker Desktop
     update, a `[::1]` binding, or running the targets in a container on the DB's network. Never bind the DB to
     `0.0.0.0`.
+  - Done 2026-12-05 (ADR-068): `[::1]`/`127.0.0.2` bindings are just as slow, and plain TCP loopback between Windows
+    processes also loses packets – so no TCP at all: `scripts/pentest/db-relay.ps1` (Unix domain socket in
+    `.local/pentest/run/` → `docker exec … nc <container ip> 5432`), started/stopped by `pentest-env.ps1`
+    (`-DbPath Direct` = old path). `scripts/pentest/measure-target.ps1`. Target A: sequential p50 3.4 s → 13 ms,
+    60 parallel 28 s with 500s → ~0.1 s (warm pool; first cold burst ~20 s, no errors). B verified via demo login.
 - [ ] **T36c – Authorization and IDOR** *(deps: T36b)* – PENTEST.md §6.1.
   - Scripted role × endpoint matrix (own/other site, all roles incl. deactivated/unprovisioned), id tampering,
     overposting, role-grant escalation, read-path scoping (logs, audit, attendance, reports, floor plans).

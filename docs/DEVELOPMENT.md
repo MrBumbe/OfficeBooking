@@ -112,6 +112,8 @@ in other environments the friendly `/Error` page with the correlation id that is
 
 `./scripts/pentest-env.ps1 up|down|reset|status` starts two local targets for the penetration test (T36) from one
 Release publish, each with its own database in the dev container – see [PENTEST.md §3](PENTEST.md#3-targets).
+They reach the database through a Unix socket relay (`scripts/pentest/db-relay.ps1`, ADR-068), not the published port.
+`./scripts/pentest/measure-target.ps1` checks response times (sequential + parallel) and warms the connection pool.
 
 ## Screenshots
 

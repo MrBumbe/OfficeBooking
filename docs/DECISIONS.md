@@ -1643,6 +1643,23 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   AD-specific behaviour is covered by spot checks only. An external test before a production rollout is still
   possible later with the same plan as its scope document.
 
+## ADR-068 – Pentest targets reach the database through a Unix socket relay (T36b1)
+- **Date:** 2026-12-05 · **Status:** Accepted
+- **Context:** Pages on the local pentest targets took 1–15 s and parallel load hit Npgsql's connect timeout.
+  Measured: connects/round trips to Docker Desktop's published `127.0.0.1` port (also `::1`, `127.0.0.2`) are
+  retransmitted after 0.3–7 s in ~20–40 % of cases; plain TCP loopback between two Windows processes shows the same
+  pattern at a lower rate; Docker's `docker exec` stdio stream (named pipe) has < 1 ms round trips. Only a wildcard
+  port binding was fast, and binding the database to `0.0.0.0` is not allowed. A Docker Desktop restart did not help.
+- **Decision:** `scripts/pentest-env.ps1` starts `scripts/pentest/db-relay.ps1`, which listens on a Unix domain socket
+  in `.local/pentest/run/` (Npgsql: rooted path as `Host`) and relays each connection through
+  `docker exec -i <db container> nc <container ip> 5432`. The container's own address keeps PostgreSQL's password rule
+  in force. Relayed connection strings keep pooled connections for an hour (each new one costs ~100 ms) and allow
+  30 s to connect. `-DbPath Direct` keeps the old path for comparison. The targets stay Windows processes (no Linux
+  container), so Windows-specific behaviour is still what is tested.
+- **Consequences:** Target pages respond in ~10–20 ms; 60 parallel requests take ~0.1 s once the pool is warm (the
+  first burst is slow – warm up before race tests). The dev server, tests and the dev database binding are unchanged
+  (they still use the slow port; out of scope). Host → target HTTP still crosses loopback TCP.
+
 ---
 
 ## Open questions (to clarify with product owner)
