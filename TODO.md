@@ -882,9 +882,15 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     `.local/pentest/run/` → `docker exec … nc <container ip> 5432`), started/stopped by `pentest-env.ps1`
     (`-DbPath Direct` = old path). `scripts/pentest/measure-target.ps1`. Target A: sequential p50 3.4 s → 13 ms,
     60 parallel 28 s with 500s → ~0.1 s (warm pool; first cold burst ~20 s, no errors). B verified via demo login.
-- [ ] **T36c – Authorization and IDOR** *(deps: T36b)* – PENTEST.md §6.1.
+- [x] **T36c – Authorization and IDOR** *(deps: T36b)* – PENTEST.md §6.1.
   - Scripted role × endpoint matrix (own/other site, all roles incl. deactivated/unprovisioned), id tampering,
     overposting, role-grant escalation, read-path scoping (logs, audit, attendance, reports, floor plans).
+  - Done 2026-12-05: `scripts/pentest/authz-matrix.ps1` (+ `-Setup` fixtures), `authz-targeted.ps1`,
+    `authz-target-b.ps1`, helpers `PentestHttp.psm1` (PENTEST.md §5). Every inventory route (GET) and every POST
+    handler as 14 actors (2909 requests), 44 targeted checks with database verification, 5 checks on target B.
+    Nothing above Low; findings in `.local/pentest/findings.md` → T36g.
+    Gotchas for later scripts (short query names, row versions, TempData, claim-bound antiforgery tokens) are in the
+    findings file's harness notes.
 - [ ] **T36d – Business logic, injection and files** *(deps: T36b)* – PENTEST.md §6.2–6.4.
   - Booking rule bypass, parallel-booking races, stored XSS in every free-text field, dashboard JSON breakout, CSV and
     e-mail header injection, upload polyglots/bombs, iCal/CSV import abuse.
