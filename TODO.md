@@ -891,9 +891,16 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     Nothing above Low; findings in `.local/pentest/findings.md` → T36g.
     Gotchas for later scripts (short query names, row versions, TempData, claim-bound antiforgery tokens) are in the
     findings file's harness notes.
-- [ ] **T36d – Business logic, injection and files** *(deps: T36b)* – PENTEST.md §6.2–6.4.
+- [x] **T36d – Business logic, injection and files** *(deps: T36b)* – PENTEST.md §6.2–6.4.
   - Booking rule bypass, parallel-booking races, stored XSS in every free-text field, dashboard JSON breakout, CSV and
     e-mail header injection, upload polyglots/bombs, iCal/CSV import abuse.
+  - Done 2026-12-05: `scripts/pentest/logic-races.ps1` (booking rules via direct POST, parallel bookings/moves/cancels,
+    policy/settings ranges – 35 checks), `injection.ps1` (marker stored through every free-text field incl. imports,
+    guests and directory names, crawl of every reachable page as 8 roles; reflected XSS, SQL metacharacters, CSP, CSV
+    formulas, log forging), `files.ps1` (upload types/polyglots/bombs/limits, image and logo serving, import abuse,
+    NUL bytes – 55 checks); `PentestHttp.psm1` gained `Invoke-ObParallel`, `Get-ObForms`, `Submit-ObForm`.
+    Races and rules held everywhere, no stored/reflected XSS, no SQL injection. Nothing above Low; findings in
+    `.local/pentest/findings.md` → T36g.
 - [ ] **T36e – Authentication and session incl. demo login** *(deps: T36a)* – PENTEST.md §6.5, target B only.
   - Impersonation/`/Dev` absent in Production, demo login brute force + `X-Forwarded-For` rate-limit bypass + Host
     spoofing + expiry, open redirects, antiforgery on every POST.
