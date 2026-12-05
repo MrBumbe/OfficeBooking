@@ -901,13 +901,19 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     NUL bytes – 55 checks); `PentestHttp.psm1` gained `Invoke-ObParallel`, `Get-ObForms`, `Submit-ObForm`.
     Races and rules held everywhere, no stored/reflected XSS, no SQL injection. Nothing above Low; findings in
     `.local/pentest/findings.md` → T36g.
-- [ ] **T36e – Authentication and session incl. demo login** *(deps: T36a)* – PENTEST.md §6.5, target B only.
+- [x] **T36e – Authentication and session incl. demo login** *(deps: T36a)* – PENTEST.md §6.5, target B only.
   - Impersonation/`/Dev` absent in Production, demo login brute force + `X-Forwarded-For` rate-limit bypass + Host
     spoofing + expiry, open redirects, antiforgery on every POST.
+  - Done 2026-12-05: `scripts/pentest/auth-session.ps1` (47 checks on target B; configurations B lacks run as a
+    short-lived extra instance on :7445 – Production start refusals, bootstrap Global Admin entry, expired demo),
+    integration tests for the rate limiter behind/without the loopback proxy (`DemoLoginTests`). Antiforgery held on
+    all 115 POST handlers, no open redirect, no session fixation. Findings (Low/Info) in `.local/pentest/findings.md`
+    → T36g; one item needs the lab window (T36f, tunnel binding – PENTEST.md §6.7).
 - [ ] **T36f – Lab window** *(deps: T36c, T36d, T36e; **owner's go-ahead and time window first** – PoC users on the
   tunnel may notice)* – PENTEST.md §6.7.
   - TLS/headers via IIS, Kerberos vs NTLM, matrix spot-check with `ob-*` users, NTFS ACLs (config, logs, updater),
-    DB role privileges, tunnel passive checks. Only OfficeBooking resources; nothing of the other project.
+    DB role privileges, tunnel passive checks, authentication schemes on the tunnel's loopback binding (from the
+    server). Only OfficeBooking resources; nothing of the other project.
 - [ ] **T36g – Report, fix tasks, retest** *(deps: T36f)*
   - Rate findings, add fix tasks (Medium+ one each, Low/Info as one hardening task), retest fixed ones, write the
     summary in PENTEST.md §9 (no details of open issues), update SECURITY.md where a rule was missing.

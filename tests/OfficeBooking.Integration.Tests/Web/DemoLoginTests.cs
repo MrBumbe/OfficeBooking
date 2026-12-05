@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -270,6 +271,45 @@ public sealed partial class DemoLoginTests(PostgresWebApplicationFactory factory
         Assert.Equal(HttpStatusCode.OK, get.StatusCode); // the form itself is not limited
     }
 
+    [Fact]
+    public async Task RateLimit_FromNonLoopbackClient_IgnoresSpoofedForwardedFor()
+    {
+        // Only the loopback tunnel client is a trusted proxy (T36e): a direct client cannot pick its own partition.
+        using var host = DemoHostFactory(b => LimitTo2From(b, IPAddress.Parse("203.0.113.50")));
+        using var client = Client(host);
+        var page = await GetOkAsync(client, "/templogin");
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 1; i <= 3; i++)
+        {
+            using var response = await PostWrongLoginAsync(client, page, forwardedFor: $"198.51.100.{i}");
+            statuses.Add(response.StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+    }
+
+    [Fact]
+    public async Task RateLimit_BehindLoopbackProxy_UsesTheAddressTheProxyAppended()
+    {
+        // Cloudflare appends the visitor address; spoofed entries to its left must not open new partitions.
+        using var host = DemoHostFactory(b => LimitTo2From(b, IPAddress.Loopback));
+        using var client = Client(host);
+        var page = await GetOkAsync(client, "/templogin");
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 1; i <= 3; i++)
+        {
+            using var response = await PostWrongLoginAsync(client, page, forwardedFor: $"198.51.100.{i}, 203.0.113.7");
+            statuses.Add(response.StatusCode);
+        }
+
+        using var otherVisitor = await PostWrongLoginAsync(client, page, forwardedFor: "203.0.113.8");
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+        Assert.Equal(HttpStatusCode.OK, otherVisitor.StatusCode);
+    }
+
     [Theory]
     [InlineData("DemoLogin:ExpiresAt", "")]
     [InlineData("DemoLogin:Hosts:0", "*")]
@@ -326,6 +366,37 @@ public sealed partial class DemoLoginTests(PostgresWebApplicationFactory factory
 
         using var content = new FormUrlEncodedContent(fields);
         return await client.PostAsync(new Uri("/templogin", UriKind.Relative), content);
+    }
+
+    private static void LimitTo2From(IWebHostBuilder builder, IPAddress remoteIp)
+    {
+        builder.UseSetting("DemoLogin:LoginAttemptsPerWindow", "2");
+        builder.ConfigureServices(s => s.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(remoteIp)));
+    }
+
+    private static async Task<HttpResponseMessage> PostWrongLoginAsync(HttpClient client, string tokenSource, string forwardedFor)
+    {
+        var token = AntiforgeryToken().Match(tokenSource).Groups["token"].Value;
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/templogin", UriKind.Relative))
+        {
+            Content = new FormUrlEncodedContent([new("Input.Username", Username), new("Input.Password", "wrong"), new("__RequestVerificationToken", token)]),
+        };
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>TestServer has no client address; this sets the one a real connection would have, before any app middleware.</summary>
+    private sealed class RemoteIpStartupFilter(IPAddress remoteIp) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = remoteIp;
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     private static async Task<string> GetOkAsync(HttpClient client, string path)
