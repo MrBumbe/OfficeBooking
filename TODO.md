@@ -909,11 +909,16 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     integration tests for the rate limiter behind/without the loopback proxy (`DemoLoginTests`). Antiforgery held on
     all 115 POST handlers, no open redirect, no session fixation. Findings (Low/Info) in `.local/pentest/findings.md`
     → T36g; one item needs the lab window (T36f, tunnel binding – PENTEST.md §6.7).
-- [ ] **T36f – Lab window** *(deps: T36c, T36d, T36e; **owner's go-ahead and time window first** – PoC users on the
+- [x] **T36f – Lab window** *(deps: T36c, T36d, T36e; **owner's go-ahead and time window first** – PoC users on the
   tunnel may notice)* – PENTEST.md §6.7.
   - TLS/headers via IIS, Kerberos vs NTLM, matrix spot-check with `ob-*` users, NTFS ACLs (config, logs, updater),
     DB role privileges, tunnel passive checks, authentication schemes on the tunnel's loopback binding (from the
     server). Only OfficeBooking resources; nothing of the other project.
+  - Done 2026-12-06 (owner's weekend window, lab on v1.2.0, read-only or rolled-back checks, no restarts): testssl,
+    headers via IIS, Kerberos check (event log), 150-request role matrix through IIS + AD (all as expected),
+    unprovisioned/disabled AD user (new test account), NTFS ACLs + updater task, app DB role (DDL/file/program/other
+    databases/non-TLS refused), passive tunnel check, tunnel binding probed from the server. Results and new findings
+    (one Medium, Low/Info hardening items in IIS/TLS/DB grants) in `.local/pentest/findings.md` → T36g.
 - [ ] **T36g – Report, fix tasks, retest** *(deps: T36f)*
   - Rate findings, add fix tasks (Medium+ one each, Low/Info as one hardening task), retest fixed ones, write the
     summary in PENTEST.md §9 (no details of open issues), update SECURITY.md where a rule was missing.
