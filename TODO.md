@@ -922,6 +922,11 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
 - [ ] **T36g – Report, fix tasks, retest** *(deps: T36f)*
   - Rate findings, add fix tasks (Medium+ one each, Low/Info as one hardening task), retest fixed ones, write the
     summary in PENTEST.md §9 (no details of open issues), update SECURITY.md where a rule was missing.
+  - Owner decision 2026-12-06 → new ADR in DECISIONS.md: supported deployment is **internal network only with Windows
+    (AD) authentication**; the app must never be reachable directly from the internet with Windows authentication on.
+    State the rule in DEPLOYMENT.md + SECURITY.md. The demo tunnel (PoC and future feature tests) must reach an IIS
+    site without Windows authentication (fix for the tunnel finding). We do not build an alternative login ourselves
+    (see backlog: pluggable authentication).
 
 ## Later – only when the product owner confirms
 
@@ -936,6 +941,11 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
 ## Backlog (future – not scheduled)
 
 - Filter desks by equipment tag on the booking page (tags themselves: T17f).
+- Pluggable authentication (owner 2026-12-06, low priority): document the identity contract the app needs (unique
+  id, user name, display name, groups → Global Admin / site access, `users.external_id`), isolate the Windows-specific
+  parts behind a setting (e.g. `Authentication:Mode = Windows | External`) and add tests with a non-Windows identity,
+  so a self-hoster can plug in ASP.NET Core's OpenID Connect (Entra ID, Keycloak, …) with a small change. We do NOT
+  build OIDC or local accounts ourselves; no custom login API, no plugin DLL loading, no trusted identity headers.
 - Web farm (several IIS servers): shared Data Protection key store (file share + certificate or DB), one server for
   background e-mail (ADR-059).
 - REST API `/api/v1` (read endpoints + booking) with API docs.
