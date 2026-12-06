@@ -31,6 +31,10 @@ The installer is idempotent – run it again for every update or setting change.
 **IIS server**
 
 - Windows Server 2019 or later, joined to the domain, reachable by users on the internal network only.
+  **Supported deployment = internal network with Windows authentication (ADR-069).** Never make the site reachable
+  directly from the internet – no port forward, reverse proxy or tunnel to an IIS site that has Windows
+  authentication enabled. Remote users come in through your VPN / remote-access solution. The temporary external
+  PoC test uses a separate anonymous-only site ([DEMO-LOGIN.md](DEMO-LOGIN.md)).
 - IIS with Windows authentication and the PowerShell module `WebAdministration`:
 
   ```powershell

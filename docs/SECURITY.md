@@ -17,6 +17,10 @@
 ## 2. Authentication
 
 - Integrated Windows Authentication only (IIS `windowsAuthentication=true`, `anonymousAuthentication=false`).
+- **Deployment scope (ADR-069):** internal network only. A site with Windows authentication enabled is never
+  reachable directly from the internet (port forward, reverse proxy, tunnel); anything external (the PoC demo
+  tunnel) goes to a separate IIS site with anonymous authentication only. No home-grown login method – other
+  identity providers only through the planned pluggable-authentication contract (backlog).
 - Kestrel in development uses `Microsoft.AspNetCore.Authentication.Negotiate`.
 - A fallback authorization policy requires an authenticated **and provisioned, active** user on **every** endpoint
   (authenticated + `ob:user_id` claim). Anonymous: `/health`, static assets, the friendly `/Error` + `/status/{code}`

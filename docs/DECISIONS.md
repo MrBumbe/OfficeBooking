@@ -1660,6 +1660,25 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   first burst is slow – warm up before race tests). The dev server, tests and the dev database binding are unchanged
   (they still use the slow port; out of scope). Host → target HTTP still crosses loopback TCP.
 
+## ADR-069 – Supported deployment: internal network with Windows authentication only (T36g)
+- **Date:** 2026-12-06 · **Status:** Accepted
+- **Context:** The penetration test (ADR-067) looked at how the app behaves when it is reached from outside the
+  internal network (the PoC's demo tunnel). Windows authentication (Kerberos/NTLM against the domain) is built for
+  the internal network; offering it to internet clients exposes directory and server information and lets anyone try
+  domain credentials outside the app's own controls. Self-hosters have asked about other sign-in methods.
+- **Decision (owner, 2026-12-06):**
+  1. The supported deployment is **internal network only, with Windows (AD) authentication**. An IIS site with Windows
+     authentication enabled must never be reachable directly from the internet (no port forward, reverse proxy or
+     tunnel to it). Stated in DEPLOYMENT.md §1 and SECURITY.md §2.
+  2. The temporary demo tunnel (the PoC and any future external feature test) reaches a **separate IIS site with
+     anonymous authentication only** (own app pool, loopback binding), never the site that serves the intranet with
+     Windows authentication (T36h).
+  3. We do not build an alternative login (local accounts, own OIDC). A documented identity contract so a self-hoster
+     can plug in ASP.NET Core's OpenID Connect is a low-priority backlog item ("Pluggable authentication").
+- **Consequences:** Installation guidance and the demo tunnel scripts follow the rule; the demo login stays a
+  temporary PoC feature (ADR-023/044) on its own site. Organisations that need internet access must use their own VPN
+  / remote-access solution in front of the internal network, or wait for pluggable authentication.
+
 ---
 
 ## Open questions (to clarify with product owner)

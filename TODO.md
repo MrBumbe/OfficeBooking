@@ -919,7 +919,7 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     unprovisioned/disabled AD user (new test account), NTFS ACLs + updater task, app DB role (DDL/file/program/other
     databases/non-TLS refused), passive tunnel check, tunnel binding probed from the server. Results and new findings
     (one Medium, Low/Info hardening items in IIS/TLS/DB grants) in `.local/pentest/findings.md` → T36g.
-- [ ] **T36g – Report, fix tasks, retest** *(deps: T36f)*
+- [x] **T36g – Report, fix tasks, retest** *(deps: T36f)*
   - Rate findings, add fix tasks (Medium+ one each, Low/Info as one hardening task), retest fixed ones, write the
     summary in PENTEST.md §9 (no details of open issues), update SECURITY.md where a rule was missing.
   - Owner decision 2026-12-06 → new ADR in DECISIONS.md: supported deployment is **internal network only with Windows
@@ -927,6 +927,31 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     State the rule in DEPLOYMENT.md + SECURITY.md. The demo tunnel (PoC and future feature tests) must reach an IIS
     site without Windows authentication (fix for the tunnel finding). We do not build an alternative login ourselves
     (see backlog: pluggable authentication).
+  - Done 2026-12-06: 23 findings rated (Medium 1, Low 9, Info 13, nothing High/Critical); ADR-069 (deployment
+    scope) in DECISIONS.md, rule in DEPLOYMENT.md §1 + SECURITY.md §2; PENTEST.md §9 summary (no details of open
+    items); fix tasks T36h–T36j below. Nothing fixed yet → retests happen in the fix tasks, which also add their
+    rule to SECURITY.md and a row to PENTEST.md §9 "Fixed findings". Accepted without change: PT-008, PT-017.
+- [ ] **T36h – Demo tunnel on its own anonymous-only IIS site (PT-015, PT-018)** *(deps: T36g; lab part needs the
+  owner's window)*
+  - Details and fix options in `.local/pentest/findings.md` (git-ignored – do not copy into tracked files before the fix
+    is live). ADR-069 point 2.
+  - `deploy/DemoTunnel.ps1`: separate IIS site + app pool for the loopback binding, anonymous authentication only,
+    custom error mode; the intranet site keeps Windows authentication and loses the loopback binding. Same app files
+    and config (demo login stays host-bound). Update DEMO-LOGIN.md + SECURITY.md §2.
+  - App side (defence in depth for Kestrel): see the findings register; integration test on the demo host.
+  - Lab: switch the running tunnel over, retest from the server (same checks as T36f, no requests through the
+    tunnel); PENTEST.md §9 row.
+- [ ] **T36i – App hardening from the pentest (Low/Info)** *(deps: T36g)*
+  - Findings PT-001, PT-002, PT-003, PT-004, PT-005, PT-006, PT-007, PT-009, PT-010, PT-011, PT-012, PT-013, PT-014,
+    PT-016, PT-023 – details, fix ideas and regression tests in `.local/pentest/findings.md`.
+  - One regression test per item; retest with the T36 scripts on targets A/B; add missing rules to SECURITY.md and
+    rows to PENTEST.md §9.
+- [ ] **T36j – Deployment hardening from the pentest (Low/Info)** *(deps: T36g; lab part needs the owner's window)*
+  - Findings PT-019, PT-020, PT-021, PT-022 – installer / database script / web.config; details in
+    `.local/pentest/findings.md`. Server-wide Schannel settings stay untouched (shared lab server) – per-binding
+    options + DEPLOYMENT.md guidance only.
+  - Migration-safe re-apply of DB grants on existing installations; test that the app role is refused where intended.
+  - Lab redeploy + retest; SECURITY.md rules, PENTEST.md §9 rows.
 
 ## Later – only when the product owner confirms
 
