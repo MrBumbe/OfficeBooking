@@ -21,6 +21,10 @@ All notable changes for users and administrators of OfficeBooking. The format fo
 
 - Hardened request handling, caching rules and error pages after an internal penetration test.
 - The optional external demo login runs on its own IIS site without Windows authentication.
+- The installer hardens the site's HTTPS binding (old TLS versions refused) and Windows sign-in (Extended Protection);
+  both can be relaxed with installer parameters.
+- The application's database account can no longer change audit and log entries, only add them and delete them for
+  retention.
 
 ## [1.2.0] - 2026-12-03
 

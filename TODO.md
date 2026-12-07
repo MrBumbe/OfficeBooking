@@ -956,12 +956,19 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     expired", oversized upload → 413), status code from route data, `ControlCharacterEscapingEnricher`, floor plans
     ≤ 40 MP, demo dummy hash cost, scoped name in the site bookings user filter, malformed Negotiate → 400,
     jQuery Validation 1.22.1. Retest on targets A/B: all T36 scripts green; SECURITY.md rules, PENTEST.md §9 rows.
-- [ ] **T36j – Deployment hardening from the pentest (Low/Info)** *(deps: T36g; lab part needs the owner's window)*
+- [x] **T36j – Deployment hardening from the pentest (Low/Info)** *(deps: T36g; lab part needs the owner's window)*
   - Findings PT-019, PT-020, PT-021, PT-022 – installer / database script / web.config; details in
     `.local/pentest/findings.md`. Server-wide Schannel settings stay untouched (shared lab server) – per-binding
     options + DEPLOYMENT.md guidance only.
   - Migration-safe re-apply of DB grants on existing installations; test that the app role is refused where intended.
   - Lab redeploy + retest; SECURITY.md rules, PENTEST.md §9 rows.
+  - **Done 2026-12-07** (ADR-073): installer `-LegacyTls` (default Disable: `sslFlags` 65 + netsh `disablelegacytls`)
+    and `-ExtendedProtection` (default Allow), choices kept in `appsettings.Server.json` → `Installer`; migration
+    `AppRoleLogTablePrivileges` (+ `DatabasePrivilegeTests` with the real DB script); PT-022 accepted (IIS
+    `customHeaders` duplicate the app's headers – lab test). "Kerberos only" dropped: `Negotiate:Kerberos` still
+    accepted NTLM in the lab → server policy, documented. Lab runs 1.2.1-t36j; nmap grade A, grants verified.
+  - Follow-up: Windows `curl.exe --negotiate` gets 401 under Extended Protection – lab check scripts use PowerShell
+    `Invoke-WebRequest -Credential` (or Edge) from now on.
 
 - [x] **T37 – Changelog in the app** *(deps: T35e; owner request 2026-12-07, ADR-072)*
   - `CHANGELOG.md` in the repo root, Keep a Changelog 1.1.0 + SemVer, written for users and admins (no internal

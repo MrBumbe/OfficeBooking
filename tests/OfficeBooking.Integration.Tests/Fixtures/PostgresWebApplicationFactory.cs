@@ -57,6 +57,16 @@ public sealed class PostgresWebApplicationFactory : WebApplicationFactory<Progra
         return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
     }
 
+    /// <summary>Runs a psql script in the container as the superuser (e.g. the deployment's database script, T36j).</summary>
+    public async Task RunPsqlScriptAsync(string script)
+    {
+        var result = await _postgres.ExecScriptAsync(script);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"psql script failed ({result.ExitCode}): {result.Stderr}");
+        }
+    }
+
     /// <summary>Creates a scope with a fresh <see cref="AppDbContext"/>. Dispose the scope after use.</summary>
     public (AsyncServiceScope Scope, AppDbContext Db) CreateDbContext()
     {

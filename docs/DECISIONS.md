@@ -1761,6 +1761,43 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 
 ---
 
+## ADR-073 – Deployment hardening of the IIS site and the database roles (T36j)
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Context:** the lab part of the pentest (T36f) found deployment defaults that are weaker than they need to be: the
+  binding offered TLS 1.0/1.1 with 3DES/CBC (Schannel defaults), Windows authentication without Extended Protection,
+  the app role could UPDATE/DELETE audit rows, log rows and the migration history, and IIS's own error pages carry none
+  of the app's headers (PT-019..022). The lab server is shared with another project, and customers' servers may host
+  other sites: the installer must not change server-wide settings.
+- **Decision:**
+  1. **TLS per binding:** the installer sets "Disable legacy TLS" on its own binding (`sslFlags` 1 + 64 and the same
+     flag on the HTTP.sys `hostnameport` certificate binding, kept in step on every run). On Windows Server 2022 this
+     leaves TLS 1.2 with ECDHE/DHE + AES-GCM and TLS 1.3 only (lab: nmap grade A, no 3DES/CBC). Older IIS: warning,
+     server default. `-LegacyTls Allow` opts out.
+  2. **Extended Protection `Allow`** on the site's Windows authentication (`-ExtendedProtection Allow|Require|None`).
+     Edge (NTLM with channel binding) and .NET/PowerShell (Kerberos) sign in; Windows `curl.exe --negotiate` sends a
+     wrong binding and gets 401 – documented, `None` as the way out.
+  3. **NTLM stays** at site level: `Negotiate:Kerberos` as the only provider still accepted NTLM logons with
+     kernel-mode authentication in the lab, so the installer offers no "Kerberos only" switch. Refusing NTLM is a
+     server policy (*Restrict NTLM: Incoming NTLM traffic*) – the server owner's decision (DEPLOYMENT.md §11).
+  4. Installer choices are stored in `appsettings.Server.json` → `Installer` (ignored by the app): given > stored >
+     hardened default, so updates keep an opt-out and harden older installations.
+  5. **Append-only logs in the database:** migration `AppRoleLogTablePrivileges` revokes from every grantee except the
+     table owner (role names are installation-specific) everything but SELECT/INSERT/DELETE on `audit_entries` and
+     `system_logs` (DELETE = retention) and everything but SELECT on `__ef_migrations_history`. Idempotent SQL
+     (`RevokeSql`), runs on existing installations with the next update; a migration that recreates one of these
+     tables must run it again. Tested with the real `New-OfficeBookingDatabase.sql` + migrations as owner
+     (`DatabasePrivilegeTests`).
+  6. **IIS error pages without app headers: accepted (PT-022).** `customHeaders` in `web.config` would send every
+     header twice on app responses (lab test: `nosniff,nosniff`, two CSPs that intersect to the static one and would
+     block the app); the pages are static, contain no user data, HSTS is already pinned by every app response.
+- **Alternatives rejected:** changing Schannel/NTLM server-wide from the installer (affects other sites, needs a
+  reboot); `Require` as default (refuses clients without channel binding); a database trigger blocking UPDATE (the owner
+  could drop it anyway; privileges are the standard tool); URL Rewrite outbound rules for error headers (extra module).
+- **Consequences:** clients without TLS 1.2 or with a broken channel binding cannot sign in until the admin opts out;
+  the app role can no longer rewrite the audit trail or logs – only delete old rows through retention (a compromised
+  app account can still delete them; the owner role and backups remain the record). Down of the migration does not
+  re-grant.
+
 ## Open questions (to clarify with product owner)
 
 - ~~Floor plan maps vs. list/grid view~~ → answered 2026-11-24: grid first (T15), clickable floor plan

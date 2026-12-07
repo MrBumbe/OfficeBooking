@@ -9,7 +9,9 @@
 -- this file. Afterwards add pg_hba.conf lines for the IIS server (see docs/DEPLOYMENT.md) and reload.
 --
 --   owner  owns the database and the schema; used ONLY by the migration bundle at deployment (DDL).
---   app    used by the running application: SELECT/INSERT/UPDATE/DELETE on the tables, no DDL.
+--   app    used by the running application: SELECT/INSERT/UPDATE/DELETE on the tables, no DDL. The migration
+--          AppRoleLogTablePrivileges narrows this for the audit trail and the logs (append + retention delete only)
+--          and the migration history (read only) - ADR-073.
 --
 -- The script stops at the first error (for example when a role already exists) and changes nothing else.
 

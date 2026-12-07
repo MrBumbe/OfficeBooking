@@ -245,5 +245,7 @@ dotnet ef migrations script --idempotent -p src/OfficeBooking.Migrations.Postgre
   see ADR-046 rollout), `GuestBookings` (T17m: `bookings.guest_name`/`guest_company`, user overlap constraint
   re-created with `guest_name IS NULL`; Down fails while a host has overlapping active guest bookings), `PowerUserRole`
   (T26: role scope checks accept `PowerUser`; Down fails while PowerUser rows exist), `Teams` (T27: tables `teams` and
-  `team_members`, no data).
+  `team_members`, no data), `AppRoleLogTablePrivileges` (T36j, ADR-073: no schema change – revokes UPDATE/TRUNCATE/…
+  on `audit_entries` and `system_logs` and every write on `__ef_migrations_history` from all roles except the table
+  owner; Down does not re-grant).
 - `MigrationTests.Model_HasNoChangesMissingFromMigrations` fails if the model changed without a new migration.

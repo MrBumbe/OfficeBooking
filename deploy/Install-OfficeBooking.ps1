@@ -23,7 +23,10 @@
       8. IIS site        https binding <HostName>:<Port> with SNI (own hostname:port certificate binding, the
                          server's IP-based 0.0.0.0:443 binding is left alone), Windows + anonymous authentication
                          (anonymous is needed for /health; every other endpoint requires Windows sign-in in the app);
-                         with a gMSA, Kerberos tickets are decrypted with the gMSA (useAppPoolCredentials)
+                         with a gMSA, Kerberos tickets are decrypted with the gMSA (useAppPoolCredentials).
+                         Hardening of this binding and site only (T36j, ADR-073): TLS 1.0/1.1 refused (-LegacyTls),
+                         Extended Protection for Windows authentication (-ExtendedProtection). Server-wide Schannel
+                         and NTLM settings are never changed.
       9. Start + check   starts app pool and site, GET https://<HostName>/health must return 200
 
     The migration password is only used for step 7 and is not stored by this script. The app connects with the
@@ -78,6 +81,15 @@ param(
     [string] $LogDirectory,
     # AD domain for directory lookups; empty = the server's own domain.
     [string] $DirectoryDomain,
+
+    # Hardening of this site (T36j, ADR-073). Not given = keep what was chosen at installation (stored in the settings
+    # file), else the hardened default. Disable: the binding refuses TLS 1.0/1.1 (Windows Server 2022 / IIS 10.0.20348+).
+    [ValidateSet('Disable', 'Allow')]
+    [string] $LegacyTls,
+    # Channel binding for Windows authentication: Allow = checked when the client sends it, Require = refuse clients
+    # without it, None = off (for clients that send a wrong one, e.g. Windows curl.exe --negotiate).
+    [ValidateSet('Allow', 'Require', 'None')]
+    [string] $ExtendedProtection,
 
     [switch] $SkipMigrations,
     [switch] $NonInteractive
@@ -293,6 +305,16 @@ if ($GlobalAdminGroups.Count -eq 0 -and $BootstrapGlobalAdmins.Count -eq 0) {
 if (-not $PSBoundParameters.ContainsKey('DirectoryDomain')) {
     $DirectoryDomain = [string](Get-JsonValue $existing 'Directory', 'Domain')
 }
+# Site hardening: given > stored at installation > hardened default (an update hardens older installations).
+# (New variables: the parameters' ValidateSet would also check every later assignment.)
+function Resolve-InstallerOption([string] $Given, [string] $Name, [string[]] $Allowed, [string] $Default) {
+    if ($Given) { return $Given }
+    $stored = [string](Get-JsonValue $existing 'Installer', $Name)
+    if ($stored -and $Allowed -contains $stored) { return $stored }
+    return $Default
+}
+$legacyTlsChoice = Resolve-InstallerOption $LegacyTls 'LegacyTls' @('Disable', 'Allow') 'Disable'
+$extendedProtectionChoice = Resolve-InstallerOption $ExtendedProtection 'ExtendedProtection' @('Allow', 'Require', 'None') 'Allow'
 
 $settings = [ordered]@{
     '_comment'          = 'Written by Install-OfficeBooking.ps1 - change it by running the script again (ADR-025, ADR-028).'
@@ -301,6 +323,8 @@ $settings = [ordered]@{
     'Directory'         = [ordered]@{ 'Provider' = 'ActiveDirectory'; 'Domain' = $DirectoryDomain }
     'Serilog'           = [ordered]@{ 'WriteTo' = [ordered]@{ 'File' = [ordered]@{ 'Args' = [ordered]@{
         'path' = (Join-Path $LogDirectory 'officebooking-.log') } } } }
+    # Read by this script only (the app ignores the section): the choices an update keeps.
+    'Installer'         = [ordered]@{ 'LegacyTls' = $legacyTlsChoice; 'ExtendedProtection' = $extendedProtectionChoice }
 }
 # ConvertTo-Json (5.1) turns 1-element arrays into arrays correctly only with -InputObject on the whole object.
 $json = ConvertTo-Json -InputObject $settings -Depth 10
@@ -381,21 +405,38 @@ else {
         New-WebBinding -Name $SiteName -Protocol https -HostHeader $HostName -Port $Port -SslFlags 1
     }
 }
-Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter "system.applicationHost/sites/site[@name='$SiteName']/bindings/binding[@protocol='https' and @bindingInformation='*:${Port}:$HostName']" -Name sslFlags -Value 1
+# sslFlags: 1 = SNI, 64 = Disable Legacy TLS (PT-019; IIS on Windows Server 2022 or later). Older IIS refuses 64.
+$bindingFilter = "system.applicationHost/sites/site[@name='$SiteName']/bindings/binding[@protocol='https' and @bindingInformation='*:${Port}:$HostName']"
+$legacyTlsOff = $legacyTlsChoice -eq 'Disable'
+try {
+    Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $bindingFilter -Name sslFlags -Value $(if ($legacyTlsOff) { 65 } else { 1 })
+}
+catch {
+    if (-not $legacyTlsOff) { throw }
+    Write-Warning "This IIS version cannot refuse TLS 1.0/1.1 per binding (needs Windows Server 2022 or later): $($_.Exception.Message). Disable TLS 1.0/1.1 server-wide instead (docs/DEPLOYMENT.md, TLS)."
+    Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter $bindingFilter -Name sslFlags -Value 1
+    $legacyTlsOff = $false
+}
 
-# SNI certificate binding hostname:port - leaves IP-based bindings (0.0.0.0:443) alone.
+# SNI certificate binding hostname:port - leaves IP-based bindings (0.0.0.0:443) alone. HTTP.sys holds the legacy TLS
+# flag of the binding too: kept in step with sslFlags (an update without the flag would turn it off again).
 $hostPort = "${HostName}:$Port"
 $appId = '{4dc3e181-e14b-4a21-b022-59fc669b0914}' # IIS
+# Without the argument the flag is off; older netsh versions do not know it at all (Windows Server 2019).
+$legacyArgument = @(if ($legacyTlsOff) { 'disablelegacytls=enable' })
 $current = & netsh.exe http show sslcert hostnameport=$hostPort 2>&1 | Out-String
 if ($current -match 'Certificate Hash\s+:\s+([0-9a-fA-F]+)') {
-    if ($Matches[1] -ne $CertificateThumbprint.ToLowerInvariant()) {
-        & netsh.exe http update sslcert hostnameport=$hostPort certhash=$CertificateThumbprint appid=$appId certstorename=MY | Out-Host
+    $boundHash = $Matches[1]
+    $flagSet = $current -match 'Disable Legacy TLS Versions\s+:\s+Set'
+    if ($boundHash -ne $CertificateThumbprint.ToLowerInvariant() -or $flagSet -ne $legacyTlsOff) {
+        & netsh.exe http update sslcert hostnameport=$hostPort certhash=$CertificateThumbprint appid=$appId certstorename=MY @legacyArgument | Out-Host
     }
 }
 else {
-    & netsh.exe http add sslcert hostnameport=$hostPort certhash=$CertificateThumbprint appid=$appId certstorename=MY | Out-Host
+    & netsh.exe http add sslcert hostnameport=$hostPort certhash=$CertificateThumbprint appid=$appId certstorename=MY @legacyArgument | Out-Host
 }
 if ($LASTEXITCODE -ne 0) { throw "netsh http sslcert for $hostPort failed." }
+Write-Host "    TLS 1.0/1.1: $(if ($legacyTlsOff) { 'refused on this binding' } else { 'server default' })"
 
 foreach ($section in 'windowsAuthentication', 'anonymousAuthentication') {
     Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteName `
@@ -404,6 +445,10 @@ foreach ($section in 'windowsAuthentication', 'anonymousAuthentication') {
 # Kernel-mode Kerberos decrypts tickets with the computer account unless told to use the app pool's (gMSA + its SPN).
 Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteName `
     -Filter 'system.webServer/security/authentication/windowsAuthentication' -Name useAppPoolCredentials -Value ([bool]$AppPoolIdentity)
+# Extended Protection (channel binding) against relayed Windows authentication (PT-020).
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteName `
+    -Filter 'system.webServer/security/authentication/windowsAuthentication/extendedProtection' -Name tokenChecking -Value $extendedProtectionChoice
+Write-Host "    Windows authentication: Extended Protection $extendedProtectionChoice"
 
 # --- 9. Start + smoke test ----------------------------------------------------------------------------------------
 Write-Step 'Start'

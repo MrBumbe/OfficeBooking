@@ -107,7 +107,7 @@ psql -h db01.company.example -U postgres -d postgres -f New-OfficeBookingDatabas
 | Role | Used by | Rights |
 |------|---------|--------|
 | `officebooking` (owner) | The migration bundle, at deployment only. Its password is typed into the installer and never stored. | Owns the database and schema `public` (DDL). |
-| `officebooking_app` | The running application (password in the server settings file) | `CONNECT`; `SELECT/INSERT/UPDATE/DELETE` on all tables, sequences, functions the owner creates (default privileges). No DDL. |
+| `officebooking_app` | The running application (password in the server settings file) | `CONNECT`; `SELECT/INSERT/UPDATE/DELETE` on all tables, sequences, functions the owner creates (default privileges). No DDL. Audit trail and database log are append-only: `SELECT/INSERT/DELETE` (retention) on `audit_entries` and `system_logs`, only `SELECT` on `__ef_migrations_history` – a migration takes the rest back, also on existing installations (ADR-073). |
 
 `PUBLIC` gets no access to the database or the schema. Then allow the IIS server in `pg_hba.conf` (both roles, TLS
 only) and reload (`SELECT pg_reload_conf();`):
@@ -462,6 +462,8 @@ Without access to the server, nobody can become Global Admin – by design.
 | HTTP 503 from IIS | App pool stopped (crashed repeatedly → rapid-fail protection). Event log, then `Start-WebAppPool OfficeBooking`. |
 | `/health` returns 503 | The database is unreachable: `pg_hba.conf`, firewall, password, `SSL Mode` (certificate trust / name). |
 | Users get a sign-in prompt | Site not in the Local intranet zone, or Kerberos fails and NTLM is blocked. |
+| A script or tool gets 401 with valid Windows credentials, browsers work | Extended Protection (`-ExtendedProtection Allow`, default): the client sends a wrong channel binding – Windows `curl.exe --negotiate` does. Use PowerShell `Invoke-WebRequest -UseDefaultCredentials` / .NET, or re-run the installer with `-ExtendedProtection None`. |
+| Old clients cannot connect (TLS handshake error) | The binding refuses TLS 1.0/1.1 (default). Update the client; `-LegacyTls Allow` only as a stop-gap. |
 | Kerberos not used (NTLM in event 4624) | SPN missing or duplicate (`setspn -Q HTTP/booking.company.example`), gMSA without `useAppPoolCredentials` (re-run installer), clock skew. `klist` on the client shows the `HTTP/` ticket. |
 | 403 "Access denied" for a user | No booking access to any site (Admin → Site bookings → who can book) or the page needs an admin role. Role changes need up to 10 minutes. |
 | No Admin menu for a member of the Global Admin group | Group name in the configuration (start-up log), nested group membership via LDAP, `Directory:Domain`, 10-minute cache. |
@@ -472,8 +474,33 @@ Without access to the server, nobody can become Global Admin – by design.
 
 The app's `web.config` removes IIS's `Server` and `X-Powered-By` headers (IIS 10+, `removeServerHeader`); the app itself
 sends the security headers (CSP, HSTS, nosniff, …, ADR-057). Do not add these headers again in the IIS site's
-"HTTP Response Headers" – duplicate CSP headers are combined by browsers and only get stricter. The site must be
+"HTTP Response Headers" or `customHeaders`: IIS then sends every header twice on the app's responses (checked in
+the lab, T36j) and two CSP headers are combined by browsers – a static one would block the app's scripts. The few
+error pages IIS answers on its own before the app runs (request filtering, e.g. `/web.config` → 404) therefore come
+without these headers; they are static and contain no user data (PT-022, accepted – ADR-073). The site must be
 reached over HTTPS: forms refuse plain HTTP (Secure antiforgery cookie).
+
+### TLS and Windows authentication hardening
+
+The installer hardens **its own binding and site** and never changes server-wide settings (ADR-073):
+
+| Setting | Default | Parameter | Effect |
+|---------|---------|-----------|--------|
+| Legacy TLS | refused | `-LegacyTls Disable` or `Allow` | Binding flag "Disable legacy TLS" (`sslFlags` 64 + `netsh … disablelegacytls`): TLS 1.0/1.1 are refused and, on Windows Server 2022, only TLS 1.2 AEAD suites (ECDHE/DHE + AES-GCM) and TLS 1.3 remain – no 3DES or CBC. Needs Windows Server 2022 (IIS 10.0.20348) or later; on older IIS the installer warns and leaves the server default. |
+| Extended Protection | `Allow` | `-ExtendedProtection Allow`, `Require` or `None` | Channel binding for Windows authentication: a token relayed from another TLS connection is refused. Browsers on Windows and .NET/PowerShell send the binding; Windows `curl.exe --negotiate` sends a wrong one and gets 401 (use `None` if such a client must work). `Require` also refuses clients without channel binding. |
+
+The choice is stored in `config\appsettings.Server.json` (section `Installer`, read only by the installer), so updates
+keep it; an installation from before T36j is hardened by its next update.
+
+Server-wide hardening is the server owner's decision and also affects other sites on the server:
+
+- **Schannel:** disable TLS 1.0/1.1 and the 3DES/CBC suites for the whole server (registry
+  `SCHANNEL\Protocols`, `Disable-TlsCipherSuite`; reboot) – needed on Windows Server 2019, where the binding flag is
+  missing.
+- **NTLM:** the site offers Negotiate (Kerberos, with NTLM fallback inside it) and NTLM. Using the provider
+  `Negotiate:Kerberos` did **not** stop NTLM logons with IIS kernel-mode authentication (tested in the lab, T36j). To
+  refuse NTLM, use the policy *Network security: Restrict NTLM: Incoming NTLM traffic* on the server once every client
+  gets a Kerberos ticket for `HTTP/<host name>` (event 4624 shows the package in use).
 
 ## 12. Monthly report e-mail (SMTP)
 

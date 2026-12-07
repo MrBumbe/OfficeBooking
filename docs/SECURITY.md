@@ -52,6 +52,10 @@
   the demo login on, a Windows authentication header (`Negotiate`/`NTLM`/`Kerberos`) on a demo host is answered with a
   bare 400 before authentication runs (Kestrel defence in depth). `DemoTunnel.ps1` self-checks that no challenge is
   answered before it starts the tunnel.
+- **IIS site hardening (T36j, ADR-073):** the installer turns on Extended Protection (`tokenChecking=Allow`) on the
+  site's Windows authentication – a token relayed from another TLS connection is refused. NTLM stays possible (site
+  providers `Negotiate,NTLM`; `Negotiate:Kerberos` does not stop it with kernel-mode authentication) – refusing it is a
+  server policy for the server owner (DEPLOYMENT.md §11).
 
 ## 3. Authorization
 
@@ -112,6 +116,8 @@
 ## 5. HTTP hardening (T22, ADR-057)
 
 - HTTPS only + HSTS outside Development (365 days, no `includeSubDomains`).
+- TLS: the installer's binding refuses TLS 1.0/1.1 ("Disable legacy TLS" per binding – on Windows Server 2022 only
+  TLS 1.2 AEAD suites and TLS 1.3 remain); Schannel server-wide is left to the server owner (T36j, PT-019).
 - Security headers on every response, error pages included (`SecurityHeaders.UseSecurityHeaders`):
   `Content-Security-Policy` (own origin only, **no `unsafe-inline`** for scripts or styles, `object-src 'none'`,
   `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
@@ -130,6 +136,8 @@
 - If the friendly `/Error` page itself fails (it authenticates again – e.g. database down), a static 500 page with the
   correlation id, security headers and HSTS is sent instead of an empty response (`UseFallbackErrorPage`, PT-002).
 - No `Server` / `X-Powered-By` headers: Kestrel `AddServerHeader=false`, IIS via the app's `web.config`.
+- Security headers come from the app only – never also from IIS `customHeaders` (IIS would send them twice; two CSPs
+  intersect). Errors IIS answers before the app (request filtering) are static pages without them – accepted (PT-022).
 - All front-end libraries served locally (no CDN, no third-party scripts).
 
 ## 6. Secrets & configuration
@@ -178,6 +186,10 @@
 - Both created by `deploy/New-OfficeBookingDatabase.sql` (T24): `PUBLIC` has no access to the database or the `public`
   schema; default privileges give the app role DML on every object the owner creates later; passwords are set with
   psql `\password` (encrypted on the client, never in the server log).
+- Audit trail and database log are append-only for the app role: SELECT/INSERT/DELETE (retention) on `audit_entries`
+  and `system_logs`, SELECT only on `__ef_migrations_history` (migration `AppRoleLogTablePrivileges`, T36j, PT-021).
+  A migration that recreates one of these tables must run `AppRoleLogTablePrivileges.RevokeSql` again;
+  `DatabasePrivilegeTests` checks the allowed and refused statements with the real deployment script.
 - Reporting account (Power BI, future): SELECT on `reporting` views only.
 - Optimistic concurrency (`xmin` row version) on bookings and admin-edited entities.
 
