@@ -39,8 +39,15 @@
   demo host names, required end date (`ExpiresAt`), local accounts with PBKDF2 hashes in the ACL-protected
   `appsettings.DemoLogin.json` (never AD passwords, never in git), rate-limited + antiforgery-protected login POST,
   logged logins, amber banner. Internal hosts keep Windows authentication only (`/templogin` = 404). The Cloudflare
-  tunnel client is isolated (loopback-only IIS binding, firewall blocks private networks, `LOCAL SERVICE`) – see
+  tunnel client is isolated (loopback-only binding, firewall blocks private networks, `LOCAL SERVICE`) – see
   `docs/DEMO-LOGIN.md`. Must never be enabled on the production intranet installation.
+- **Demo tunnel site (ADR-069/070, T36h):** the tunnel reaches its own IIS site + app pool with **anonymous
+  authentication only** and custom IIS error pages – never the Windows-authentication site (otherwise the server
+  answers an NTLM handshake from the internet: domain/computer names, AD password checks). That process runs with
+  `DemoLogin:DedicatedSite=true` (no Negotiate handler, other hosts 404, background jobs off). In every process with
+  the demo login on, a Windows authentication header (`Negotiate`/`NTLM`/`Kerberos`) on a demo host is answered with a
+  bare 400 before authentication runs (Kestrel defence in depth). `DemoTunnel.ps1` self-checks that no challenge is
+  answered before it starts the tunnel.
 
 ## 3. Authorization
 

@@ -38,19 +38,26 @@ public static class AuthenticationSetup
         services.AddSingleton<UserAccessCache>();
         services.AddSingleton<IUserAccessCache>(sp => sp.GetRequiredService<UserAccessCache>());
 
+        // Demo tunnel's own anonymous-only site (ADR-069, T36h): no Windows authentication in this process at all.
+        var dedicatedDemoSite = configuration.GetValue<bool>(DemoLoginOptions.DedicatedSiteKey);
+
         var authentication = services.AddAuthentication(SelectorScheme)
             .AddPolicyScheme(SelectorScheme, "Windows, demo login or development impersonation", o =>
             {
                 // Demo host (ADR-044): cookie login only – never a Negotiate challenge or impersonation there.
                 o.ForwardDefaultSelector = context =>
-                    context.RequestServices.GetService<DemoLoginGate>()?.IsDemoHost(context.Request) == true
+                    dedicatedDemoSite || context.RequestServices.GetService<DemoLoginGate>()?.IsDemoHost(context.Request) == true
                         ? DemoLoginDefaults.AuthenticationScheme
                         : impersonation.GetRequestedUser(context) is not null
                             ? DevImpersonationDefaults.AuthenticationScheme
                             : NegotiateDefaults.AuthenticationScheme;
-            })
+            });
+
+        if (!dedicatedDemoSite)
+        {
             // Kestrel: Negotiate (Kerberos/NTLM). In IIS it forwards to the server's Windows Authentication.
-            .AddNegotiate();
+            authentication.AddNegotiate();
+        }
 
         if (impersonation.Enabled)
         {

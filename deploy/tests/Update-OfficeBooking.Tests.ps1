@@ -484,3 +484,23 @@ Describe 'Invoke-Pg' {
         $env:PGSSLROOTCERT | Should BeNullOrEmpty
     }
 }
+
+Describe 'Get-SiblingSite' {
+    # WebAdministration is not needed here: a stub that the mock replaces.
+    if (-not (Get-Command Get-Website -ErrorAction SilentlyContinue)) { Set-Item 'function:global:Get-Website' { } }
+    Mock Get-Website {
+        [pscustomobject]@{ Name = 'OfficeBooking'; PhysicalPath = 'C:\inetpub\OfficeBooking\app'; applicationPool = 'OfficeBooking' }
+        [pscustomobject]@{ Name = 'OfficeBooking-Demo'; PhysicalPath = 'C:\inetpub\OfficeBooking\APP\'; applicationPool = 'OfficeBooking-Demo' }
+        [pscustomobject]@{ Name = 'ViaVariable'; PhysicalPath = '%SystemDrive%\inetpub\OfficeBooking\app'; applicationPool = 'X' }
+        [pscustomobject]@{ Name = 'OtherApp'; PhysicalPath = 'C:\inetpub\OfficeBooking\app2'; applicationPool = 'Other' }
+        [pscustomobject]@{ Name = 'Default Web Site'; PhysicalPath = '%SystemDrive%\inetpub\wwwroot'; applicationPool = 'DefaultAppPool' }
+    }
+    It 'finds the other sites on the same app folder (case, trailing backslash, environment variables) - the demo site (T36h)' {
+        $expected = @('OfficeBooking-Demo')
+        if ($env:SystemDrive -eq 'C:') { $expected += 'ViaVariable' }
+        (@(Get-SiblingSite 'OfficeBooking' 'C:\inetpub\OfficeBooking\app\') | ForEach-Object { $_.Name }) -join ',' | Should Be ($expected -join ',')
+    }
+    It 'never returns the site itself or sites on other folders' {
+        @(Get-SiblingSite 'OfficeBooking' 'C:\inetpub\Elsewhere\app').Count | Should Be 0
+    }
+}

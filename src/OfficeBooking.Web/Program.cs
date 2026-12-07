@@ -65,6 +65,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// Demo login only: no Windows auth handshake on a demo host; the dedicated demo site serves demo hosts only (T36h).
+app.UseDemoHostGuard();
+
 // Friendly 404/403/... pages for responses without a body (keeps the original status code).
 app.UseStatusCodePagesWithReExecute("/status/{0}");
 app.UseMiddleware<NegotiateHandshakeMiddleware>(); // no status page for NTLM/Kerberos handshake legs

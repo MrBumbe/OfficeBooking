@@ -931,7 +931,7 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     scope) in DECISIONS.md, rule in DEPLOYMENT.md §1 + SECURITY.md §2; PENTEST.md §9 summary (no details of open
     items); fix tasks T36h–T36j below. Nothing fixed yet → retests happen in the fix tasks, which also add their
     rule to SECURITY.md and a row to PENTEST.md §9 "Fixed findings". Accepted without change: PT-008, PT-017.
-- [ ] **T36h – Demo tunnel on its own anonymous-only IIS site (PT-015, PT-018)** *(deps: T36g; lab part needs the
+- [~] **T36h – Demo tunnel on its own anonymous-only IIS site (PT-015, PT-018)** *(deps: T36g; lab part needs the
   owner's window)*
   - Details and fix options in `.local/pentest/findings.md` (git-ignored – do not copy into tracked files before the fix
     is live). ADR-069 point 2.
@@ -958,7 +958,7 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
 - [ ] **T50 – End the external PoC test: tear down demo login and tunnel** *(deps: T17c; **ask the product owner
   first** – do not start until they confirm the external test is over)*
   - Lab: `Set-DemoLogin.ps1 -Disable` (`DemoLogin:Enabled=false`), `DemoTunnel.ps1 -Action Uninstall` (scheduled task,
-    loopback IIS binding, firewall rule group, tunnel folder), remove the demo accounts from `appsettings.DemoLogin.json`.
+    demo IIS site + app pool + its folder permissions, firewall rule group, tunnel folder), remove the demo accounts from `appsettings.DemoLogin.json`.
   - App: deactivate the demo users; remove site access grants given to them.
   - Keep the code (archived, off by default, ADR-023/044); update `.local/LAB.md` + `.local/SESSION.md`; mark done
     with the archive date.

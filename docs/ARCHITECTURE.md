@@ -254,7 +254,8 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   `UnhandledExceptionHandler` logs once at Error, then `/Error` page or ProblemDetails for `/api` / JSON clients),
   `/Dev/Throw` (Development/Testing) forces an exception. `AdminConfigurationLog` logs config-sourced admin groups at startup.
 - Middleware order: (demo tunnel forwarded headers) → security headers (T22, ADR-057) → request logging → exception handler
-  (non-Development) → HSTS (non-Development) → status code pages → `NegotiateHandshakeMiddleware` (no status page for NTLM
+  (non-Development) → HSTS (non-Development) → demo host guard (demo login only: Windows auth headers on a demo host → 400;
+  dedicated demo site: other hosts → 404) → status code pages → `NegotiateHandshakeMiddleware` (no status page for NTLM
   handshake legs) → HTTPS redirect → routing → authN (+ provisioning) → authZ → endpoints.
 - CSP without `unsafe-inline` (ADR-057): no inline scripts/styles in views; server-computed positions/sizes are rendered as
   `data-ob-style` and applied by `site.js` via the CSSOM; page data for scripts goes in `<script type="application/json">`.
@@ -346,7 +347,9 @@ Location entities are deactivated, not deleted, once referenced by bookings.
 - PoC test only: **demo login** (`DemoLogin` section, ADR-044) – on configured demo hosts the policy scheme selector
   forwards to the cookie scheme `DemoLogin` (`/templogin`, local accounts → `DEMO\name` + fictional SID, so provisioning
   and roles are unchanged); `DemoDirectoryService` decorates `IDirectoryService` for the demo SIDs. Reached through a
-  Cloudflare quick tunnel on a loopback-only IIS binding; how-to in [DEMO-LOGIN.md](DEMO-LOGIN.md).
+  Cloudflare quick tunnel to a separate, anonymous-only IIS site (own app pool, same app folder; ADR-069/ADR-070). That
+  process runs with `DemoLogin:DedicatedSite=true`: Negotiate is not registered at all, every request uses the demo
+  scheme. How-to in [DEMO-LOGIN.md](DEMO-LOGIN.md).
 
 ## 6. Logging, errors, audit
 

@@ -128,6 +128,45 @@ function Invoke-Icacls([string] $Path, [string[]] $Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "icacls $Path failed: $output" }
 }
 
+# Sites other than $Name whose physical path is $Directory (they run the same app files).
+function Get-SiblingSite([string] $Name, [string] $Directory) {
+    $target = $Directory.TrimEnd('\')
+    @(Get-Website | Where-Object { $_.Name -ne $Name -and [Environment]::ExpandEnvironmentVariables($_.PhysicalPath).TrimEnd('\') -ieq $target })
+}
+
+# Stops the pool and waits until it is stopped. Same as Stop-AppPoolAndWait in Update-OfficeBooking.ps1 (T35g): an
+# idle keep-alive connection keeps IIS from ending the worker process until shutdownTimeLimit (default 90 s) although
+# the app has shut down in seconds - so once the ASP.NET Core Module reports the shutdown (event 1033, after Main has
+# returned) the process is ended.
+function Stop-PoolAndWait([string] $Pool, [string] $Site) {
+    if ((Get-WebAppPoolState -Name $Pool).Value -eq 'Stopped') { return }
+    $apPattern = '-ap "' + [regex]::Escape($Pool) + '"'
+    $workers = @(Get-CimInstance Win32_Process -Filter "Name='w3wp.exe'" | Where-Object { $_.CommandLine -match $apPattern } | ForEach-Object { [int]$_.ProcessId })
+    $since = (Get-Date).AddSeconds(-1)
+    $shutdownPattern = '/APPHOST/' + [regex]::Escape($Site) + "'"
+    # Read before stopping: the IIS: drive item of a stopping pool blocks until its worker process has exited (T35g).
+    $limit = [int](Get-Item "IIS:\AppPools\$Pool").processModel.shutdownTimeLimit.TotalSeconds
+    Stop-WebAppPool -Name $Pool
+    $deadline = (Get-Date).AddSeconds([Math]::Max(60, $limit + 30))
+    $ended = $false
+    while ((Get-WebAppPoolState -Name $Pool).Value -ne 'Stopped') {
+        if ((Get-Date) -gt $deadline) { throw "App pool $Pool did not stop." }
+        if (-not $ended -and $workers.Count -gt 0) {
+            $reported = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'IIS AspNetCore Module V2'; Id = 1033; StartTime = $since } -ErrorAction SilentlyContinue |
+                Where-Object { $_.Message -match $shutdownPattern -and ((Get-Date) - $_.TimeCreated).TotalSeconds -ge 2 })
+            if ($reported.Count -gt 0) {
+                $left = @($workers | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+                if ($left.Count -gt 0) {
+                    Write-Host "    the app has shut down; ending the lingering worker process $($left -join ', ') (idle client connections)"
+                    $left | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+                }
+                $ended = $true
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
 function Get-JsonValue($Object, [string[]] $Path) {
     $current = $Object
     foreach ($name in $Path) {
@@ -287,35 +326,13 @@ if ($previousIdentity -ne $PoolIdentity) {
 
 # --- 6. Deploy binaries -------------------------------------------------------------------------------------------
 Write-Step "Deploy app to $AppDirectory"
-if ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
-    # Same as Stop-AppPoolAndWait in Update-OfficeBooking.ps1 (T35g): an idle keep-alive connection keeps IIS from
-    # ending the worker process until shutdownTimeLimit (default 90 s) although the app has shut down in seconds - so
-    # once the ASP.NET Core Module reports the shutdown (event 1033, after Main has returned) the process is ended.
-    $apPattern = '-ap "' + [regex]::Escape($AppPoolName) + '"'
-    $workers = @(Get-CimInstance Win32_Process -Filter "Name='w3wp.exe'" | Where-Object { $_.CommandLine -match $apPattern } | ForEach-Object { [int]$_.ProcessId })
-    $since = (Get-Date).AddSeconds(-1)
-    $shutdownPattern = '/APPHOST/' + [regex]::Escape($SiteName) + "'"
-    # Read before stopping: the IIS: drive item of a stopping pool blocks until its worker process has exited (T35g).
-    $limit = [int](Get-Item "IIS:\AppPools\$AppPoolName").processModel.shutdownTimeLimit.TotalSeconds
-    Stop-WebAppPool -Name $AppPoolName
-    $deadline = (Get-Date).AddSeconds([Math]::Max(60, $limit + 30))
-    $ended = $false
-    while ((Get-WebAppPoolState -Name $AppPoolName).Value -ne 'Stopped') {
-        if ((Get-Date) -gt $deadline) { throw "App pool $AppPoolName did not stop." }
-        if (-not $ended -and $workers.Count -gt 0) {
-            $reported = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'IIS AspNetCore Module V2'; Id = 1033; StartTime = $since } -ErrorAction SilentlyContinue |
-                Where-Object { $_.Message -match $shutdownPattern -and ((Get-Date) - $_.TimeCreated).TotalSeconds -ge 2 })
-            if ($reported.Count -gt 0) {
-                $left = @($workers | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
-                if ($left.Count -gt 0) {
-                    Write-Host "    the app has shut down; ending the lingering worker process $($left -join ', ') (idle client connections)"
-                    $left | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
-                }
-                $ended = $true
-            }
-        }
-        Start-Sleep -Milliseconds 500
-    }
+# Other sites on the same app folder (the demo tunnel's anonymous-only site, DemoTunnel.ps1 - ADR-069) lock the files
+# too: their pools are stopped as well and started again in step 9.
+$siblingSites = @(Get-SiblingSite $SiteName $AppDirectory)
+Stop-PoolAndWait $AppPoolName $SiteName
+foreach ($sibling in $siblingSites) {
+    Write-Host "    also stopping app pool $($sibling.applicationPool) (site $($sibling.Name), same app folder)"
+    Stop-PoolAndWait $sibling.applicationPool $sibling.Name
 }
 # /IS /IT /IM: copy every file, also when size and time are equal (the package's files are always what gets
 # installed). /IM is unknown to older robocopy versions (exit 16) - then without it.
@@ -392,6 +409,13 @@ Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Location $SiteNa
 Write-Step 'Start'
 Start-WebAppPool -Name $AppPoolName
 if ((Get-WebsiteState -Name $SiteName).Value -ne 'Started') { Start-Website -Name $SiteName }
+foreach ($sibling in @(Get-SiblingSite $SiteName $AppDirectory)) {
+    # A sibling site that is meant to run (site state Started) gets its pool back - also when the updater stopped it.
+    if ((Get-WebsiteState -Name $sibling.Name).Value -eq 'Started' -and (Get-WebAppPoolState -Name $sibling.applicationPool).Value -ne 'Started') {
+        Write-Host "    starting app pool $($sibling.applicationPool) (site $($sibling.Name))"
+        Start-WebAppPool -Name $sibling.applicationPool
+    }
+}
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $healthUrl = "https://${HostName}:$Port/health"

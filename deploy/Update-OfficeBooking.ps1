@@ -687,6 +687,32 @@ function Stop-AppPoolAndWait([string] $Name, [string] $SiteName) {
     }
 }
 
+# Sites other than $SiteName on the same app folder - the demo tunnel's anonymous-only site (DemoTunnel.ps1, ADR-069).
+# Their worker processes lock the app files and write to the database like the main pool's.
+function Get-SiblingSite([string] $SiteName, [string] $AppDirectory) {
+    $target = $AppDirectory.TrimEnd('\')
+    return @(Get-Website | Where-Object { $_.Name -ne $SiteName -and [Environment]::ExpandEnvironmentVariables([string]$_.PhysicalPath).TrimEnd('\') -ieq $target })
+}
+
+# Main pool + sibling pools stopped together (the main pool first).
+function Stop-AllAppPools($Config, [string] $AppDirectory) {
+    Stop-AppPoolAndWait $Config['AppPoolName'] $Config['SiteName']
+    foreach ($sibling in Get-SiblingSite $Config['SiteName'] $AppDirectory) {
+        Write-Host "    also stopping app pool $($sibling.applicationPool) (site $($sibling.Name), same app folder)"
+        Stop-AppPoolAndWait $sibling.applicationPool $sibling.Name
+    }
+}
+
+# Main pool + the pools of sibling sites that are meant to run (site state Started).
+function Start-AllAppPools($Config, [string] $AppDirectory) {
+    if ((Get-WebAppPoolState -Name $Config['AppPoolName']).Value -ne 'Started') { Start-WebAppPool -Name $Config['AppPoolName'] }
+    foreach ($sibling in Get-SiblingSite $Config['SiteName'] $AppDirectory) {
+        if ((Get-WebsiteState -Name $sibling.Name).Value -eq 'Started' -and (Get-WebAppPoolState -Name $sibling.applicationPool).Value -ne 'Started') {
+            Start-WebAppPool -Name $sibling.applicationPool
+        }
+    }
+}
+
 function Test-Health($Config) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $url = "https://$($Config['HostName']):$($Config['Port'])/health"
@@ -1061,8 +1087,8 @@ function Invoke-Update {
 
         # --- 4. Stop, backup, snapshot --------------------------------------------------------------------------
         Write-Step "Stop app pool $($config['AppPoolName'])"
-        Stop-AppPoolAndWait $config['AppPoolName'] $config['SiteName']
-        $poolStopped = $true
+        $poolStopped = $true   # before: a failed sibling stop must still start the main pool again
+        Stop-AllAppPools $config $paths.App
         Write-Step 'Database backup'
         $backup = New-DatabaseBackup $db $config $paths $from
         $historyBefore = Get-MigrationHistory $db $paths
@@ -1101,7 +1127,7 @@ function Invoke-Update {
         Write-Host "FAILED: $message" -ForegroundColor Red
         if (-not $installerStarted) {
             # Nothing was changed: start the app again if it was stopped.
-            if ($poolStopped) { try { Start-WebAppPool -Name $config['AppPoolName'] } catch { Write-Warning "Start app pool: $($_.Exception.Message)" } }
+            if ($poolStopped) { try { Start-AllAppPools $config $paths.App } catch { Write-Warning "Start app pool: $($_.Exception.Message)" } }
             Save-State $paths 'Failed' $from $target $message $logFile
             Write-UpdaterEvent Error 2003 "OfficeBooking update $from -> $target failed before any change: $message. Log: $logFile"
             return 1
@@ -1109,7 +1135,7 @@ function Invoke-Update {
 
         Write-Step 'Rollback'
         try {
-            Stop-AppPoolAndWait $config['AppPoolName'] $config['SiteName']
+            Stop-AllAppPools $config $paths.App
             $historyAfter = Get-MigrationHistory $db $paths
             if ($historyAfter -ne $historyBefore -or $message -like '*Migration bundle failed*') {
                 Write-Host "    restoring the database from $backup"
@@ -1117,7 +1143,7 @@ function Invoke-Update {
             }
             else { Write-Host '    database unchanged (same migration history) - not restored' }
             Copy-Mirror $paths.Snapshot $paths.App 'restore app'
-            Start-WebAppPool -Name $config['AppPoolName']
+            Start-AllAppPools $config $paths.App
             if (-not (Test-Health $config)) { throw 'the previous version does not answer /health either.' }
             Save-State $paths 'RolledBack' $from $target $message $logFile
             Write-UpdaterEvent Error 2001 "OfficeBooking update $from -> $target failed and was rolled back ($from is running): $message. Log: $logFile"

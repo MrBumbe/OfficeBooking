@@ -1679,6 +1679,32 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   temporary PoC feature (ADR-023/044) on its own site. Organisations that need internet access must use their own VPN
   / remote-access solution in front of the internal network, or wait for pluggable authentication.
 
+## ADR-070 – Demo tunnel site: own app pool on the same app folder, dedicated mode in the app (T36h)
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Context:** ADR-069 point 2 – the tunnel must reach an IIS site with anonymous authentication only (pentest PT-015:
+  through the old loopback binding on the intranet site, IIS answered NTLM handshakes from the internet). IIS
+  authentication is per site, not per binding. An in-process ASP.NET Core app allows one app per app pool, and the
+  Negotiate handler refuses to run under IIS when the site has Windows authentication off (it throws on every request).
+- **Decision:**
+  1. `DemoTunnel.ps1` creates a second site `OfficeBooking-Demo` with its own app pool, **physical path = the intranet
+     site's app folder** and the same server settings file (one deployment, one version, one configuration), one
+     loopback binding, anonymous only, `httpErrors errorMode=Custom`. The old binding on the intranet site is removed.
+  2. The demo pool sets `DemoLogin__DedicatedSite=true`: the app does not register Negotiate, the scheme selector always
+     picks the demo cookie scheme, and other hosts get 404 (except `/health`). Background jobs (retention, report
+     e-mail, reference data) and the file log path are switched/moved by pool environment variables – the intranet
+     pool stays the only one running jobs.
+  3. Defence in depth in every process with the demo login on: a Windows authentication header on a demo host → 400
+     before authentication (`DemoHostGuardMiddleware`).
+  4. Install/update scripts stop and start every pool whose site uses the same app folder ("sibling sites") – the
+     files are locked by both worker processes, and the database backup needs both stopped.
+- **Alternatives rejected:** URL Rewrite rule on the binding (extra IIS module, still Windows auth on the site); a copy
+  of the app folder for the demo site (gets stale on updates, runs an old version against a migrated database);
+  out-of-process hosting for both sites (changes the supported hosting model for a temporary feature).
+- **Consequences:** two worker processes during the PoC (memory, separate user caches: role changes made on the
+  intranet site reach a demo session after the 10-minute cache). The demo pool can read the config folder like the
+  intranet pool (incl. an optional SMTP file). `DemoTunnel.ps1 -Action Uninstall` (T50) removes site, pool and its
+  folder permissions.
+
 ---
 
 ## Open questions (to clarify with product owner)

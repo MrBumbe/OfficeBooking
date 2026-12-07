@@ -6,6 +6,8 @@
     Writes <InstallRoot>\config\appsettings.DemoLogin.json (next to the server settings file, which the installer owns)
     with the same ACL as the settings file (administrators + SYSTEM full, app pool identity read) and recycles the
     app pool. -Disable writes "Enabled": false and drops the accounts - deleting the file has the same effect.
+    When the demo tunnel's own site exists (DemoTunnel.ps1, ADR-069), its app pool gets read access too and is
+    recycled as well - that is the pool that serves the demo login.
 
     The accounts file is a JSON array of entries from New-DemoLoginAccount.ps1 (Username, DisplayName, PasswordHash,
     Sid) - hashes only, never passwords.
@@ -22,6 +24,7 @@
 param(
     [string]$InstallRoot = 'C:\inetpub\OfficeBooking',
     [string]$AppPoolName = 'OfficeBooking',
+    [string]$DemoAppPoolName = 'OfficeBooking-Demo',
     [Parameter(Mandatory, ParameterSetName = 'Enable')][string]$AccountsFile,
     [Parameter(Mandatory, ParameterSetName = 'Enable')][DateTimeOffset]$ExpiresAt,
     [Parameter(Mandatory, ParameterSetName = 'Enable')][string[]]$Hosts,
@@ -73,11 +76,19 @@ $json = ConvertTo-Json -InputObject $settings -Depth 10
 
 $administrators = (New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([Security.Principal.NTAccount]).Value
 $system = (New-Object Security.Principal.SecurityIdentifier('S-1-5-18')).Translate([Security.Principal.NTAccount]).Value
-& icacls.exe $file /inheritance:r /grant:r "${administrators}:F" "${system}:F" "IIS AppPool\${AppPoolName}:R" | Out-Null
+$appcmd = "$env:windir\system32\inetsrv\appcmd.exe"
+$pools = @($AppPoolName)
+$demoPool = @(& $appcmd list apppool /xml | Select-String -SimpleMatch "APPPOOL.NAME=`"$DemoAppPoolName`"")
+if ($demoPool.Count -gt 0) { $pools += $DemoAppPoolName }
+$readers = @($pools | ForEach-Object { "IIS AppPool\${_}:R" })
+& icacls.exe $file /inheritance:r /grant:r "${administrators}:F" "${system}:F" @readers | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "icacls failed for $file" }
 
-& "$env:windir\system32\inetsrv\appcmd.exe" recycle apppool /apppool.name:$AppPoolName | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Could not recycle app pool $AppPoolName" }
+foreach ($pool in $pools) {
+    & $appcmd recycle apppool "/apppool.name:$pool" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not recycle app pool $pool" }
+}
+$AppPoolName = $pools -join ' + '
 
 if ($Disable) { Write-Host "Demo login DISABLED ($file). App pool $AppPoolName recycled." }
 else { Write-Host "Demo login ENABLED until $($section.ExpiresAt) for host(s) $($Hosts -join ', ') with $($accounts.Count) account(s). App pool $AppPoolName recycled." }

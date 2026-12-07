@@ -52,6 +52,18 @@ public sealed partial class DemoLoginOptions
 
     public TimeSpan AttemptWindow { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// This process serves only the demo tunnel's own IIS site (anonymous authentication only – ADR-069, T36h):
+    /// Windows authentication is not registered at all (IIS refuses the Negotiate handler on a site without Windows
+    /// authentication), every request is a demo request, and other hosts get 404 (except <c>/health</c>). Set by
+    /// <c>deploy/DemoTunnel.ps1</c> as an environment variable of the demo app pool; independent of <see cref="Enabled"/>
+    /// (disabled demo login = the dedicated site answers 404 everywhere).
+    /// </summary>
+    public bool DedicatedSite { get; set; }
+
+    /// <summary>Configuration key of <see cref="DedicatedSite"/>.</summary>
+    public const string DedicatedSiteKey = SectionName + ":" + nameof(DedicatedSite);
+
     /// <summary>Whether <paramref name="host"/> (without port) is one of the configured demo hosts.</summary>
     public bool MatchesHost(string? host)
     {

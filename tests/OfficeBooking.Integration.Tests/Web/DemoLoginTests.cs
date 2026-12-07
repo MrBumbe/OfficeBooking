@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -310,6 +313,100 @@ public sealed partial class DemoLoginTests(PostgresWebApplicationFactory factory
         Assert.Equal(HttpStatusCode.OK, otherVisitor.StatusCode);
     }
 
+    // NTLM NEGOTIATE_MESSAGE (type 1) without credentials – enough for a Negotiate handler to answer with a challenge
+    // that names the computer and domain (pentest PT-015).
+    private const string NtlmType1 = "TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAKAGFKAAAADw==";
+
+    [Theory]
+    [InlineData("Negotiate " + NtlmType1)]
+    [InlineData("NTLM " + NtlmType1)]
+    [InlineData("negotiate YIIBhwYGKwYBBQUCoA==")] // malformed SPNEGO token (PT-016 on Kestrel)
+    [InlineData("Kerberos abc")]
+    public async Task WindowsAuthHeaderOnDemoHost_IsRejected_WithoutChallenge(string authorization)
+    {
+        using var host = DemoHostFactory();
+        using var client = Client(host);
+
+        using var response = await SendWithAuthorizationAsync(client, "/MyBookings", authorization);
+        using var next = await client.GetAsync(new Uri("/MyBookings", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(response.Headers.WwwAuthenticate);
+        Assert.Equal(HttpStatusCode.Redirect, next.StatusCode); // no state left behind
+    }
+
+    [Fact]
+    public async Task OtherAuthorizationHeaderOnDemoHost_IsIgnored()
+    {
+        using var host = DemoHostFactory();
+        using var client = Client(host);
+
+        using var response = await SendWithAuthorizationAsync(client, "/MyBookings", "Basic ZGVtbzpkZW1v");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Empty(response.Headers.WwwAuthenticate);
+    }
+
+    [Fact]
+    public async Task DedicatedSite_WithoutServerWindowsAuth_ServesTheDemoLogin()
+    {
+        // IIS site with anonymous authentication only (T36h): the Negotiate handler would throw on every request there.
+        using var host = DemoHostFactory(b =>
+        {
+            b.UseSetting(DemoLoginOptions.DedicatedSiteKey, "true");
+            b.ConfigureServices(s => s.AddSingleton<IServerIntegratedAuth>(new ServerIntegratedAuth { IsEnabled = false, AuthenticationScheme = "Windows" }));
+        });
+        using var client = Client(host);
+
+        using var anonymous = await client.GetAsync(new Uri("/MyBookings", UriKind.Relative));
+        using var probe = await SendWithAuthorizationAsync(client, "/MyBookings", "Negotiate " + NtlmType1);
+        var login = await LoginAsync(client, Username, Password, returnUrl: "/MyBookings");
+        var html = await GetOkAsync(client, "/MyBookings");
+        var schemes = host.Services.GetRequiredService<IAuthenticationSchemeProvider>();
+
+        Assert.Equal(HttpStatusCode.Redirect, anonymous.StatusCode);
+        Assert.StartsWith("https://" + DemoHost + "/templogin", anonymous.Headers.Location!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.BadRequest, probe.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Contains("data-testid=\"demo-banner\"", html, StringComparison.Ordinal);
+        Assert.Null(await schemes.GetSchemeAsync(NegotiateDefaults.AuthenticationScheme));
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/MyBookings")]
+    [InlineData("/templogin")]
+    [InlineData("/Dev/Impersonate")]
+    public async Task DedicatedSite_OtherHost_IsNotFound(string path)
+    {
+        using var host = DemoHostFactory(b => b.UseSetting(DemoLoginOptions.DedicatedSiteKey, "true"));
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost/") });
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative));
+        using var health = await client.GetAsync(new Uri("/health", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Empty(response.Headers.WwwAuthenticate);
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+    }
+
+    [Fact]
+    public async Task DedicatedSite_WithDemoLoginDisabled_AnswersNotFoundEverywhere()
+    {
+        using var host = DemoHostFactory(b =>
+        {
+            b.UseSetting(DemoLoginOptions.DedicatedSiteKey, "true");
+            b.UseSetting("DemoLogin:Enabled", "false");
+        });
+        using var client = Client(host);
+
+        using var page = await client.GetAsync(new Uri("/MyBookings", UriKind.Relative));
+        using var login = await client.GetAsync(new Uri("/templogin", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
+    }
+
     [Theory]
     [InlineData("DemoLogin:ExpiresAt", "")]
     [InlineData("DemoLogin:Hosts:0", "*")]
@@ -366,6 +463,13 @@ public sealed partial class DemoLoginTests(PostgresWebApplicationFactory factory
 
         using var content = new FormUrlEncodedContent(fields);
         return await client.PostAsync(new Uri("/templogin", UriKind.Relative), content);
+    }
+
+    private static async Task<HttpResponseMessage> SendWithAuthorizationAsync(HttpClient client, string path, string authorization)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        return await client.SendAsync(request);
     }
 
     private static void LimitTo2From(IWebHostBuilder builder, IPAddress remoteIp)
