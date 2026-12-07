@@ -76,6 +76,7 @@ No external services or CDNs – everything runs inside your network.
 
 | I want to… | Read |
 |------------|------|
+| Decide whether to try it (short summary for approvers) | [docs/OVERVIEW.md](docs/OVERVIEW.md) |
 | Run it locally and contribute | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Install it on a server (IIS + AD) and keep it updated | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | Understand the design | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DECISIONS.md](docs/DECISIONS.md) |
