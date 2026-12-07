@@ -250,7 +250,8 @@ switch ($Action) {
 
         # --- Tool folder ---
         New-Item -ItemType Directory -Force $ToolDirectory, $logDirectory | Out-Null
-        Copy-Item $CloudflaredExe $exe -Force
+        # Re-run with the tunnel running: the exe is locked - an identical copy is kept, so the tunnel (and its address) survives.
+        if (-not (Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $CloudflaredExe).Hash) { Copy-Item $CloudflaredExe $exe -Force }
         $administrators = (New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([Security.Principal.NTAccount]).Value
         $system = (New-Object Security.Principal.SecurityIdentifier('S-1-5-18')).Translate([Security.Principal.NTAccount]).Value
         $localService = (New-Object Security.Principal.SecurityIdentifier('S-1-5-19')).Translate([Security.Principal.NTAccount]).Value
@@ -293,7 +294,8 @@ switch ($Action) {
 
         # --- Firewall: cloudflared may only reach the internet, loopback and the DNS servers on port 53 ---
         $dnsServers = @(Get-DnsClientServerAddress -AddressFamily IPv4 | ForEach-Object { $_.ServerAddresses } | Where-Object { $_ } | Sort-Object -Unique)
-        Get-NetFirewallRule -Group $ruleGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+        # The old rules go only after the new ones exist (a running tunnel is never unfiltered).
+        $oldRules = @(Get-NetFirewallRule -Group $ruleGroup -ErrorAction SilentlyContinue)
         New-NetFirewallRule -DisplayName 'OfficeBooking demo tunnel - block private networks' -Group $ruleGroup -Direction Outbound `
             -Program $exe -RemoteAddress (Get-BlockedRemoteAddresses $blockedRanges $dnsServers) -Action Block -Profile Any | Out-Null
         if ($dnsServers.Count -gt 0) {
@@ -306,14 +308,21 @@ switch ($Action) {
         }
         New-NetFirewallRule -DisplayName 'OfficeBooking demo tunnel - no inbound' -Group $ruleGroup -Direction Inbound `
             -Program $exe -Action Block -Profile Any | Out-Null
+        $oldRules | Remove-NetFirewallRule
 
         # cmd wrapper: fatal start errors (e.g. "429" when Cloudflare rate-limits new quick tunnels) go to stderr only.
         $arguments = "/d /c `"`"$exe`" tunnel --no-autoupdate --metrics 127.0.0.1:$MetricsPort --logfile `"$logDirectory\cloudflared.log`" --url http://127.0.0.1:$Port 2>>`"$logDirectory\cloudflared-stderr.log`"`""
-        $taskAction = New-ScheduledTaskAction -Execute "$env:windir\system32\cmd.exe" -Argument $arguments -WorkingDirectory $ToolDirectory
-        $taskPrincipal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCALSERVICE' -LogonType ServiceAccount
-        $taskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries
-        Register-ScheduledTask -TaskName $taskName -Action $taskAction -Principal $taskPrincipal -Settings $taskSettings -Force | Out-Null
-        Write-Host "Installed: $exe, site '$DemoSiteName' (pool $demoPool, http $binding, anonymous only), firewall group '$ruleGroup', task '$taskName' (not started)."
+        $existingTask = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        if ($existingTask -and @($existingTask.Actions)[0].Arguments -eq $arguments -and $existingTask.Principal.UserId -match 'LOCAL ?SERVICE') {
+            Write-Host "Task '$taskName' unchanged$(if ($existingTask.State -eq 'Running') { ' (running - left alone)' })."
+        }
+        else {
+            $taskAction = New-ScheduledTaskAction -Execute "$env:windir\system32\cmd.exe" -Argument $arguments -WorkingDirectory $ToolDirectory
+            $taskPrincipal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCALSERVICE' -LogonType ServiceAccount
+            $taskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries
+            Register-ScheduledTask -TaskName $taskName -Action $taskAction -Principal $taskPrincipal -Settings $taskSettings -Force | Out-Null
+        }
+        Write-Host "Installed: $exe, site '$DemoSiteName' (pool $demoPool, http $binding, anonymous only), firewall group '$ruleGroup', task '$taskName'."
         if (-not (Write-SelfCheck $info)) { throw 'Self-check failed - do not start the tunnel.' }
     }
     'Start' {
