@@ -6,6 +6,8 @@ All notable changes for users and administrators of OfficeBooking. The format fo
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
 ### Added
 
 - Changelog page: click the version in the footer to see what changed in each release.
