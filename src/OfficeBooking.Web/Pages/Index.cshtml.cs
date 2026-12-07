@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Users;
+using OfficeBooking.Domain.Common;
 using OfficeBooking.Domain.Policies;
 using OfficeBooking.Web.Ui;
 
@@ -14,14 +15,16 @@ namespace OfficeBooking.Web.Pages;
 /// <summary>
 /// Home = "Book a desk" (T15, ADR-034): pick site → building → floor, a date and a slot; the grid shows every desk of the
 /// floor as free / booked / mine / unavailable and a free desk is booked after a confirmation. The last floor is
-/// remembered in a cookie. Managers of the site can also book for a colleague or an external guest (T17m, ADR-048).
+/// remembered in a cookie, the picked day and slot until the end of that day (T38, ADR-074). Managers of the site can
+/// also book for a colleague or an external guest (T17m, ADR-048).
 /// </summary>
 public class IndexModel(
     IDeskAvailabilityQueries queries,
     IBookingService bookings,
     IFloorPlanQueries plans,
     IProfileService profile,
-    IBookingUserLookup users) : PageModel
+    IBookingUserLookup users,
+    IClock clock) : PageModel
 {
     /// <summary>Cookie with the id of the floor shown last (functional, not personal data).</summary>
     public const string LastFloorCookie = "ob.lastFloor";
@@ -88,7 +91,16 @@ public class IndexModel(
         }
 
         var floorId = FloorId!.Value;
-        Availability = await queries.GetFloorAvailabilityAsync(floorId, new BookingSelection(Date, Slot, Start, End), cancellationToken);
+        var dayPicked = Request.Query.ContainsKey("date") || Request.Query.ContainsKey("slot");
+        var rememberedDate = UseRememberedDay();
+        Availability = await queries.GetFloorAvailabilityAsync(floorId, Selection, cancellationToken);
+        if (rememberedDate && Availability is { } shown && shown.Request.Date > shown.Options.LastDate)
+        {
+            // Remembered from a site that lets users book further ahead: this floor's default day instead.
+            Date = null;
+            Availability = await queries.GetFloorAvailabilityAsync(floorId, Selection, cancellationToken);
+        }
+
         if (Availability is null)
         {
             // Deactivated between the two queries – show the picker without a grid.
@@ -96,6 +108,11 @@ public class IndexModel(
         }
 
         RememberFloor(floorId);
+        if (dayPicked)
+        {
+            RememberDay(Availability);
+        }
+
         Plan = await plans.GetLayoutAsync(floorId, cancellationToken);
         HighlightDesk = HighlightDeskId is { } highlight
             ? Availability.Areas.SelectMany(a => a.Desks).FirstOrDefault(d => d.Id == highlight)
@@ -352,6 +369,45 @@ public class IndexModel(
 
     private (SiteOption Site, BuildingOption Building, FloorOption Floor)? InSite((SiteOption Site, BuildingOption Building, FloorOption Floor)? found) =>
         found is { } value && value.Site.Id == Site!.Id ? value : null;
+
+    /// <summary>
+    /// Fills the date and slot from the day remembered today (T38, ADR-074) when the query has none (an invalid value in the
+    /// query still means "picked": the default applies) – a remembered date only when it is not in the past. True when the
+    /// date came from the cookie.
+    /// </summary>
+    private bool UseRememberedDay()
+    {
+        var today = SiteReach.Today(Site!.TimeZoneId, clock.UtcNow);
+        if (RememberedDay.Read(Request, today) is not { } remembered)
+        {
+            return false;
+        }
+
+        if (!Request.Query.ContainsKey("slot") && remembered.Slot is { } slot)
+        {
+            Slot = slot;
+            Start = remembered.Start;
+            End = remembered.End;
+        }
+
+        if (!Request.Query.ContainsKey("date") && remembered.Date >= today)
+        {
+            Date = remembered.Date;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Remembers a day the user picked (T38) when it can be booked on: today … the last bookable day.</summary>
+    private void RememberDay(FloorAvailability shown)
+    {
+        var request = shown.Request;
+        if (request.Date >= shown.Options.Today && request.Date <= shown.Options.LastDate)
+        {
+            RememberedDay.Write(HttpContext, new RememberedDay(request.Date, request.Slot, request.Start, request.End, shown.Options.Today));
+        }
+    }
 
     private void RememberFloor(Guid floorId)
     {

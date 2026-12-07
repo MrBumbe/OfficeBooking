@@ -24,6 +24,19 @@ public static class BookingDisplay
     /// <summary>"Mon 1 Dec" – a day in a list of days (multi-day booking, T17p).</summary>
     public static string FormatDay(DateOnly date) => date.ToString("ddd d MMM", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// "Tomorrow", "In 3 days", "Yesterday", "5 days ago" – shown next to a day that is not today (T38), so a remembered
+    /// day is not mistaken for today; <c>null</c> for today.
+    /// </summary>
+    public static string? RelativeDay(DateOnly date, DateOnly today) => (date.DayNumber - today.DayNumber) switch
+    {
+        0 => null,
+        1 => "Tomorrow",
+        -1 => "Yesterday",
+        > 1 and var days => string.Create(CultureInfo.InvariantCulture, $"In {days} days"),
+        var days => string.Create(CultureInfo.InvariantCulture, $"{-days} days ago"),
+    };
+
     public static string SlotLabel(BookingSlot slot) => slot switch
     {
         BookingSlot.FullDay => "Full day",

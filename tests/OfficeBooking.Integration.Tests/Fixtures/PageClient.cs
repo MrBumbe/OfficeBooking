@@ -127,6 +127,16 @@ internal sealed partial class PageClient : IDisposable
         return (response.StatusCode, await response.Content.ReadAsByteArrayAsync(), response);
     }
 
+    /// <summary>GET that must answer 200 with an extra <c>Cookie</c> header (e.g. a cookie the app wrote on another day).</summary>
+    public async Task<string> GetPageWithCookieAsync(string path, string cookie)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        request.Headers.Add("Cookie", cookie);
+        using var response = await _client.SendAsync(request);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"GET {path}: expected 200, got {(int)response.StatusCode}");
+        return await response.Content.ReadAsStringAsync();
+    }
+
     public void Dispose() => _client.Dispose();
 
     /// <summary>Value of the hidden <c>RowVersion</c> field of an edit form.</summary>

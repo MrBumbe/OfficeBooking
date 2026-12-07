@@ -528,7 +528,8 @@ ame`, `system` outside requests), one `IClock` reading per save,
     `MaxDuration`. The date field is limited to today…today+`MaxDaysAhead`; a date outside the range is kept and the
     policy violations are shown above the grid (desks stay visible, booking is disabled).
   - **Remember last choice:** the last floor shown is kept in a functional cookie `ob.lastFloor` (HttpOnly, SameSite=Lax,
-    1 year, validated against the location tree) – no schema change. Date and slot are not remembered.
+    1 year, validated against the location tree) – no schema change. Date and slot are not remembered (changed by
+    ADR-074: remembered until the end of the day).
   - **Privacy:** originally the grid showed only *whether* a desk is taken – superseded by ADR-036 (per-site setting,
     names shown by default).
   - **Booking:** a free desk opens a confirmation dialog (desk, place, time in site local time + zone); the POST calls
@@ -1834,3 +1835,34 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   bookings for admins, whole days, Sweden + Germany first, Global Admin calendars / Site Admin details – ADR-063,
   TODO T33/T34. Details (DE per state, English names, selectable + confirmation, reminder also by e-mail) settled and
   implemented in T33.
+
+---
+
+## ADR-074 – Remember the picked day and slot until the end of the day (T38)
+- **Date:** 2026-12-07 · **Status:** Accepted (tester feedback via the product owner)
+- **Context:** "Book a desk" kept the floor (ADR-034) but not the date: after looking at another day and visiting "My
+  bookings", the menu link showed today again. Testers asked for the day to be remembered during the session; the owner
+  also asked whether users should be able to turn this off.
+- **Decision:**
+  1. **What:** the day picked on "Book a desk" (date, slot, custom times) or on "Occupancy" (date only – the slot from
+     the booking page is kept) is stored in the functional cookie `ob.lastDay` (`date|slot|start|end|pickedOn`, HttpOnly,
+     SameSite=Lax, `Secure` on HTTPS, max age 1 day). A malformed value is ignored.
+  2. **How long:** only on the site-local day it was picked on (`pickedOn` = the shown site's today, checked by the
+     server). The next day both pages start on today again – also when a browser restores session cookies
+     ("continue where you left off"), which is why a plain session cookie was not enough.
+  3. **When it is used:** only when the query has no `date` (and, for the slot, no `slot`) – links, the day arrows, the
+     form and the post-redirect always carry their own day; an invalid date in the query still counts as a pick and
+     shows the default day. The booking page ignores a remembered day in the past (possible from "Occupancy") or after
+     the floor's last bookable day (falls back to the default day); the slot still applies.
+  4. **When it is written:** only when the user picked something (date or slot in the query) and, on the booking page,
+     the day can be booked (today … last bookable day). Merely opening a page writes nothing.
+  5. **Not mistaken for today:** both pages show a chip "Tomorrow" / "In N days" / "N days ago" next to the shown day
+     when it is not today; the "Today" button already exists on both pages.
+  6. **No user setting (yet):** the behaviour is the same for everyone; a profile option "Start on today / Remember the
+     last day" was considered and left as an open item (TODO backlog) until users ask for it.
+- **Alternatives rejected:** a session cookie without the server-side day check (lives for weeks with session restore);
+  browser `sessionStorage` + JavaScript (does not survive the menu links without a script rewriting them, and the pages
+  must work without JavaScript); storing the day in the user's profile in the database (a write on every day change for
+  a short-lived convenience).
+- **Consequences:** no schema change; one more small functional cookie (no personal data). A user on two sites in
+  different time zones may see the remembered day ignored a little earlier or later around midnight – acceptable.

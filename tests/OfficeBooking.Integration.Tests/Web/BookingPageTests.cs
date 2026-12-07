@@ -9,6 +9,7 @@ using OfficeBooking.Domain.Policies;
 using OfficeBooking.Domain.Users;
 using OfficeBooking.Infrastructure.Persistence;
 using OfficeBooking.Integration.Tests.Fixtures;
+using OfficeBooking.Web.Ui;
 
 namespace OfficeBooking.Integration.Tests.Web;
 
@@ -180,6 +181,90 @@ public class BookingPageTests(PostgresWebApplicationFactory factory)
         Assert.Contains($"{world.Site.Name}</h2>", home, StringComparison.Ordinal);
         Assert.Contains($"<option value=\"{world.FloorId}\" selected=\"selected\">", home, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Home_RemembersThePickedDayAndSlot_AndLabelsThatItIsNotToday()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+
+        await client.GetPageAsync($"/?floor={world.FloorId}&date={DayText}&slot=Morning");
+        var back = await client.GetPageAsync("/"); // e.g. the menu link after "My bookings"
+        var again = await client.GetPageAsync($"/?floor={world.FloorId}");
+
+        foreach (var html in new[] { back, again })
+        {
+            Assert.Contains($"name=\"Date\" value=\"{DayText}\"", html, StringComparison.Ordinal);
+            Assert.Contains("value=\"Morning\" autocomplete=\"off\" checked=\"checked\"", html, StringComparison.Ordinal);
+            Assert.Contains("data-testid=\"booking-day-chip\"><i class=\"bi bi-calendar-event\" aria-hidden=\"true\"></i> In 2 days", html, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Home_PickingTodayAgain_ReplacesTheRememberedDay()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+
+        await client.GetPageAsync($"/?floor={world.FloorId}&date={DayText}&slot=FullDay");
+        await client.GetPageAsync($"/?floor={world.FloorId}&date={DateText(Day.AddDays(-2))}&slot=FullDay"); // "Today"
+        var back = await client.GetPageAsync("/");
+
+        Assert.Contains($"name=\"Date\" value=\"{DateText(Day.AddDays(-2))}\"", back, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"booking-day-chip\"", back, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Home_ADayRememberedOnAnEarlierDay_IsIgnored()
+    {
+        var world = await ArrangeAsync();
+        var today = Day.AddDays(-2);
+        using var stale = new PageClient(factory, world.Alice.DomainUsername);
+        using var fresh = new PageClient(factory, world.Alice.DomainUsername);
+
+        var staleHtml = await stale.GetPageWithCookieAsync($"/?floor={world.FloorId}",
+            Cookie(new RememberedDay(Day, BookingSlot.Morning, null, null, today.AddDays(-1))));
+        var freshHtml = await fresh.GetPageWithCookieAsync($"/?floor={world.FloorId}",
+            Cookie(new RememberedDay(Day, BookingSlot.Morning, null, null, today)));
+
+        Assert.DoesNotContain($"name=\"Date\" value=\"{DayText}\"", staleHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("value=\"Morning\" autocomplete=\"off\" checked=\"checked\"", staleHtml, StringComparison.Ordinal);
+        Assert.Contains($"name=\"Date\" value=\"{DayText}\"", freshHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Home_RememberedDayInThePastOrBeyondTheBookableRange_FallsBackToTheDefaultDay_ButKeepsTheSlot()
+    {
+        var world = await ArrangeAsync();
+        var today = Day.AddDays(-2);
+        using var past = new PageClient(factory, world.Alice.DomainUsername);
+        using var beyond = new PageClient(factory, world.Alice.DomainUsername);
+
+        var pastHtml = await past.GetPageWithCookieAsync($"/?floor={world.FloorId}",
+            Cookie(new RememberedDay(today.AddDays(-1), BookingSlot.Afternoon, null, null, today))); // from the occupancy page
+        var beyondHtml = await beyond.GetPageWithCookieAsync($"/?floor={world.FloorId}",
+            Cookie(new RememberedDay(today.AddDays(40), null, null, null, today))); // another site books further ahead
+
+        Assert.DoesNotContain($"name=\"Date\" value=\"{DateText(today.AddDays(-1))}\"", pastHtml, StringComparison.Ordinal);
+        Assert.Contains("value=\"Afternoon\" autocomplete=\"off\" checked=\"checked\"", pastHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain($"name=\"Date\" value=\"{DateText(today.AddDays(40))}\"", beyondHtml, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"booking-summary\"", beyondHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Home_ADateInTheQuery_WinsOverTheRememberedDay()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+
+        await client.GetPageAsync($"/?floor={world.FloorId}&date={DayText}&slot=Morning");
+        var other = await client.GetPageAsync($"/?floor={world.FloorId}&date={DateText(Day.AddDays(1))}");
+
+        Assert.Contains($"name=\"Date\" value=\"{DateText(Day.AddDays(1))}\"", other, StringComparison.Ordinal);
+        Assert.Contains("value=\"Morning\" autocomplete=\"off\" checked=\"checked\"", other, StringComparison.Ordinal); // slot kept
+    }
+
+    private static string Cookie(RememberedDay day) => $"{RememberedDay.CookieName}={day.Format()}";
 
     [Fact]
     public async Task Home_ChangingTheSite_IgnoresAFloorOfAnotherSite()

@@ -95,7 +95,12 @@
             <div class="min-w-0">
                 <h2 class="h5 mb-1" id="site-summary-title">@summary.SiteName</h2>
                 <div class="text-body-secondary small" data-testid="occupancy-date">
-                    @summary.Date.ToString("dddd d MMMM yyyy", inv)@(summary.Date == summary.Today ? " (today)" : "") · @summary.TimeZoneId
+                    @summary.Date.ToString("dddd d MMMM yyyy", inv)@(summary.Date == summary.Today ? " (today)" : "")
+                    @if (BookingDisplay.RelativeDay(summary.Date, summary.Today) is { } relativeDay)
+                    {
+                        <span class="ob-day-chip" data-testid="occupancy-day-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i> @relativeDay</span>
+                    }
+                    · @summary.TimeZoneId
                 </div>
             </div>
             <div class="text-sm-end">

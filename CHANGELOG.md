@@ -9,6 +9,8 @@ All notable changes for users and administrators of OfficeBooking. The format fo
 ### Added
 
 - Changelog page: click the version in the footer to see what changed in each release.
+- "Book a desk" and "Occupancy" remember the day you picked (and the booking slot) until the end of the day, also when
+  you switch between the pages; a label such as "In 2 days" shows when the day is not today.
 
 ### Changed
 

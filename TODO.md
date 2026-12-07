@@ -987,6 +987,16 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
   - Follow-up: the first real release (1.2.1/1.3.0) is the first run of the changelog check in GitHub Actions – move
     `[Unreleased]` to the dated section before tagging.
 
+- [x] **T38 – Remember the picked day on "Book a desk" and "Occupancy"** *(deps: T17p; owner request 2026-12-07,
+  tester feedback, ADR-074)*
+  - The day (and slot) picked on the booking page was lost when visiting another page; it is now remembered until the
+    end of that site-local day and shared with the occupancy page. Owner: remember the slot too; no user setting for now
+    (backlog item); share with occupancy.
+  - **Done 2026-12-07** (ADR-074): `Ui/RememberedDay` (cookie `ob.lastDay`, server-side "picked today" check),
+    `BookingDisplay.RelativeDay` chip on both pages, `PageClient.GetPageWithCookieAsync`. Tests: `RememberedDayTests`,
+    `BookingPageTests` (remembered, replaced, stale, past/beyond range, query wins), `OccupancyPageTests` (shared both
+    ways).
+
 ## Later – only when the product owner confirms
 
 - [ ] **T50 – End the external PoC test: tear down demo login and tunnel** *(deps: T17c; **ask the product owner
@@ -1023,6 +1033,8 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
 - Localization (UI language per user) – open item (owner 2026-12-07). The changelog stays English; a translation may
   add `CHANGELOG.<culture>.md`, maintained by its translators, and the app falls back to the English file when there is
   none for the user's language (ADR-072).
+- **Consider (owner 2026-12-07):** a profile setting "Start on today / Remember the last picked day" for the booking
+  and occupancy pages (T38 remembers the day for everyone, ADR-074 §6) – only if users ask for it.
 - Favourite desks / recurring bookings (booking for a colleague/guest: T17m).
 - SQL Server Standard provider (ADR-019): `Persistence/SqlServer/` mapping (PascalCase or snake_case – decide),
   `rowversion`, `OfficeBooking.Migrations.SqlServer`, overlap guard via `sp_getapplock` + re-check, log writer,

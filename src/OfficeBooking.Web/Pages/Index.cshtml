@@ -195,6 +195,10 @@
             @if (a.StartLocal is { } startLocal && a.EndLocal is { } endLocal)
             {
                 <span data-testid="booking-slot">@BookingDisplay.FormatSlot(startLocal, endLocal)</span>
+                @if (BookingDisplay.RelativeDay(a.Request.Date, a.Options.Today) is { } relativeDay)
+                {
+                    <span class="ob-day-chip" data-testid="booking-day-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i> @relativeDay</span>
+                }
                 @if (a.Holiday is { } holidayName)
                 {
                     <span class="ob-holiday-chip" data-testid="booking-holiday"><i class="bi bi-flag-fill" aria-hidden="true"></i> @holidayName</span>

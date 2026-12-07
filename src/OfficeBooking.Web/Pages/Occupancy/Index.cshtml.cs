@@ -3,15 +3,23 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using OfficeBooking.Application.Bookings;
 using OfficeBooking.Application.Users;
+using OfficeBooking.Domain.Common;
+using OfficeBooking.Web.Ui;
 
 namespace OfficeBooking.Web.Pages.Occupancy;
 
 /// <summary>
 /// Occupancy by date (T17): pick a site, a floor and a day; shows the occupancy of every floor of the site and, for the
 /// chosen floor, who sits where per area (names only when the site's privacy setting allows it). Read only – booking
-/// happens on <c>/</c>. Without a floor in the query the floor remembered by the booking page is used when it is on the site.
+/// happens on <c>/</c>. Without a floor in the query the floor remembered by the booking page is used when it is on the site;
+/// without a date the day picked today on this page or on the booking page (T38, ADR-074).
 /// </summary>
-public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries occupancy, IFloorPlanQueries plans, IProfileService profile) : PageModel
+public class IndexModel(
+    IDeskAvailabilityQueries locations,
+    IOccupancyQueries occupancy,
+    IFloorPlanQueries plans,
+    IProfileService profile,
+    IClock clock) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "site")]
     public Guid? SiteId { get; set; }
@@ -52,10 +60,18 @@ public class IndexModel(IDeskAvailabilityQueries locations, IOccupancyQueries oc
             ?? floors[0];
         FloorId = floor.Id;
 
-        Summary = await occupancy.GetSiteOccupancyAsync(Site.Id, Date, cancellationToken);
+        var picked = Request.Query.ContainsKey("date"); // an invalid date is a pick too: today, not the remembered day
+        var today = SiteReach.Today(Site.TimeZoneId, clock.UtcNow);
+        var lastDay = RememberedDay.Read(Request, today);
+        Summary = await occupancy.GetSiteOccupancyAsync(Site.Id, picked ? Date : lastDay?.Date, cancellationToken);
         if (Summary is null)
         {
             return Page(); // deactivated between the two queries
+        }
+
+        if (picked)
+        {
+            RememberedDay.Write(HttpContext, RememberedDay.KeepingSlot(Summary.Date, Summary.Today, lastDay));
         }
 
         Floor = await occupancy.GetFloorOccupancyAsync(floor.Id, Summary.Date, cancellationToken);

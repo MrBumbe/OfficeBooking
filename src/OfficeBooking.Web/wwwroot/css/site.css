@@ -1002,6 +1002,23 @@ body {
 
 .ob-holiday-chip .bi { color: var(--ob-holiday); }
 
+/* Shown day is not today (T38): a remembered day must not be mistaken for today. */
+.ob-day-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  margin-left: .25rem;
+  padding: 0 .4rem;
+  border: 1px solid var(--ob-primary);
+  background: var(--ob-primary-subtle);
+  border-radius: 1rem;
+  color: var(--ob-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ob-day-chip .bi { color: var(--ob-primary); }
+
 .ob-holiday-day .ob-plan-stage,
 .ob-holiday-day .ob-desk-grid {
   filter: grayscale(.7);

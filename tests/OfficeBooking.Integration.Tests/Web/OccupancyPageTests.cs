@@ -97,6 +97,27 @@ public class OccupancyPageTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Page_SharesTheRememberedDayWithTheBookingPage_BothWays()
+    {
+        var world = await ArrangeAsync();
+        using var client = new PageClient(factory, world.Alice.DomainUsername);
+        var later = Day.AddDays(1);
+
+        // Booking page → occupancy (no date in the query).
+        await client.GetPageAsync($"/?floor={world.FloorId}&date={later:yyyy-MM-dd}&slot=Afternoon");
+        var occupancy = await client.GetPageAsync($"/Occupancy?site={world.Site.Id}&floor={world.FloorId}");
+
+        // Occupancy → booking page: the day changes, the slot picked on the booking page stays.
+        await client.GetPageAsync(Url(world));
+        var booking = await client.GetPageAsync($"/?floor={world.FloorId}");
+
+        Assert.Contains($"value=\"{later:yyyy-MM-dd}\"", occupancy, StringComparison.Ordinal);
+        Assert.Contains("data-testid=\"occupancy-day-chip\"><i class=\"bi bi-calendar-event\" aria-hidden=\"true\"></i> In 3 days", occupancy, StringComparison.Ordinal);
+        Assert.Contains($"name=\"Date\" value=\"{DayText}\"", booking, StringComparison.Ordinal);
+        Assert.Contains("value=\"Afternoon\" autocomplete=\"off\" checked=\"checked\"", booking, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Page_FloorOfAnotherSite_FallsBackToAFloorOfTheChosenSite()
     {
         var world = await ArrangeAsync();
