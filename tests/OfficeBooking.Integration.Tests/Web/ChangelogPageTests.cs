@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
+using OfficeBooking.Application.Common.Changelog;
 using OfficeBooking.Integration.Tests.Fixtures;
 using OfficeBooking.Web.Ui;
 
@@ -33,16 +34,27 @@ public sealed class ChangelogPageTests(PostgresWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task DevBuild_ShowsUnreleasedChanges()
+    public async Task DevBuild_ShowsUnreleasedChanges_WhenTheEmbeddedChangelogHasAny()
     {
-        // Test builds are 0.0.0-dev – not a stable release, so [Unreleased] is part of what this build contains.
-        Assert.False(OfficeBooking.Application.Common.Changelog.ChangelogDocument.IsStable(AppInfo.Version));
+        // Test builds are 0.0.0-dev – not a stable release, so [Unreleased] is part of what this build contains. Right
+        // after a release the section is empty and hidden (ForBuild_EmptyUnreleased_IsNeverShown): the page must follow
+        // the embedded file either way.
+        Assert.False(ChangelogDocument.IsStable(AppInfo.Version));
+        var unreleased = EmbeddedChangelog().Releases.Single(r => r.IsUnreleased);
         using var client = new PageClient(factory, "DOMAIN\\test.user1");
 
         var (_, html) = await client.GetAsync(Page);
 
-        Assert.Contains("data-version=\"unreleased\"", html, StringComparison.Ordinal);
-        Assert.Contains("In this build", html, StringComparison.Ordinal);
+        Assert.Equal(!unreleased.IsEmpty, html.Contains("data-version=\"unreleased\"", StringComparison.Ordinal));
+        Assert.Equal(!unreleased.IsEmpty, html.Contains("In this build", StringComparison.Ordinal));
+    }
+
+    private static ChangelogDocument EmbeddedChangelog()
+    {
+        using var stream = typeof(AppChangelog).Assembly.GetManifestResourceStream(AppChangelog.ResourceName);
+        Assert.NotNull(stream);
+        using var reader = new StreamReader(stream);
+        return ChangelogParser.Parse(reader.ReadToEnd());
     }
 
     [Fact]
