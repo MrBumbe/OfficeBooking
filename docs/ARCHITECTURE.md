@@ -212,7 +212,9 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   503 when unhealthy, no exception details), `/` (Book a desk), `/MyBookings`, `/Occupancy`,
   `/Error`, `/status/{code}`, `/Dev/StyleGuide` (Development/Testing only).
 - UI shell (T05, ADR-021): `Pages/Shared/_Layout.cshtml` (sticky navbar with sections + role-gated Admin dropdown (T07) +
-  user menu, environment badge outside Production, footer with version for signed-in users), `_StatusMessages` (toasts),
+  user menu, environment badge outside Production, footer with version for signed-in users, linking to
+  `/Changelog` – the embedded `CHANGELOG.md` of the build, parsed by `Application/Common/Changelog`, rendered by
+  `Ui/ChangelogHtml` without raw HTML; T37, ADR-072), `_StatusMessages` (toasts),
   `_ComingSoon` (placeholder state). Helpers in `Web/Ui/`: `StatusMessages` (`TempData.AddStatusMessage(level, text)`
   before a redirect – shown once, HTML-encoded), `Navigation.IsActive/ActiveClass` (current section), `AppInfo`.
 - Theme: `wwwroot/css/site.css` – CSS variables `--ob-*` (brand, surfaces, desk status colours) mapped onto

@@ -1732,6 +1732,33 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
 - **Consequences:** browsers re-fetch app pages on back/forward (no bfcache for pages); scanners see 405 for OPTIONS;
   a future JSON API must opt in to its methods and caching. Accepted unchanged: PT-008, PT-017 (T36g).
 
+## ADR-072 – Changelog: Keep a Changelog file embedded in the build, shown to signed-in users (T37)
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Context:** users and admins want to see what changed, from the version in the footer. A server may run an older
+  release than GitHub, so the page must list only what the installed build contains.
+- **Decision:**
+  1. **Format:** `CHANGELOG.md` in the repository root, [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+     with SemVer: newest first, `## [X.Y.Z] - YYYY-MM-DD` (release date), groups Added / Changed / Deprecated /
+     Removed / Fixed / Security, written for users and admins. Internal changes are left out; Security entries name
+     the area, never an open weakness (public repository).
+  2. **No version-less fixes on servers:** servers only get versioned packages, so a fix waits under `[Unreleased]`
+     and ships as a release (usually a patch). The date is per release, not per entry.
+  3. **Source of the page:** the file is an embedded resource of the web assembly. The page therefore always matches
+     the running build – no version comparison, no call to GitHub. Stable releases hide `[Unreleased]`; dev and
+     pre-release builds show it ("in this build, not released yet").
+  4. **Rendering:** a small parser for this restricted format (headings, bullets, `code`, links) into a model, rendered
+     by Razor with normal encoding. Links only for http(s). No Markdown library, no raw HTML.
+  5. **Access:** `/Changelog` for every signed-in user (like the footer version, ADR-071 §6); not anonymous.
+  6. **Release check:** the release workflow refuses a stable tag without a dated section for its version or with a
+     non-empty `[Unreleased]`, and uses the section as the GitHub release notes.
+  7. **Language:** English only. If the UI is localized later, a translation may add `CHANGELOG.<culture>.md`
+     maintained by its translators; the app shows it when present and falls back to the English file.
+- **Alternatives rejected:** reading release notes from GitHub at runtime (shows releases the server does not have,
+  needs outbound access); a changelog table in the database (another admin page to maintain, out of step with the
+  code); generated notes from commit messages (written for developers, not users).
+- **Consequences:** every user-visible change adds a line under `[Unreleased]` (CLAUDE.md Definition of Done); cutting
+  a release means moving those lines under a dated heading before tagging.
+
 ---
 
 ## Open questions (to clarify with product owner)
@@ -1742,7 +1769,9 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   names may be shown**, but it becomes a **per-site setting** chosen by the site's Site Admin (or a Global Admin).
   Default for new/existing sites: names shown. Users always see their own bookings; admins/managers of the site always
   see names. Implemented in T17 (occupancy view and booking grid follow the setting).
-- UI language: English only, or localization (e.g. Swedish/German) later?
+- UI language: English only, or localization (e.g. Swedish/German) later? → partly answered 2026-12-07: **English for
+  now**, localization stays an open backlog item. The changelog is English only; translators may maintain a translated
+  changelog with fallback to English (ADR-072).
 - ~~Desk features/equipment tags (monitor, docking station, height-adjustable) – needed for v1?~~ → answered
   2026-11-26: yes – **per-site tag list + optional free-text note per desk**, shown in the booking dialog when a desk
   is clicked (plan or grid); booked/unavailable desks show the same dialog with details only. Filter by tag later

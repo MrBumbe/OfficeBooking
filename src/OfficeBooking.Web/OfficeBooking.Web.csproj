@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The changelog page shows the file of this build (T37, ADR-072). -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="OfficeBooking.CHANGELOG.md" Link="CHANGELOG.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OfficeBooking.Application\OfficeBooking.Application.csproj" />
     <!-- Composition root only (DependencyInjection) – see ARCHITECTURE.md §2. -->
     <ProjectReference Include="..\OfficeBooking.Infrastructure\OfficeBooking.Infrastructure.csproj" />

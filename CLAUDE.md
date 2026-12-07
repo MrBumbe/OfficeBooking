@@ -26,18 +26,22 @@ extended over time.
    (Playwright/browser), take desktop + mobile screenshots into `screenshots/` (git-ignored), check for
    browser console errors, and fix what looks wrong.
 4. Walk the checklist in `docs/SECURITY.md` §10.
-5. Update docs touched by the change (`ARCHITECTURE.md`, `DECISIONS.md` for new decisions,
+5. **Changelog:** a user-visible change or fix adds a line under `## [Unreleased]` in `CHANGELOG.md` (Keep a
+   Changelog groups: Added / Changed / Deprecated / Removed / Fixed / Security; written for users and admins, English,
+   no vulnerability details). Cutting a release = move those lines to `## [X.Y.Z] - YYYY-MM-DD` before tagging
+   (`docs/DEVELOPMENT.md` → CI and releases, ADR-072).
+6. Update docs touched by the change (`ARCHITECTURE.md`, `DECISIONS.md` for new decisions,
    `docs/DEVELOPMENT.md` for run instructions, `docs/DATABASE.md` for schema changes).
    **Keep `README.md` current**: it is the public front page – add/adjust a highlight for a new user-visible
    feature, and retake a screenshot in `docs/images/` when its page changes noticeably (fictional data only –
    `./.local/readme-screenshots/take.ps1 [-Only <name>]`, see `docs/DEVELOPMENT.md` → Screenshots). Keep it short and scannable; details belong in `docs/`, linked
    from the README.
-6. Tick the task `[x]` in `TODO.md` (add follow-up tasks discovered on the way).
-7. Update `.local/SESSION.md` handover notes (what was done, anything the next task needs, local state
+7. Tick the task `[x]` in `TODO.md` (add follow-up tasks discovered on the way).
+8. Update `.local/SESSION.md` handover notes (what was done, anything the next task needs, local state
    like running containers, ports, user-secrets keys set).
-8. Review `git diff --cached` for secrets / personal data, then **commit** (one commit per task, more is fine):
+9. Review `git diff --cached` for secrets / personal data, then **commit** (one commit per task, more is fine):
    `T0x: <short summary>` + body with bullet points + attribution trailer.
-9. Tell the user in Swedish: what was done, how it was verified, anything they must do, the next task.
+10. Tell the user in Swedish: what was done, how it was verified, anything they must do, the next task.
    The user will then typically run `/clear`.
 
 ## Sensitive data – rules

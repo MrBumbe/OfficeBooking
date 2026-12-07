@@ -95,13 +95,23 @@ in other environments the friendly `/Error` page with the correlation id that is
   Release with the zip, its `.sha256` and a build provenance attestation. Servers update from these releases (ADR-064,
   [DEPLOYMENT.md](DEPLOYMENT.md)).
 
+  Before tagging, move the `[Unreleased]` entries of `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD` (today's date) and
+  commit that to `main`. The workflow refuses a stable tag without a dated section or with entries left under
+  `[Unreleased]` (`deploy/Get-ReleaseNotes.ps1`, ADR-072).
+
   ```powershell
   git tag v1.4.0          # on an up-to-date main
   git push origin v1.4.0  # -> Actions "Release"; a failed run creates no release (fix, delete the tag, tag again)
   ```
 
-  `vX.Y.Z-rc.1` makes a pre-release (never installed automatically). Release notes are generated from the commits since
-  the previous tag; edit them on GitHub if needed.
+  `vX.Y.Z-rc.1` makes a pre-release (never installed automatically). The release notes are the version's
+  `CHANGELOG.md` section (a pre-release uses the `[Unreleased]` entries).
+- **Changelog** (`CHANGELOG.md`, [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), ADR-072): every
+  user-visible change adds a line under `[Unreleased]` in the same commit – Added / Changed / Deprecated / Removed /
+  Fixed / Security, written for users and admins (no internal refactorings; Security without vulnerability details).
+  The file is embedded in the web assembly and shown at `/Changelog` (footer version link), so a server lists only what
+  its build contains; stable releases hide `[Unreleased]`. `ChangelogTests.RepositoryChangelog_FollowsTheFormat` checks
+  the file.
 - GitHub rulesets: **Protect main** (no deletion, no force push) and **Protect release tags** (`v*` tags can only be
   created, moved or deleted by repository admins – deleting a tag of a failed run is such an admin action).
   Check a release: `gh release download vX.Y.Z`, `sha256sum -c OfficeBooking-X.Y.Z.zip.sha256`,

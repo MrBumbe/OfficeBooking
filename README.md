@@ -22,7 +22,8 @@ Built for companies with one or many offices, running on your own Windows Server
 - **Your brand** – set your own app name and logo; used in the header, browser tab, reports and e-mails.
 - **Built for IT** – audit trail, system log viewer, retention rules, a scripted IIS install and automatic nightly
   updates from GitHub Releases with backup and rollback – the installed version and update status are shown in the app,
-  where a global admin can pause automatic updates.
+  where a global admin can pause automatic updates. Click the version in the footer for the
+  [changelog](CHANGELOG.md) of the installed release.
 
 ## A closer look
 

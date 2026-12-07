@@ -194,7 +194,7 @@
             @* Signed-in users only: the exact release is not shown on anonymous 401/404 pages (PT-006). *@
             @if (isSignedIn)
             {
-                <span class="text-body-tertiary" data-testid="footer-version">@(brand.IsCustomName ? $"{AppInfo.ProductName} {AppInfo.Version}" : $"Version {AppInfo.Version}")</span>
+                <a class="ob-footer-version" href="~/Changelog" title="What's new – changelog" data-testid="footer-version">@(brand.IsCustomName ? $"{AppInfo.ProductName} {AppInfo.Version}" : $"Version {AppInfo.Version}")</a>
             }
         </div>
     </footer>

@@ -245,6 +245,32 @@ body {
   font-size: .8125rem;
 }
 
+.ob-footer-version {
+  color: var(--bs-tertiary-color);
+  text-decoration: none;
+}
+
+.ob-footer-version:hover,
+.ob-footer-version:focus-visible {
+  color: var(--ob-text-muted);
+  text-decoration: underline;
+}
+
+/* Changelog page (T37) */
+.ob-changelog-release + .ob-changelog-release { margin-top: 1.5rem; }
+.ob-changelog-release h2 { font-size: 1.25rem; margin-bottom: .25rem; }
+.ob-changelog-group { margin-top: 1rem; }
+.ob-changelog-group h3 {
+  font-size: .8125rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ob-text-muted);
+  margin-bottom: .375rem;
+}
+.ob-changelog-group ul { margin-bottom: 0; padding-left: 1.25rem; }
+.ob-changelog-group li + li { margin-top: .25rem; }
+
 /* ---- Components ------------------------------------------------------ */
 
 .min-w-0 {

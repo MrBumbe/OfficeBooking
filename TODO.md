@@ -963,6 +963,23 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
   - Migration-safe re-apply of DB grants on existing installations; test that the app role is refused where intended.
   - Lab redeploy + retest; SECURITY.md rules, PENTEST.md §9 rows.
 
+- [x] **T37 – Changelog in the app** *(deps: T35e; owner request 2026-12-07, ADR-072)*
+  - `CHANGELOG.md` in the repo root, Keep a Changelog 1.1.0 + SemVer, written for users and admins (no internal
+    refactorings; Security entries without vulnerability details). Backfill 1.0.0–1.2.0 + `[Unreleased]`.
+  - Embedded in the web assembly at build time → the page shows exactly what the running build contains. Stable
+    releases hide `[Unreleased]`; dev and pre-release builds show it.
+  - Footer version (signed-in users) links to `/Changelog`, open to every signed-in user. Own small parser, Razor
+    rendering, no raw HTML.
+  - Release workflow: a stable tag needs a dated `## [X.Y.Z] - YYYY-MM-DD` section and an empty `[Unreleased]`; the
+    section becomes the GitHub release notes.
+  - CLAUDE.md Definition of Done: user-visible change → line under `[Unreleased]` in the same commit.
+  - **Done 2026-12-07** (ADR-072): `CHANGELOG.md` (1.0.0–1.2.0 backfilled + `[Unreleased]` for T36h/T36i/T37),
+    `Application/Common/Changelog` (parser + `ForBuild`), `/Changelog` page, footer link, `deploy/Get-ReleaseNotes.ps1`
+    in `release.yml` (`--notes-file` instead of `--generate-notes`), CLAUDE.md DoD step 5. Tests: 22 unit (incl. the
+    repository file), 6 integration (allowed/anonymous refused/footer link), 10 Pester.
+  - Follow-up: the first real release (1.2.1/1.3.0) is the first run of the changelog check in GitHub Actions – move
+    `[Unreleased]` to the dated section before tagging.
+
 ## Later – only when the product owner confirms
 
 - [ ] **T50 – End the external PoC test: tear down demo login and tunnel** *(deps: T17c; **ask the product owner
@@ -996,7 +1013,9 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
   Exchange Online / on-prem / hybrid? rooms exist as room mailboxes? view only or also book? link rooms to
   sites/buildings/floor plans?
 - `reporting` schema views + read-only role for Power BI.
-- Localization (UI language per user).
+- Localization (UI language per user) – open item (owner 2026-12-07). The changelog stays English; a translation may
+  add `CHANGELOG.<culture>.md`, maintained by its translators, and the app falls back to the English file when there is
+  none for the user's language (ADR-072).
 - Favourite desks / recurring bookings (booking for a colleague/guest: T17m).
 - SQL Server Standard provider (ADR-019): `Persistence/SqlServer/` mapping (PascalCase or snake_case – decide),
   `rowversion`, `OfficeBooking.Migrations.SqlServer`, overlap guard via `sp_getapplock` + re-check, log writer,

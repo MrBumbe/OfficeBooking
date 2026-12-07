@@ -1,0 +1,70 @@
+@page
+@model OfficeBooking.Web.Pages.ChangelogModel
+@using System.Globalization
+@using OfficeBooking.Web.Ui
+@{
+    ViewData["Title"] = "Changelog";
+}
+
+<div class="ob-page-header">
+    <div>
+        <h1>Changelog</h1>
+        <p class="ob-lead">What changed in each release, up to the version this server runs: <strong data-testid="changelog-running-version">@Model.Version</strong>.</p>
+    </div>
+</div>
+
+@if (Model.Changelog.Releases.Count == 0)
+{
+    <div class="card"><div class="card-body text-body-secondary">No changelog is available for this build.</div></div>
+}
+else
+{
+    <div class="row">
+        <div class="col-lg-9">
+            @foreach (var release in Model.Changelog.Releases)
+            {
+                <section class="card ob-changelog-release" data-testid="changelog-release" data-version="@(release.Version ?? "unreleased")">
+                    <div class="card-body">
+                        @if (release.IsUnreleased)
+                        {
+                            <h2>Unreleased <span class="badge text-bg-warning align-middle fw-normal">In this build</span></h2>
+                            <p class="text-body-secondary small mb-0">Changes in this build that are not part of a release yet.</p>
+                        }
+                        else
+                        {
+                            <h2>
+                                Version @release.Version
+                                @if (release.Version == Model.Version)
+                                {
+                                    <span class="badge text-bg-primary align-middle fw-normal" data-testid="changelog-installed">Installed</span>
+                                }
+                            </h2>
+                            @if (release.Date is { } date)
+                            {
+                                <p class="text-body-secondary small mb-0"><time datetime="@date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)</time></p>
+                            }
+                        }
+
+                        @foreach (var note in release.Notes)
+                        {
+                            <p class="mt-3 mb-0">@ChangelogHtml.Render(note)</p>
+                        }
+
+                        @foreach (var group in release.Groups.Where(g => g.Items.Count > 0))
+                        {
+                            <div class="ob-changelog-group">
+                                <h3>@group.Name</h3>
+                                <ul>
+                                    @foreach (var item in group.Items)
+                                    {
+                                        <li>@ChangelogHtml.Render(item)</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+}
