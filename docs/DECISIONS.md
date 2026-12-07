@@ -1705,6 +1705,33 @@ rule change – which days can be picked is still decided by `GetDeskDaysAsync` 
   intranet pool (incl. an optional SMTP file). `DemoTunnel.ps1 -Action Uninstall` (T50) removes site, pool and its
   folder permissions.
 
+## ADR-071 – Request and response hardening from the pentest (T36i)
+- **Date:** 2026-12-07 · **Status:** Accepted
+- **Context:** the pentest (T36g) left Low/Info findings in the app itself: unexpected methods and malformed input
+  answering 200/404/500, missing caching rules, details in anonymous pages and logs. None gives access beyond a role;
+  the fixes should be central (middleware, filters, enrichers) so new pages get them without extra code.
+- **Decision:**
+  1. **Methods:** only GET, HEAD and POST reach the app (405 + `Allow` otherwise, before authentication); `/health` is
+     GET/HEAD only. The app has no PUT/DELETE/PATCH endpoints – a future API (backlog) changes this rule on purpose.
+  2. **Malformed input:** `%00` in the URL → 400 before any page; the status page reads its code from the route (an
+     unreadable form no longer turns every error into "Page not found"); an antiforgery failure on a readable form
+     → "Page expired – reload"; an unreadable form larger than the page's request limit → 413 "Upload too large";
+     a malformed Negotiate token → 400 + `Connection: close` (Warning, no stack trace).
+  3. **Caching:** `Cache-Control: no-store` on every response without its own caching (`TryAdd` when the response
+     starts). Endpoints that want caching (static assets, images, logo) set their header themselves.
+  4. **Error path without the database:** if re-executing `/Error` fails, an outer middleware sends a static 500 page
+     (correlation id, security headers, HSTS). No layout, no database, no user data.
+  5. **Logs:** every string property is escaped for control characters by an enricher that runs last – no per-call
+     sanitising. Message templates stay constants.
+  6. **Less detail for anonymous visitors:** the version is shown to signed-in users only; the footer keeps the name.
+  7. **Smaller items:** TempData cookie like the antiforgery cookie (Secure, HttpOnly, Strict); floor plans ≤ 40 MP;
+     demo-login dummy hash as costly as the most expensive account; name lookups by id scoped like the data.
+- **Alternatives rejected:** stripping NUL from all bound strings (silently changes saved data; a URL with NUL is never
+  legitimate); per-call log sanitising (easy to forget); hiding the version everywhere (admins need it for support –
+  ADR-061); re-encoding uploaded images (needs an image library – the pixel limit is enough, images are served inert).
+- **Consequences:** browsers re-fetch app pages on back/forward (no bfcache for pages); scanners see 405 for OPTIONS;
+  a future JSON API must opt in to its methods and caching. Accepted unchanged: PT-008, PT-017 (T36g).
+
 ---
 
 ## Open questions (to clarify with product owner)

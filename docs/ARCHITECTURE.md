@@ -212,14 +212,19 @@ deployed and can be loaded by name (`MigrationsAssembly`).
   503 when unhealthy, no exception details), `/` (Book a desk), `/MyBookings`, `/Occupancy`,
   `/Error`, `/status/{code}`, `/Dev/StyleGuide` (Development/Testing only).
 - UI shell (T05, ADR-021): `Pages/Shared/_Layout.cshtml` (sticky navbar with sections + role-gated Admin dropdown (T07) +
-  user menu, environment badge outside Production, footer with version), `_StatusMessages` (toasts),
+  user menu, environment badge outside Production, footer with version for signed-in users), `_StatusMessages` (toasts),
   `_ComingSoon` (placeholder state). Helpers in `Web/Ui/`: `StatusMessages` (`TempData.AddStatusMessage(level, text)`
   before a redirect – shown once, HTML-encoded), `Navigation.IsActive/ActiveClass` (current section), `AppInfo`.
 - Theme: `wwwroot/css/site.css` – CSS variables `--ob-*` (brand, surfaces, desk status colours) mapped onto
   Bootstrap variables; reusable classes `ob-page-header`, `ob-state`, `ob-status-*`. Reference: `/Dev/StyleGuide`.
 - Errors: `UseExceptionHandler("/Error")` outside Development and `UseStatusCodePagesWithReExecute("/status/{0}")`
   everywhere; both pages are `[AllowAnonymous]`, keep the status code and show the correlation id
-  (`HttpContext.TraceIdentifier`) but never exception details.
+  (`HttpContext.TraceIdentifier`) but never exception details. Request hardening (T36i, ADR-071,
+  `Web/Security/RequestHardening.cs`): `UseFallbackErrorPage` (static 500 if `/Error` itself fails),
+  `UseAllowedMethodsOnly` (GET/HEAD/POST, else 405), `UseNoNulInUrl` (400); `AntiforgeryFailureMarker` (global MVC
+  filter) lets `/status/400` say "Page expired" and turns oversized unreadable uploads into 413; `UseSecurityHeaders`
+  also adds `Cache-Control: no-store` when a response sets no caching; `ControlCharacterEscapingEnricher` (Serilog,
+  last enricher) escapes control characters in logged values.
 - Composition root calls `AddInfrastructure(configuration)` (Infrastructure `DependencyInjection.cs`), which
   requires `ConnectionStrings:OfficeBooking` (fails fast otherwise) and registers the `database` health check (tag `db`).
 - Razor Pages, areas: `/` (booking – T15: filter site/building/floor/date/slot as GET query `site`,`building`,`floor`,`date`,`slot`,`start`,`end`; last floor in cookie `ob.lastFloor`; grid per area; `OnPostBook` → `IBookingService.CreateAsync` → PRG + toast; confirmation dialog in `wwwroot/js/booking.js`, `?desk=` inline confirmation without JavaScript; grid/slot fields shared as partials `_DeskGrid`/`_SlotPicker`; T17p: day arrows, `?handler=DeskDays` JSON + `Dates` for booking several days, partial `_DeskDays`; T32: both render the calendar layout of `Ui/DeskDayCalendar`), `/MyBookings` (T16: tabs `?tab=History`, `?p=` paging, `OnPostCancel` + dialog `wwwroot/js/my-bookings.js`, `?cancel=` inline confirmation; T17p: `OnPostCancelSelected` with checkboxes, `Confirmed=false` → inline confirmation), `/MyBookings/Reschedule/{id}` (own bookings only, `OnPostMove` → `RescheduleAsync`), `/Occupancy` (T17: GET `site`,`floor`,`date`; site summary table + floor detail per area; reads `ob.lastFloor`; `wwwroot/js/occupancy.js` submits on change; read only, links to `/` for booking), `/Profile`, `/Admin` (start page; `/Admin/Settings` placeholder is Global Admin only; `/Admin/Sites` list, `Create` (Global Admin), `Details/{id}`, `Edit/{id}`, `/Admin/Sites/{siteId}/Buildings/Create`, `/Admin/Sites/Buildings/Edit/{id}` – T10, ADR-029; `/Admin/Sites/Buildings/Details/{id}`, `Floors/{Details,Edit}/{id}`, `Areas/{Details,Edit}/{id}`, `Desks/Edit/{id}`, child creation under the parent's route e.g. `/Admin/Sites/Areas/{areaId}/Desks/{Create,Bulk}` – T11, ADR-030; shared partials `_LocationBreadcrumb`, `_LocationHeader`, `_ChildRowActions`, base `LocationChildrenPageModel`); `/Admin/Policies` overview, `/Admin/Policies/Global` (Global Admin), `/Admin/Policies/Site/{siteId}` (editor + preview) – T12, ADR-031; `/Admin/Users` (list), `/Admin/Users/Details/{id}`,

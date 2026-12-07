@@ -77,6 +77,30 @@ public class FloorPlanImageInspectorTests
         Assert.Contains("too large", error, StringComparison.Ordinal);
     }
 
+    /// <summary>PT-013: a small, highly compressed file must not decode to gigabytes in every viewer's browser.</summary>
+    [Theory]
+    [InlineData(16_384, 16_384, false)] // each side within the limit, 268 megapixels in total
+    [InlineData(10_000, 4_001, false)]
+    [InlineData(8_000, 5_000, true)] // exactly 40 megapixels
+    [InlineData(16_384, 2_000, true)] // long, narrow plan
+    public void TotalPixels_AreLimited(int width, int height, bool accepted)
+    {
+        var data = Png(width, height);
+
+        Assert.Equal(accepted, FloorPlanImageInspector.TryInspect(data, "plan.png", out _, out var error));
+        Assert.Equal(accepted, error.Length == 0);
+    }
+
+    [Fact]
+    public void FloorPlan_RefusesTooManyPixels_AlsoWithoutTheInspector()
+    {
+        var plan = FloorPlan.Create(Guid.CreateVersion7(), new FloorPlanImageInfo(FloorPlanImageInfo.Png, 800, 600, 1000, new string('a', 64), "a.png"));
+
+        var error = Assert.Throws<OfficeBooking.Domain.Common.DomainValidationException>(() =>
+            plan.ReplaceImage(new FloorPlanImageInfo(FloorPlanImageInfo.Png, 16_384, 16_384, 1000, new string('a', 64), "b.png")));
+        Assert.Contains("megapixels", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("  ", null)]

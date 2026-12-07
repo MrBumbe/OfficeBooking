@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.HttpsPolicy;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
 namespace OfficeBooking.Web.Security;
@@ -74,13 +75,22 @@ public static class SecurityHeaders
             o.SuppressXFrameOptionsHeader = true;
             o.Cookie.SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Strict;
         });
+        // TempData (status messages after a redirect) – same rules as the antiforgery cookie (PT-001).
+        services.Configure<CookieTempDataProviderOptions>(o =>
+        {
+            o.Cookie.SecurePolicy = environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            o.Cookie.HttpOnly = true;
+            o.Cookie.SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Strict;
+        });
         return services;
     }
 
     /// <summary>
     /// Adds the security headers to every response when it starts – also to error pages re-executed by the exception
     /// handler (which clears headers set earlier). A header an endpoint has set itself is kept (e.g. the stricter
-    /// sandbox CSP of floor plan images).
+    /// sandbox CSP of floor plan images). Responses without their own <c>Cache-Control</c> get <c>no-store</c> (PT-023):
+    /// pages carry personal booking data and must not stay in shared or back/forward caches; static assets, images and
+    /// the logo set their own caching.
     /// </summary>
     public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app)
     {
@@ -94,6 +104,8 @@ public static class SecurityHeaders
                 {
                     response.Headers.TryAdd(name, value);
                 }
+
+                response.Headers.TryAdd(HeaderNames.CacheControl, "no-store");
 
                 return Task.CompletedTask;
             });

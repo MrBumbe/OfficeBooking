@@ -56,7 +56,21 @@ public static class AuthenticationSetup
         if (!dedicatedDemoSite)
         {
             // Kestrel: Negotiate (Kerberos/NTLM). In IIS it forwards to the server's Windows Authentication.
-            authentication.AddNegotiate();
+            authentication.AddNegotiate(o => o.Events = new NegotiateEvents
+            {
+                // A malformed client token is a bad request, not a server error (PT-016): 400 without a stack trace, and
+                // the connection is closed so the broken handshake state cannot affect the next request on it.
+                OnAuthenticationFailed = context =>
+                {
+                    context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger(typeof(AuthenticationSetup))
+                        .LogWarning("Negotiate authentication failed: {Reason}", context.Exception.Message);
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    context.Response.Headers.Connection = "close";
+                    context.HandleResponse();
+                    return Task.CompletedTask;
+                },
+            });
         }
 
         if (impersonation.Enabled)

@@ -17,9 +17,6 @@ public static class DemoLoginPasswordHasher
     private const int SaltBytes = 16;
     private const int HashBytes = 32;
 
-    // Verified for unknown usernames so the response time does not reveal which accounts exist.
-    private static readonly string DummyHash = Hash("not-a-real-password", DemoLoginOptions.MinimumIterations);
-
     public static string Hash(string password, int iterations = DefaultIterations)
     {
         ArgumentNullException.ThrowIfNull(password);
@@ -41,8 +38,24 @@ public static class DemoLoginPasswordHasher
         return CryptographicOperations.FixedTimeEquals(actual, expected);
     }
 
-    /// <summary>Burns the time of one verification (unknown user).</summary>
-    public static void VerifyDummy(string password) => _ = Verify(password, DummyHash);
+    /// <summary>
+    /// A hash to verify for unknown usernames so the response time does not reveal which accounts exist (PT-014): it
+    /// costs as much as the most expensive configured account (at least <see cref="DemoLoginOptions.MinimumIterations"/>).
+    /// </summary>
+    public static string CreateDummyHash(IEnumerable<string?> accountHashes)
+    {
+        ArgumentNullException.ThrowIfNull(accountHashes);
+        var iterations = DemoLoginOptions.MinimumIterations;
+        foreach (var hash in accountHashes)
+        {
+            if (TryParse(hash, out var accountIterations, out _, out _))
+            {
+                iterations = Math.Max(iterations, accountIterations);
+            }
+        }
+
+        return Hash("not-a-real-password", iterations);
+    }
 
     public static bool TryParse(string? encodedHash, out int iterations, out byte[] salt, out byte[] hash)
     {

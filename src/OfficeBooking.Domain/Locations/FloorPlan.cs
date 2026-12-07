@@ -26,6 +26,12 @@ public sealed class FloorPlan : AuditableEntity, IAudited
     public const int MinImageDimension = 50;
     public const int MaxImageDimension = 16_384;
 
+    /// <summary>
+    /// Largest accepted width × height (40 megapixels, e.g. 8000 × 5000). Every browser that shows the plan decodes the
+    /// whole image (4 bytes per pixel), so a small, highly compressed file must not expand to gigabytes (PT-013).
+    /// </summary>
+    public const long MaxImagePixels = 40_000_000;
+
     private FloorPlan()
     {
         ImageContentType = null!;
@@ -67,8 +73,15 @@ public sealed class FloorPlan : AuditableEntity, IAudited
             FloorPlanImageInfo.Png or FloorPlanImageInfo.Jpeg or FloorPlanImageInfo.Webp => image.ContentType,
             _ => throw new DomainValidationException("Image.Type", "The floor plan must be a PNG, JPEG or WebP image."),
         };
-        ImageWidth = Guard.Range(image.Width, "Image width", MinImageDimension, MaxImageDimension);
-        ImageHeight = Guard.Range(image.Height, "Image height", MinImageDimension, MaxImageDimension);
+        var width = Guard.Range(image.Width, "Image width", MinImageDimension, MaxImageDimension);
+        var height = Guard.Range(image.Height, "Image height", MinImageDimension, MaxImageDimension);
+        if ((long)width * height > MaxImagePixels)
+        {
+            throw new DomainValidationException("Image.Pixels", $"The image must have at most {MaxImagePixels / 1_000_000} megapixels.");
+        }
+
+        ImageWidth = width;
+        ImageHeight = height;
         ImageSizeBytes = Guard.Range(image.SizeBytes, "Image size", 1, MaxImageBytes);
         if (image.Sha256.Length != Sha256Length || !image.Sha256.All(Uri.IsHexDigit))
         {

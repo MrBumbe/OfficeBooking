@@ -946,11 +946,16 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     sibling pools. Lab runs pre-release 1.2.1-t36h; tunnel switched without a new URL; PT-015 + PT-018 retested fixed.
   - Follow-up: the lab runs a local pre-release until the next real release (1.2.1/1.3.0) – the nightly updater then
     installs it as usual (it handles the demo pool via the sibling-site logic – check the first such run).
-- [ ] **T36i – App hardening from the pentest (Low/Info)** *(deps: T36g)*
+- [x] **T36i – App hardening from the pentest (Low/Info)** *(deps: T36g)*
   - Findings PT-001, PT-002, PT-003, PT-004, PT-005, PT-006, PT-007, PT-009, PT-010, PT-011, PT-012, PT-013, PT-014,
     PT-016, PT-023 – details, fix ideas and regression tests in `.local/pentest/findings.md`.
   - One regression test per item; retest with the T36 scripts on targets A/B; add missing rules to SECURITY.md and
     rows to PENTEST.md §9.
+  - **Done 2026-12-07** (ADR-071): `RequestHardening` (GET/HEAD/POST only, `%00` → 400, static fallback error page),
+    `no-store` default, TempData cookie flags, version for signed-in users only, `AntiforgeryFailureMarker` ("Page
+    expired", oversized upload → 413), status code from route data, `ControlCharacterEscapingEnricher`, floor plans
+    ≤ 40 MP, demo dummy hash cost, scoped name in the site bookings user filter, malformed Negotiate → 400,
+    jQuery Validation 1.22.1. Retest on targets A/B: all T36 scripts green; SECURITY.md rules, PENTEST.md §9 rows.
 - [ ] **T36j – Deployment hardening from the pentest (Low/Info)** *(deps: T36g; lab part needs the owner's window)*
   - Findings PT-019, PT-020, PT-021, PT-022 – installer / database script / web.config; details in
     `.local/pentest/findings.md`. Server-wide Schannel settings stay untouched (shared lab server) – per-binding

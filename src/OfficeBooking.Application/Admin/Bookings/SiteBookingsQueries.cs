@@ -152,11 +152,17 @@ public sealed partial class SiteBookingsQueries(
         if (filter.UserId is { } userId)
         {
             query = query.Where(r => r.Booking.UserId == userId);
-            userName = await db.Users.AsNoTracking()
-                .Where(u => u.Id == userId)
-                .Select(u => u.DisplayName)
-                .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
+            // Name only for a person the caller may see here (PT-007): someone with a booking on this site, and for a
+            // Group Manager a team member (or the manager). Any other id shows no name.
+            var mayShowName = !teamOnly || scope.IsTeamMember(site.Id, userId) || userId == actor.UserId;
+            userName = mayShowName
+                ? await db.Users.AsNoTracking()
+                    .Where(u => u.Id == userId
+                                && db.Bookings.Any(b => b.UserId == u.Id && db.Desks.Any(d => d.Id == b.DeskId && d.SiteId == site.Id)))
+                    .Select(u => u.DisplayName)
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false)
+                : null;
         }
 
         var search = filter.Search?.Trim();

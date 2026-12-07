@@ -40,6 +40,7 @@ public static class LoggingSetup
                 .ReadFrom.Configuration(configuration, ConfigurationReaderOptions)
                 .ReadFrom.Services(services)
                 .Enrich.FromLogContext()
+                .Enrich.With<ControlCharacterEscapingEnricher>() // last: no log forging through client values (PT-010)
                 .WriteTo.SystemLogDatabase(configuration),
             preserveStaticLogger: true);
 

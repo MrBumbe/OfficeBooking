@@ -15,7 +15,8 @@ public static class FloorPlanImageInspector
     /// <summary>
     /// Inspects <paramref name="data"/>. Returns <c>false</c> with a user-facing <paramref name="error"/> when the file is
     /// empty, too large, of another type, truncated, or its size is outside
-    /// <see cref="FloorPlan.MinImageDimension"/>–<see cref="FloorPlan.MaxImageDimension"/> pixels.
+    /// <see cref="FloorPlan.MinImageDimension"/>–<see cref="FloorPlan.MaxImageDimension"/> pixels, or it has more than
+    /// <see cref="FloorPlan.MaxImagePixels"/> pixels in total.
     /// </summary>
     public static bool TryInspect(ReadOnlySpan<byte> data, string? fileName, out FloorPlanImageInfo? info, out string error)
     {
@@ -45,6 +46,13 @@ public static class FloorPlanImageInspector
         {
             error = $"The image must be between {FloorPlan.MinImageDimension} and {FloorPlan.MaxImageDimension} pixels wide and high "
                 + $"(this one is {image.Width} × {image.Height}).";
+            return false;
+        }
+
+        if ((long)image.Width * image.Height > FloorPlan.MaxImagePixels)
+        {
+            error = $"The image has too many pixels (max {FloorPlan.MaxImagePixels / 1_000_000} megapixels, e.g. 8000 × 5000; "
+                + $"this one is {image.Width} × {image.Height}). Scale it down and upload it again.";
             return false;
         }
 

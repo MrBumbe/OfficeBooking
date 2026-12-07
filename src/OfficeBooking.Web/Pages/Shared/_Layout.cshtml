@@ -191,7 +191,11 @@
     <footer class="ob-footer">
         <div class="container-xl d-flex flex-column flex-sm-row gap-1 justify-content-between">
             <span data-testid="footer-name">&copy; @Clock.UtcNow.Year @brand.Name</span>
-            <span class="text-body-tertiary">@(brand.IsCustomName ? $"{AppInfo.ProductName} {AppInfo.Version}" : $"Version {AppInfo.Version}")</span>
+            @* Signed-in users only: the exact release is not shown on anonymous 401/404 pages (PT-006). *@
+            @if (isSignedIn)
+            {
+                <span class="text-body-tertiary" data-testid="footer-version">@(brand.IsCustomName ? $"{AppInfo.ProductName} {AppInfo.Version}" : $"Version {AppInfo.Version}")</span>
+            }
         </div>
     </footer>
 

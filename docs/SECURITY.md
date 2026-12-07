@@ -21,7 +21,9 @@
   reachable directly from the internet (port forward, reverse proxy, tunnel); anything external (the PoC demo
   tunnel) goes to a separate IIS site with anonymous authentication only. No home-grown login method – other
   identity providers only through the planned pluggable-authentication contract (backlog).
-- Kestrel in development uses `Microsoft.AspNetCore.Authentication.Negotiate`.
+- Kestrel in development uses `Microsoft.AspNetCore.Authentication.Negotiate`. A malformed Negotiate token is a 400
+  (Warning, no stack trace) and the connection is closed, so the broken handshake state cannot affect later requests
+  on it (T36i, PT-016).
 - A fallback authorization policy requires an authenticated **and provisioned, active** user on **every** endpoint
   (authenticated + `ob:user_id` claim). Anonymous: `/health`, static assets, the friendly `/Error` + `/status/{code}`
   pages and the dev-only `/Dev/Impersonate` (404 unless impersonation is enabled in Development/Testing).
@@ -38,7 +40,9 @@
 - **Temporary demo login** (PoC test only, ADR-023/ADR-044): off by default (`DemoLogin:Enabled`), only on configured
   demo host names, required end date (`ExpiresAt`), local accounts with PBKDF2 hashes in the ACL-protected
   `appsettings.DemoLogin.json` (never AD passwords, never in git), rate-limited + antiforgery-protected login POST,
-  logged logins, amber banner. Internal hosts keep Windows authentication only (`/templogin` = 404). The Cloudflare
+  logged logins, amber banner. An unknown username costs as much as a real one (dummy hash with the highest iteration
+  count of the configured accounts), so response times do not reveal which accounts exist (T36i, PT-014). Internal
+  hosts keep Windows authentication only (`/templogin` = 404). The Cloudflare
   tunnel client is isolated (loopback-only binding, firewall blocks private networks, `LOCAL SERVICE`) – see
   `docs/DEMO-LOGIN.md`. Must never be enabled on the production intranet installation.
 - **Demo tunnel site (ADR-069/070, T36h):** the tunnel reaches its own IIS site + app pool with **anonymous
@@ -69,6 +73,9 @@
   Site Admins grant site roles on their own sites only; Global Admin, GUI Global Admin groups and user
   deactivation are Global Admin only; the last way to become Global Admin cannot be removed; nobody deactivates themselves.
 - Check on the server for every handler (page model / API) – never rely on hidden UI elements.
+- Ids from query/filter values are scoped like the data they filter: a name or other detail looked up by such an id is
+  shown only if the viewer may see that person/entity there (e.g. the site bookings user filter names only people with
+  bookings on the site, for Group Managers only team members – T36i, PT-007).
 - Site-scoped admin operations: resolve the entity's `SiteId` from the database (not from the form)
   and authorize against it (prevents IDOR by tampering with ids).
 - Users may cancel/modify **only their own** bookings; admins may act on bookings within their scope.
@@ -94,7 +101,11 @@
   portal shows Site Admins only entries of their own sites, global entries only to Global Admins (ADR-037). The audit viewer uses the same scope rule (ADR-039).
 - **File uploads** (floor plans, ADR-038): size limit on the request and the file; the type is detected from the file
   header (PNG/JPEG/WebP only – never trust the browser's content type or extension; no SVG); stored in the database,
-  never on disk under the web root; served with the detected type, `nosniff` and a sandboxing CSP.
+  never on disk under the web root; served with the detected type, `nosniff` and a sandboxing CSP. Floor plans are
+  limited to 40 megapixels in total (every viewer's browser decodes the whole image – T36i, PT-013). An upload larger
+  than the page's request limit gets a 413 "Upload too large" page; any other unreadable form a 400 (PT-012).
+- **NUL characters** (`%00`) in the path or query string → 400 before any page runs (PostgreSQL text cannot hold NUL;
+  T36i, PT-011). Forms with NUL fail to parse → 400.
 - **CSV exports** (ADR-055): cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (formula/CSV
   injection); values with `;`, quotes or line breaks are quoted. Downloads are POST forms with antiforgery tokens.
 
@@ -108,7 +119,16 @@
   `Cross-Origin-Resource-Policy: same-origin`. Endpoint-specific headers win (floor plan images: sandbox CSP).
 - Views: no inline `<script>`, no `on*=` handlers, no `style` attributes – use script files and `data-ob-style`
   (applied by `site.js` via the CSSOM). Enforced by `SecurityHeadersTests.Views_ContainNoInlineScriptStyleOrEventHandlers`.
-- Antiforgery cookie `Secure` (always outside Development), `HttpOnly`, `SameSite=Strict`.
+- Antiforgery and TempData cookies `Secure` (always outside Development), `HttpOnly`, `SameSite=Strict` (TempData:
+  T36i, PT-001). A failed antiforgery check on a readable form shows "Page expired – reload" (400; tokens are bound to
+  the user's claims, so a role change invalidates open forms – PT-009).
+- Only `GET`, `HEAD` and `POST` are served; every other method → 405 with `Allow` before authentication (T36i, PT-004).
+  `/health` answers `GET`/`HEAD` only (PT-003).
+- `Cache-Control: no-store` on every response that does not set its own caching (pages with booking data must not stay
+  in shared or back/forward caches); static assets, floor plan images and the logo keep their own headers (PT-023).
+- The exact version is shown in the footer to signed-in users only – not on anonymous 401/404 pages (PT-006).
+- If the friendly `/Error` page itself fails (it authenticates again – e.g. database down), a static 500 page with the
+  correlation id, security headers and HSTS is sent instead of an empty response (`UseFallbackErrorPage`, PT-002).
 - No `Server` / `X-Powered-By` headers: Kestrel `AddServerHeader=false`, IIS via the app's `web.config`.
 - All front-end libraries served locally (no CDN, no third-party scripts).
 
@@ -145,7 +165,11 @@
 - Monthly reports (ADR-055) contain names and usernames by the owner's decision: marked "Contains personal data", every
   view of the report page and every CSV download is audited (who, site, month, format, number of people). The report
   e-mail (T30) carries only a link – no personal data is sent automatically.
-- Log messages use structured templates (`{DeskCode}`) – prevents log injection via concatenation.
+- Log messages use structured templates (`{DeskCode}`) – prevents log injection via concatenation. Control
+  characters in string property values (CR, LF, TAB, NUL, other C0/C1, U+2028/2029) are escaped (`\r`, `\n`,
+  `\u0000`) by `ControlCharacterEscapingEnricher` before any sink, so client-supplied values cannot forge lines in the
+  text log
+  (T36i, PT-010).
 
 ## 8. Database
 
@@ -184,5 +208,7 @@
 - [ ] No secrets or personal data added to tracked files (`git diff --cached` reviewed).
 - [ ] User input validated server-side; no `Html.Raw` on user data; no interpolated raw SQL.
 - [ ] No inline scripts/styles/event handlers in views (CSP, ADR-057); no new external origins.
+- [ ] Details looked up by an id from the query/form (names, titles) are scoped like the data itself; a new endpoint
+  uses GET/HEAD/POST only; a response with data that may be cached sets its own `Cache-Control` on purpose.
 - [ ] Errors logged with context; users see friendly message + correlation id.
 - [ ] Audited entities changed only via tracked EF changes (no `ExecuteUpdate/ExecuteDelete`).

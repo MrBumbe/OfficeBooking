@@ -103,6 +103,30 @@ public sealed class DemoLoginOptionsTests
         Assert.True(DemoLoginPasswordHasher.Verify("pw", encoded));
     }
 
+    /// <summary>PT-014: an unknown username costs as much as a real account, so timing does not reveal which exist.</summary>
+    [Theory]
+    [InlineData(new[] { 100_000 }, 100_000)]
+    [InlineData(new[] { 600_000 }, 600_000)]
+    [InlineData(new[] { 100_000, 700_000, 600_000 }, 700_000)]
+    [InlineData(new int[0], DemoLoginOptions.MinimumIterations)]
+    public void DummyHash_CostsAsMuchAsTheMostExpensiveAccount(int[] accountIterations, int expected)
+    {
+        var options = Valid();
+        options.Accounts.Clear();
+        for (var i = 0; i < accountIterations.Length; i++)
+        {
+            var account = Account($"demo.user{i}", $"S-1-5-21-1-2-3-{1001 + i}");
+            account.PasswordHash = DemoLoginPasswordHasher.Hash("pw", accountIterations[i]);
+            options.Accounts.Add(account);
+        }
+
+        var gate = new DemoLoginGate(Microsoft.Extensions.Options.Options.Create(options), new Fixtures.FakeClock(DateTimeOffset.UtcNow));
+
+        Assert.True(DemoLoginPasswordHasher.TryParse(gate.DummyHash, out var iterations, out _, out _));
+        Assert.Equal(expected, iterations);
+        Assert.Null(gate.CheckCredentials("nobody", "pw"));
+    }
+
     private static DemoLoginOptions Valid()
     {
         var options = new DemoLoginOptions { Enabled = true, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1) };

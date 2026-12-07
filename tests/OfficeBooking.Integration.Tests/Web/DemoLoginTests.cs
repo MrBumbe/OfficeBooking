@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OfficeBooking.Domain.Common;
 using OfficeBooking.Integration.Tests.Fixtures;
@@ -116,6 +117,26 @@ public sealed partial class DemoLoginTests(PostgresWebApplicationFactory factory
 
         Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
         Assert.Equal("/", result.Headers.Location!.OriginalString);
+    }
+
+    /// <summary>PT-010: a username with CR/LF cannot write a fake entry into the text log.</summary>
+    [Fact]
+    public async Task FailedLogin_WithLineBreakInUsername_LogsOneEscapedLine()
+    {
+        var logDirectory = Path.Combine(factory.LogDirectory, "demo-forging-" + Guid.NewGuid().ToString("N"));
+        using var host = DemoHostFactory(b => b.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Serilog:WriteTo:File:Args:path"] = Path.Combine(logDirectory, "officebooking-.log"),
+        })));
+        using var client = Client(host);
+
+        var result = await LoginAsync(client, "pt.nobody\r\nFORGED | INF | DOMAIN\\test.globaladmin", "wrong");
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        await host.DisposeAsync(); // flushes the file sink
+
+        var lines = Directory.GetFiles(logDirectory, "*.log").SelectMany(File.ReadAllLines).ToList();
+        Assert.Contains(lines, l => l.Contains("Demo login failed for pt.nobody\\r\\nFORGED | INF |", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.StartsWith("FORGED", StringComparison.Ordinal));
     }
 
     [Theory]

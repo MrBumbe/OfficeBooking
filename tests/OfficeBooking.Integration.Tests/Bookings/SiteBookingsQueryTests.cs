@@ -6,6 +6,7 @@ using OfficeBooking.Domain.Locations;
 using OfficeBooking.Domain.Policies;
 using OfficeBooking.Domain.Users;
 using OfficeBooking.Integration.Tests.Fixtures;
+using OfficeBooking.Web.Security;
 
 namespace OfficeBooking.Integration.Tests.Bookings;
 
@@ -121,6 +122,39 @@ public class SiteBookingsQueryTests(PostgresWebApplicationFactory factory)
         // Swapped dates are put in order; an unknown floor is ignored.
         var swapped = (await queries.GetBookingsAsync(new(world.Site.Id, InTwoWeeks, Today, Guid.CreateVersion7()))).Value!;
         Assert.Equal((Today, InTwoWeeks, (Guid?)null), (swapped.From, swapped.To, swapped.FloorId));
+    }
+
+    /// <summary>PT-007: the user filter names only people the viewer may see on this site – not any user id.</summary>
+    [Fact]
+    public async Task Bookings_UserFilter_NamesOnlyPeopleInTheViewersScope()
+    {
+        var world = await ArrangeAsync();
+        var otherSite = await ArrangeAsync();
+        await BookAsync(world, world.Alice, world.Desks[0], Tuesday);
+        await BookAsync(world, world.Bob, world.Desks[1], Tuesday);
+        await BookAsync(otherSite, otherSite.Alice, otherSite.Desks[0], Tuesday); // a user of another site only
+
+        async Task<string?> NameAsync(BookingActor viewer, Guid userId) =>
+            (await viewer.Create<SiteBookingsQueries>().GetBookingsAsync(new(world.Site.Id, UserId: userId))).Value!.UserName;
+
+        await using (var manager = Act(world.Viewer, BookingActor.ManagerOf(world.Site.Id)))
+        {
+            Assert.Equal(world.Alice.DisplayName, await NameAsync(manager, world.Alice.Id));
+            Assert.Null(await NameAsync(manager, otherSite.Alice.Id));
+            Assert.Null(await NameAsync(manager, Guid.CreateVersion7()));
+        }
+
+        // Group Manager (team-only view): team members only, even when someone else has bookings on the site.
+        System.Security.Claims.Claim[] groupManager =
+        [
+            new(AppClaimTypes.Role, AppRoles.GroupManager),
+            new(AppClaimTypes.TeamSite, world.Site.Id.ToString()),
+            new(AppClaimTypes.TeamMember, ClaimsPrincipalExtensions.TeamMemberValue(world.Site.Id, world.Alice.Id)),
+        ];
+        await using var teamLead = Act(world.Viewer, groupManager);
+        Assert.Equal(world.Alice.DisplayName, await NameAsync(teamLead, world.Alice.Id));
+        Assert.Null(await NameAsync(teamLead, world.Bob.Id));
+        Assert.Null(await NameAsync(teamLead, otherSite.Alice.Id));
     }
 
     [Fact]

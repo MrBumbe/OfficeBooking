@@ -15,7 +15,13 @@ namespace OfficeBooking.Web.Security;
 /// </summary>
 public sealed class DemoLoginGate(IOptions<DemoLoginOptions> options, IClock clock)
 {
+    // Created on first use: the options are validated at startup, the accounts do not change while the app runs.
+    private readonly Lazy<string> _dummyHash = new(() => DemoLoginPasswordHasher.CreateDummyHash(options.Value.Accounts.Select(a => a.PasswordHash)));
+
     public DemoLoginOptions Options => options.Value;
+
+    /// <summary>Hash verified for unknown usernames – same cost as the configured accounts (PT-014).</summary>
+    public string DummyHash => _dummyHash.Value;
 
     /// <summary>Enabled and the request is for a configured demo host: cookie login instead of Windows authentication.</summary>
     public bool IsDemoHost(HttpRequest request)
@@ -37,7 +43,7 @@ public sealed class DemoLoginGate(IOptions<DemoLoginOptions> options, IClock clo
         var account = options.Value.Accounts.FirstOrDefault(a => string.Equals(a.Username, name, StringComparison.Ordinal));
         if (account is null || string.IsNullOrEmpty(password))
         {
-            DemoLoginPasswordHasher.VerifyDummy(password ?? string.Empty);
+            _ = DemoLoginPasswordHasher.Verify(password ?? string.Empty, DummyHash); // burns the time of a real check
             return null;
         }
 

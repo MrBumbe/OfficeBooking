@@ -11,5 +11,5 @@ and re-run the screenshot review (`scripts/screenshot.ps1`).
 | [Bootstrap Icons](https://icons.getbootstrap.com/) | 1.13.2 | MIT | `bootstrap-icons/font/bootstrap-icons.min.css` + `font/fonts/*.woff2/.woff` | `_Layout` (`<i class="bi bi-…">`) |
 | [Chart.js](https://www.chartjs.org/) | 4.6.2 | MIT | `chart.js/dist/chart.umd.min.js` (+ `.map`), `chart.js/LICENSE.md` | `Admin/Dashboard` (`js/dashboard.js`) |
 | [jQuery](https://jquery.com/) | 3.7.1 | MIT | `jquery/dist/*` | client-side validation only |
-| [jQuery Validation](https://jqueryvalidation.org/) | 1.21.0 | MIT | `jquery-validation/dist/*` | `_ValidationScriptsPartial` |
+| [jQuery Validation](https://jqueryvalidation.org/) | 1.22.1 | MIT | `jquery-validation/dist/*` | `_ValidationScriptsPartial` |
 | [jQuery Validation Unobtrusive](https://github.com/aspnet/jquery-validation-unobtrusive) | 4.0.0 | Apache-2.0 | `jquery-validation-unobtrusive/dist/*` | `_ValidationScriptsPartial` |

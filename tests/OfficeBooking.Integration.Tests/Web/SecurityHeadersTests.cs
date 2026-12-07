@@ -127,6 +127,27 @@ public partial class SecurityHeadersTests(PostgresWebApplicationFactory factory)
         }
     }
 
+    /// <summary>
+    /// The vendored libraries are the versions wwwroot/lib/README.md lists (PT-005: kept current; the table is what
+    /// dependency reviews read).
+    /// </summary>
+    [Theory]
+    [InlineData("Bootstrap", "bootstrap/dist/js/bootstrap.bundle.min.js", "Bootstrap v")]
+    [InlineData("Bootstrap Icons", "bootstrap-icons/font/bootstrap-icons.min.css", "Bootstrap Icons v")]
+    [InlineData("Chart.js", "chart.js/dist/chart.umd.min.js", "Chart.js v")]
+    [InlineData("jQuery", "jquery/dist/jquery.min.js", "jQuery v")]
+    [InlineData("jQuery Validation", "jquery-validation/dist/jquery.validate.min.js", "jQuery Validation Plugin - v")]
+    public void VendoredLibraries_MatchTheVersionsInTheReadme(string name, string file, string bannerPrefix)
+    {
+        var lib = Path.Combine(SourceDirectory(), "wwwroot", "lib");
+        var readme = File.ReadAllText(Path.Combine(lib, "README.md"));
+        var version = Regex.Match(readme, @"^\| \[" + Regex.Escape(name) + @"\]\([^)]*\) \| (?<v>[0-9.]+) \|", RegexOptions.Multiline).Groups["v"].Value;
+        var banner = File.ReadAllText(Path.Combine(lib, file))[..300];
+
+        Assert.False(string.IsNullOrEmpty(version), $"{name} not found in wwwroot/lib/README.md");
+        Assert.Contains(bannerPrefix + version + " ", Regex.Replace(banner, @"\s+", " "), StringComparison.Ordinal);
+    }
+
     private static string Single(HttpResponseMessage response, string name) =>
         string.Join(",", response.Headers.TryGetValues(name, out var values) ? values : response.Content.Headers.GetValues(name));
 
