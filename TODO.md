@@ -931,7 +931,7 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
     scope) in DECISIONS.md, rule in DEPLOYMENT.md §1 + SECURITY.md §2; PENTEST.md §9 summary (no details of open
     items); fix tasks T36h–T36j below. Nothing fixed yet → retests happen in the fix tasks, which also add their
     rule to SECURITY.md and a row to PENTEST.md §9 "Fixed findings". Accepted without change: PT-008, PT-017.
-- [~] **T36h – Demo tunnel on its own anonymous-only IIS site (PT-015, PT-018)** *(deps: T36g; lab part needs the
+- [x] **T36h – Demo tunnel on its own anonymous-only IIS site (PT-015, PT-018)** *(deps: T36g; lab part needs the
   owner's window)*
   - Details and fix options in `.local/pentest/findings.md` (git-ignored – do not copy into tracked files before the fix
     is live). ADR-069 point 2.
@@ -941,6 +941,11 @@ Scope, rules of engagement and test catalogue in [docs/PENTEST.md](docs/PENTEST.
   - App side (defence in depth for Kestrel): see the findings register; integration test on the demo host.
   - Lab: switch the running tunnel over, retest from the server (same checks as T36f, no requests through the
     tunnel); PENTEST.md §9 row.
+  - **Done 2026-12-07** (ADR-070): site + pool `OfficeBooking-Demo` on the same app folder, `DemoLogin:DedicatedSite`
+    (no Negotiate), `DemoHostGuardMiddleware` (Windows auth header on a demo host → 400), install/update scripts handle
+    sibling pools. Lab runs pre-release 1.2.1-t36h; tunnel switched without a new URL; PT-015 + PT-018 retested fixed.
+  - Follow-up: the lab runs a local pre-release until the next real release (1.2.1/1.3.0) – the nightly updater then
+    installs it as usual (it handles the demo pool via the sibling-site logic – check the first such run).
 - [ ] **T36i – App hardening from the pentest (Low/Info)** *(deps: T36g)*
   - Findings PT-001, PT-002, PT-003, PT-004, PT-005, PT-006, PT-007, PT-009, PT-010, PT-011, PT-012, PT-013, PT-014,
     PT-016, PT-023 – details, fix ideas and regression tests in `.local/pentest/findings.md`.
